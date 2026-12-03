@@ -170,6 +170,7 @@ modules:
       - independent/src/bin/engine_app/**
       - independent/src/gateway_auth.rs
       - independent/src/gateway_connector.rs
+      - independent/src/gateway_connector/macos_bootstrap.rs
       - independent/src/gateway_http.rs
       - independent/src/gateway_tls.rs
       - independent/src/modern.rs
