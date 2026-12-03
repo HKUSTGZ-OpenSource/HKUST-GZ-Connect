@@ -25,6 +25,13 @@
 - Fix switching schools after saving, replacing or removing login credentials. Live switching uses the current credential revision while retaining strict profile, account and workspace ownership checks; other schools' data is preserved.
 正式安装包与验收结果以 [GitHub Release](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/releases/tag/v2.0.4) 为准。
 
+## macOS 网关解析 / Gateway DNS
+
+- 在物理网卡的 DHCP DNS 与内置港科广配置匹配时，仅使用该 DNS 解析 VPN 网关；
+  不修改系统或代理配置。非匹配网络保持原行为，网关地址策略与 TLS 校验不变。
+- On a matching physical campus link, use the reviewed DHCP resolver for the built-in VPN gateway only.
+  Other networks retain system resolution; address and certificate checks remain enforced.
+
 ## 门户读取 / Portal reads
 
 - 修复门户分类、课表和新闻请求收到响应头后超时提前结束的问题。截止时间覆盖正文读取；
