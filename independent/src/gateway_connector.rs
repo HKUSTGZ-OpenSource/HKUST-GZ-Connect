@@ -13,6 +13,9 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream, ToSocketAddrs}
 use std::time::{Duration, Instant};
 use url::{Host, Url};
 
+#[cfg(target_os = "macos")]
+mod macos_bootstrap;
+
 const MAX_PROFILE_ID_BYTES: usize = 64;
 const MAX_RESOLVED_ADDRESSES: usize = 16;
 
@@ -165,6 +168,45 @@ impl GatewayConnectorGeneration {
             reviewed_private_gateway_allowed,
             resolved,
         )
+    }
+
+    /// Bootstrap only: the reviewed resolver must also be advertised by DHCP
+    /// on its routed physical link. Never send application DNS over this path.
+    pub fn resolve_system_for_underlay(
+        profile_id: &str,
+        profile_revision: u64,
+        generation: u64,
+        origin: &str,
+        reviewed_private_gateway_allowed: bool,
+        campus_dns: &[Ipv4Addr],
+        selected: Option<(&str, IpAddr)>,
+    ) -> Result<Self> {
+        #[cfg(not(target_os = "macos"))]
+        let _ = campus_dns;
+        let connector = Self::resolve_with(
+            profile_id,
+            profile_revision,
+            generation,
+            origin,
+            reviewed_private_gateway_allowed,
+            |host, port| {
+                #[cfg(target_os = "macos")]
+                if reviewed_private_gateway_allowed
+                    && profile_id == "hkustgz"
+                    && origin == "https://remote.hkust-gz.edu.cn"
+                    && let Some(peers) = macos_bootstrap::resolve(host, port, campus_dns, selected)
+                {
+                    return peers;
+                }
+                (host, port)
+                    .to_socket_addrs()
+                    .map(|values| values.collect())
+            },
+        )?;
+        match selected {
+            Some((interface, address)) => connector.with_underlay(interface, address),
+            None => Ok(connector),
+        }
     }
 
     pub fn resolve_system(

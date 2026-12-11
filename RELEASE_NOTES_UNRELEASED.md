@@ -121,6 +121,13 @@
 - 显式清除浏览器数据或确认门户会话失效后，工作区不再保留旧门户目录；展开目录和已打开的搜索同步恢复学校静态入口，保留搜索词及可用焦点。个人收藏和分组不变；普通临时读取失败仍保留最近可用目录。
 - Explicit browser-data clearing or confirmed portal session revocation retires the transient catalog from Workspace, expanded lists and active search. Static school entries, search text, usable focus and personal favorites/groups are preserved; transient read failures retain the last-good catalog.
 
+## macOS 网关解析 / Gateway DNS
+
+- 在物理网卡的 DHCP DNS 与内置港科广配置匹配时，仅使用该 DNS 解析 VPN 网关；
+  不修改系统或代理配置。非匹配网络保持原行为，网关地址策略与 TLS 校验不变。
+- On a matching physical campus link, use the reviewed DHCP resolver for the built-in VPN gateway only.
+  Other networks retain system resolution; address and certificate checks remain enforced.
+
 ## 门户读取 / Portal reads
 
 - 门户 API 跟随重定向进入已知学校登录页时，正确提示会话过期并清除课表缓存；用户自行完成
