@@ -2,12 +2,16 @@
 
 - Status: Current release-history and unreleased-fix index
 - Owner: project maintainers
-- Last verified: 2026-11-07 (published release/source and receipt consistency)
+- Last verified: 2026-12-12 (2.0.7 candidate and earlier releases)
 - Applies to: released 2.0.5/2.0.6 history and future explicitly unreleased entries; runtime checkpoint `541091d7422132a98e0eca534f58e80c4f0fe931`
 
 学校切换、门户读取、浏览器关闭、会话与工具栏修复已纳入 [2.0.5 发布说明](RELEASE_NOTES_2.0.5.md)。后续未发布修复在对应章节单独标明；实际安装包和验证结果以 GitHub Release 为准，不改写既有产物。
 
 网关地址策略和证书归属修复已随 [2.0.6](RELEASE_NOTES_2.0.6.md) 发布。下列已发布条目保留历史；只有明确标为未发布的条目才描述后续改动。未合并 PR 和本地组合结果不属于已发布能力。
+
+本轮改动汇总见 [2.0.7 候选说明](RELEASE_NOTES_2.0.7.md)。下载与签名状态以正式发布记录为准。
+
+See the [2.0.7 candidate notes](RELEASE_NOTES_2.0.7.md) for this batch, including dependency and compatibility changes.
 
 ## 浏览器工作台卡片标签 / Browser Workspace card labels
 
