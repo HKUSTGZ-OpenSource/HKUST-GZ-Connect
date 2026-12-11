@@ -245,10 +245,10 @@ fn login_steps(cookie: &'static str, twfid: &str, config: &str) -> Vec<Step> {
 }
 
 fn password_config() -> String {
-    let key = rsa::RsaPrivateKey::new(&mut rsa::rand_core::OsRng, 1024).unwrap();
+    let key = rsa::PrivateKey::new(&mut rand::rngs::SysRng, 1024).unwrap();
     format!(
         "<Auth><RSA_ENCRYPT_KEY>{}</RSA_ENCRYPT_KEY><RSA_ENCRYPT_EXP>65537</RSA_ENCRYPT_EXP><CSRF_RAND_CODE>synthetic-csrf</CSRF_RAND_CODE><MID_ATK_CHECK>0</MID_ATK_CHECK></Auth>",
-        key.n().to_str_radix(16)
+        hex::encode(key.n_bytes())
     )
 }
 
