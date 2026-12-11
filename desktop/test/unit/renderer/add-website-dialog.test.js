@@ -155,3 +155,40 @@ test('failed reconciliation cannot revive retired UI effects', async () => {
   f.open(); await f.submit(); f.reopen(); old.resolve(saved); await tick();
   assert.equal(f.node('addWebsiteName').value, 'New draft'); assert.equal(f.node('addWebsiteError').textContent, '');
 });
+
+test('editing the URL retires old validation and in-flight preview before the debounce', async () => {
+  const old = deferred();
+  const f = fixture({ previewRoutingTarget: () => old.promise });
+  f.open('');
+  const url = f.node('addWebsiteUrl');
+  const preview = f.owner.preview();
+  f.node('addWebsiteError').textContent = 'Invalid URL';
+  f.node('addWebsiteConflict').hidden = false;
+  url.value = 'https://replacement.example.edu/';
+  url.dispatchEvent(new Event('input'));
+  old.resolve({ ok: true, target: { host: 'previous.example.edu' } });
+  await preview;
+  const observed = [f.node('addWebsiteError').textContent, f.node('addWebsiteName').value,
+    f.node('addWebsiteConflict').hidden, f.node('addWebsitePreview').hidden];
+  f.owner.reset();
+  assert.deepEqual(observed, ['', '', true, true]);
+});
+
+test('changing hosts updates only the automatically generated website name', async () => {
+  const f = fixture();
+  f.open('');
+  const url = f.node('addWebsiteUrl'), name = f.node('addWebsiteName');
+  await f.owner.preview();
+  assert.equal(name.value, 'synthetic.example.edu');
+  url.value = 'https://second.example.edu/';
+  url.dispatchEvent(new Event('input'));
+  await f.owner.preview();
+  assert.equal(name.value, 'second.example.edu');
+  name.value = 'My shortcut';
+  name.dispatchEvent(new Event('input'));
+  url.value = 'https://third.example.edu/';
+  url.dispatchEvent(new Event('input'));
+  await f.owner.preview();
+  assert.equal(name.value, 'My shortcut');
+  f.owner.reset();
+});

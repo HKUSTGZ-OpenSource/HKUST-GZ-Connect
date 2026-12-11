@@ -233,7 +233,9 @@
       $('addWebsiteName').addEventListener('input', () => { nameEdited = true; });
       $('addWebsiteRoute').addEventListener('change', () => { void preview(); });
       $('addWebsiteUrl').addEventListener('input', () => {
-        clearTimeoutFn(previewTimer);
+        clearPreview();
+        $('addWebsiteError').textContent = '';
+        if (!nameEdited) $('addWebsiteName').value = '';
         previewTimer = setTimeoutFn(() => { previewTimer = null; void preview(); }, 180);
       });
       $('addWebsiteUrl').addEventListener('blur', () => { void preview(); });
