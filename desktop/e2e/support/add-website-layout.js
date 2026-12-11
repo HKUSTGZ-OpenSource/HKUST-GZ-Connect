@@ -4,7 +4,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-async function exerciseAddWebsiteZoom(window) {
+async function exerciseAddWebsiteZoom(window, minimum = null) {
+  const locale = process.env.HKUSTGZ_E2E_LOCALE === 'en' ? 'en' : 'zh';
+  const prefix = minimum ? locale + '-control' : locale;
+  const output = process.env.HKUSTGZ_ADD_WEBSITE_LAYOUT_DIR;
   const run = source => window.webContents.executeJavaScript(source);
   const pause = () => new Promise(resolve => setTimeout(resolve, 100));
   const observations = [];
@@ -60,33 +63,52 @@ async function exerciseAddWebsiteZoom(window) {
     `document.getElementById('addWebsitePreview').textContent.includes('fixture-0.example.edu')`);
   const count = () => run(`window.api.testState().resources.filter(resource => resource.id.startsWith('custom-test-')).length`);
   async function resize(width, height, zoom) {
-    window.setContentSize(width, height); window.webContents.setZoomFactor(zoom);
+    if (minimum) window.setSize(width, height);
+    else window.setContentSize(width, height);
+    window.webContents.setZoomFactor(zoom);
     await pause();
     const [actualWidth, actualHeight] = window.getContentSize();
     await waitFor(`Math.abs(innerWidth-${actualWidth / zoom})<=1 && Math.abs(innerHeight-${actualHeight / zoom})<=1`);
     assert.equal(window.webContents.getZoomFactor(), zoom);
-    return { requested: { width, height, zoom }, actualWidth, actualHeight };
+    return { requested: { width, height, zoom }, actualWidth, actualHeight, outer: window.getSize() };
   }
   async function inspect(label) {
     await run(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
     const result = await run(`(() => {
       const dialog=document.getElementById('addWebsiteDialog'),body=dialog.querySelector('.manager-body');
       const rect=element=>{const r=element.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,height:r.height}};
+      const lines = id => {
+        const range = document.createRange();
+        range.selectNodeContents(document.getElementById(id));
+        return [...range.getClientRects()].map(r => r.toJSON());
+      };
       const focusStyle=getComputedStyle(document.activeElement);
       return {width:innerWidth,height:innerHeight,dialog:rect(dialog),head:rect(dialog.querySelector('.dialog-head')),
         actions:rect(dialog.querySelector('.dialog-actions')),save:rect(document.getElementById('submitAddWebsite')),
         cancel:rect(document.getElementById('cancelAddWebsite')),body:rect(body),dialogScroll:dialog.scrollTop,
         bodyScroll:body.scrollTop,bodyRange:body.scrollHeight-body.clientHeight,
         overflow:dialog.scrollWidth-dialog.clientWidth,focus:document.activeElement.id,
-        visibleFocus:(focusStyle.outlineStyle!=='none'&&parseFloat(focusStyle.outlineWidth)>0)||focusStyle.boxShadow!=='none'};
+        lines:{save:lines('submitAddWebsite'),cancel:lines('cancelAddWebsite')},
+        outline:parseFloat(focusStyle.outlineWidth)+parseFloat(focusStyle.outlineOffset),
+        visibleFocus:document.activeElement.matches(':focus-visible') &&
+          focusStyle.outlineStyle!=='none' && parseFloat(focusStyle.outlineWidth)>0};
     })()`);
-    const within = rect => rect.top >= result.dialog.top - 1 && rect.bottom <= result.dialog.bottom + 1 &&
-      rect.left >= result.dialog.left - 1 && rect.right <= result.dialog.right + 1;
+    // Blink uses 1/64 CSS pixel layout units. Keep the original DOMRects for diagnostics.
+    const unit = value => Math.round(value * 64);
+    const within = (rect, box = result.dialog) =>
+      unit(rect.top) >= unit(box.top) && unit(rect.bottom) <= unit(box.bottom) &&
+      unit(rect.left) >= unit(box.left) && unit(rect.right) <= unit(box.right);
     assert.ok(result.dialog.top >= 0 && result.dialog.bottom <= result.height && result.dialog.left >= 0 && result.dialog.right <= result.width,
       `${label}: dialog outside viewport ${JSON.stringify(result)}`);
     for (const name of ['head', 'actions', 'save', 'cancel']) {
       assert.ok(within(result[name]), `${label}: ${name} clipped ${JSON.stringify(result)}`);
     }
+    for (const name of ['save', 'cancel']) {
+      const lines = result.lines[name];
+      assert.ok(lines.length && lines.every(line => within(line, result[name]) && within(line)),
+        `${label}: ${name} label outside button ${JSON.stringify(result)}`);
+    }
+    assert.ok(result.body.height > 0 && within(result.body), `${label}: no usable scroll body`);
     assert.equal(result.dialogScroll, 0, `${label}: outer dialog scrolled its header/actions`);
     assert.ok(result.overflow <= 0, `${label}: horizontal overflow`);
     return result;
@@ -126,16 +148,25 @@ async function exerciseAddWebsiteZoom(window) {
     }
     throw new Error(`Could not tab to ${id}`);
   }
-  const cases = [['regression', 1000, 900, 2], ...[
+  const cases = minimum ? [
+    ['minimum', minimum.minWidth, minimum.minHeight], ['compact', 500, 640],
+  ].flatMap(([label, width, height]) => [2, 1, 1.25].map(zoom => [label, width, height, zoom])) :
+    [['regression', 1000, 900, 2], ...[
     ['narrow', 660, 720], ['standard', 1040, 740], ['wide', 1400, 900],
   ].flatMap(([label, width, height]) => [1, 1.25, 2].map(zoom => [label, width, height, zoom]))];
   for (const [label, width, height, zoom] of cases) {
     currentCase = `${label}/${zoom}`;
-    const viewport = await resize(width, height, zoom); await open();
+    const viewport = await resize(width, height, zoom);
+    if (minimum) {
+      assert.equal(viewport.outer[0], width, 'expected the requested Control window width');
+      assert.ok(viewport.actualHeight > 0 && viewport.actualHeight <= viewport.outer[1]);
+    }
+    await open();
     await typeUrl('https://', `document.getElementById('addWebsitePreview').classList.contains('error')`);
     await key('Return'); await waitFor(`document.getElementById('addWebsiteError').textContent.length > 0`);
     await inspect(`${label}/${zoom} validation`);
     await validUrl(); await inspect(`${label}/${zoom} preview`);
+    assert.equal(await run("document.getElementById('addWebsiteError').textContent"), '');
     // Prepare the existing option through its change owner, which renders the conflict text.
     await run(`(() => {const route=document.getElementById('addWebsiteRoute');
       if(![...route.options].some(option=>option.value==='direct'))throw new Error('Direct route option is missing');
@@ -143,10 +174,9 @@ async function exerciseAddWebsiteZoom(window) {
     await waitFor(`document.getElementById('addWebsiteRoute').value === 'direct' && !document.getElementById('addWebsiteConflict').hidden`);
     const frame = await wheelBody(`${label}/${zoom} conflict`);
     observations.push({ label, ...viewport, frame });
-    const output = process.env.HKUSTGZ_ADD_WEBSITE_LAYOUT_DIR;
     if (output) {
       fs.mkdirSync(output, { recursive: true });
-      fs.writeFileSync(path.join(output, `${process.env.HKUSTGZ_E2E_LOCALE || 'zh'}-${label}-${zoom}.png`),
+      fs.writeFileSync(path.join(output, `${prefix}-${label}-${zoom}.png`),
         (await window.webContents.capturePage()).toPNG());
     }
     await key('Escape'); assert.equal(await run(`document.getElementById('addWebsiteDialog').open`), false);
@@ -154,18 +184,27 @@ async function exerciseAddWebsiteZoom(window) {
   // The same open form must shrink and grow without a forced tall layout.
   currentCase = 'resize-recovery';
   await resize(1400, 900, 1); await open(); await validUrl(); const natural = await inspect('natural height');
-  await resize(1000, 900, 2); await wheelBody('shrunken open form');
+  const small = minimum ? [minimum.minWidth, minimum.minHeight, 2] : [1000, 900, 2];
+  await resize(...small);
+  const shrunken = await wheelBody('shrunken open form');
+  assert.ok(shrunken.bodyRange > 1 && shrunken.bodyScroll > 0, 'shrunken form must scroll');
   await resize(1400, 900, 1); const grown = await inspect('grown open form');
   assert.ok(Math.abs(grown.dialog.height - natural.dialog.height) <= 1); assert.equal(grown.bodyRange, 0);
   await key('Escape');
-  await resize(1000, 900, 2);
+  await resize(...small);
   for (const action of ['pointer-save', 'pointer-cancel', 'enter-save', 'space-cancel']) {
     currentCase = action;
     const before = await count(); await open(); await validUrl(); await wheelBody(action);
     if (action.startsWith('pointer')) await pointer(action.endsWith('save') ? 'submitAddWebsite' : 'cancelAddWebsite');
     else {
       await tabTo(action.endsWith('save') ? 'submitAddWebsite' : 'cancelAddWebsite');
-      assert.equal((await inspect('focused action')).visibleFocus, true);
+      const focused = await inspect('focused action');
+      assert.equal(focused.visibleFocus, true);
+      const button = action.endsWith('save') ? focused.save : focused.cancel;
+      assert.ok(button.left - focused.outline >= focused.dialog.left &&
+        button.right + focused.outline <= focused.dialog.right &&
+        button.top - focused.outline >= focused.dialog.top &&
+        button.bottom + focused.outline <= focused.dialog.bottom, 'keyboard focus ring clipped');
       await key(action.startsWith('enter') ? 'Return' : 'Space');
     }
     await waitFor(`!document.getElementById('addWebsiteDialog').open`);
@@ -184,11 +223,10 @@ async function exerciseAddWebsiteZoom(window) {
   currentCase = 'reduced-motion';
   await open(); await validUrl(); await wheelBody('reduced motion'); await key('Escape');
   window.webContents.debugger.detach(); window.webContents.setZoomFactor(1);
-  if (process.env.HKUSTGZ_ADD_WEBSITE_LAYOUT_DIR) {
-    fs.writeFileSync(path.join(process.env.HKUSTGZ_ADD_WEBSITE_LAYOUT_DIR,
-      `${process.env.HKUSTGZ_E2E_LOCALE || 'zh'}-metrics.json`), JSON.stringify(observations, null, 2));
+  if (output) {
+    fs.writeFileSync(path.join(output, `${prefix}-metrics.json`), JSON.stringify(observations, null, 2));
   }
-  process.stdout.write(`Add Website zoom: PASS (${process.env.HKUSTGZ_E2E_LOCALE || 'zh'}, 10 viewports, native wheel/actions)\n`);
+  process.stdout.write(`Add Website zoom: PASS (${prefix}, ${cases.length} viewports, native wheel/actions)\n`);
 }
 
 module.exports = { exerciseAddWebsiteZoom };

@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { app, BrowserWindow, session } = require('electron');
 const { exerciseAddWebsiteZoom } = require('./support/add-website-layout');
+const { CONTROL_WINDOW } = require('../lib/platform/shell/window-layout');
 // Each fixture phase owns a fresh window; keep Electron alive between them.
 app.on('window-all-closed', () => {});
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'hkustgz-resource-layout-')));
@@ -314,6 +315,22 @@ async function main() {
     assertCustomResourceAddAndOpen(await addAndOpenCustomResource(window));
     window.show(); window.focus();
     await exerciseAddWebsiteZoom(window);
+    window.destroy();
+
+    // Control limits apply to the outer native frame, not the content viewport.
+    window = new BrowserWindow({
+      ...options, ...CONTROL_WINDOW,
+      titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    });
+    if (process.platform !== 'darwin') window.setMenu(null);
+    await window.loadFile(renderer);
+    await waitFor(window, "document.getElementById('dash').hidden === false", 'Control initialization');
+    await window.webContents.executeJavaScript(`
+      document.querySelector('.nav[data-page="browser"]').click();
+      document.getElementById('serviceTabPersonal').click();
+    `);
+    window.show(); window.focus();
+    await exerciseAddWebsiteZoom(window, CONTROL_WINDOW);
     process.stdout.write('renderer layout: PASS\n');
   } finally {
     if (!shortcutWindow.isDestroyed()) shortcutWindow.destroy();

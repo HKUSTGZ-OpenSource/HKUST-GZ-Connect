@@ -537,7 +537,12 @@ button:disabled { cursor: wait; opacity: .62; }
   align-content: start;
   gap: 11px 12px;
 }
-.add-website-dialog .dialog-actions { justify-content: flex-end; }
+.add-website-dialog .dialog-actions { justify-content: flex-end; align-items: stretch; }
+.add-website-dialog .dialog-actions button.sm {
+  height: auto;
+  min-height: 38px;
+  padding-block: 2px;
+}
 .manager-form-actions { display: flex; align-items: center; gap: 8px; padding-top: 2px; }
 .manager-form-actions .dialog-edit-hint { flex: 1 1 auto; }
 .manager-form-actions .ghost.sm, .manager-form-actions .primary.sm { flex: 0 0 auto; }
