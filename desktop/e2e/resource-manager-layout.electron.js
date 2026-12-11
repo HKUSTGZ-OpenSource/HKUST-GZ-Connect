@@ -4,7 +4,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, session } = require('electron');
+const { exerciseAddWebsiteZoom } = require('./support/add-website-layout');
 // Each fixture phase owns a fresh window; keep Electron alive between them.
 app.on('window-all-closed', () => {});
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'hkustgz-resource-layout-')));
@@ -281,6 +282,7 @@ async function exercisePlatformShortcutHints(window) {
 
 async function main() {
   await app.whenReady();
+  session.defaultSession.webRequest.onBeforeRequest((details, callback) => callback({ cancel: !details.url.startsWith('file:') }));
   const options = {
     show: false,
     width: 500,
@@ -310,6 +312,8 @@ async function main() {
     await exerciseIntegrationCenter(window);
     await exerciseAddWebsiteDialogLayout(window);
     assertCustomResourceAddAndOpen(await addAndOpenCustomResource(window));
+    window.show(); window.focus();
+    await exerciseAddWebsiteZoom(window);
     process.stdout.write('renderer layout: PASS\n');
   } finally {
     if (!shortcutWindow.isDestroyed()) shortcutWindow.destroy();
