@@ -59,11 +59,15 @@ class BrowserRequestSecurityBoundary {
         },
       });
     };
-    // Admitted Main requests have no WebContents. Capture the Engine lifetime;
-    // the existing credential owner still decides the exact proxy challenge.
-    this.captureProxyLogin = () => {
+    // Main requests lack a WebContents. Capture only an already serving
+    // connection. Switching schools invalidates its lease before Engine teardown.
+    this.captureProxyLogin = (connection, lease) => {
       const generation = getEngineGeneration();
-      return (authInfo, callback) => getEngineGeneration() === generation &&
+      const serving = () => connection.isConnected() && connection.isCurrentGeneration(generation);
+      if (!serving()) return null;
+      const context = lease.captureContext();
+      return (authInfo, callback) => lease.isContextCurrent(context) && serving() &&
+        getEngineGeneration() === generation &&
         proxyAccess.answerProxyChallenge(authInfo, generation, callback) === true;
     };
     this.proxyLogin = (event, webContents, _details, authInfo, callback) => {

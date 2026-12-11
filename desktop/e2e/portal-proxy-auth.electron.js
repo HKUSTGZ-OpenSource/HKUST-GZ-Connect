@@ -13,6 +13,8 @@ const { CampusBrowserManager } = require(path.join(desktop, 'lib/browser/session
 const { MyPortalDataRuntime, hkustMyPortalSources, pacDataUrl } = require(path.join(desktop, 'lib/browser/session/browser-session-manager'));
 const { buildDomainRoutePac, resolveDomainRouteForUrl } = require(path.join(desktop, 'lib/routing/policy/domain-route-policy'));
 const { EphemeralProxyCredential } = require(path.join(desktop, 'lib/persistence/credentials/proxy-credential'));
+const { ConnectionStateMachine } = require('../lib/connection/state/connection-state-machine');
+const { ActiveContextLease } = require('../lib/switching/active-context/active-context-lease');
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'hkustgz-portal-proxy-'));
 const { scheduleTemporaryProfileCleanup } = require('../scripts/temp-profile-cleanup');
 app.once('quit', () => scheduleTemporaryProfileCleanup(profile, 'hkustgz-portal-proxy'));
@@ -95,6 +97,9 @@ async function runCase(label, sessionHint = false) {
   await owned.cookies.set({ url: PORTAL, name: 'fixture_session', value: 'synthetic-portal-only', secure: true, httpOnly: true });
   const credential = new EphemeralProxyCredential(); active.credentials.push(credential);
   const generation = 1;
+  const connection = new ConnectionStateMachine();
+  const lease = new ActiveContextLease({ profileId: 'hkustgz', profileRevision: 1,
+    accountHandle: 'account-' + 'a'.repeat(36), activeContextEpoch: 1 });
   const proxy = fixture(credential, generation);
   await new Promise((resolve, reject) => { proxy.server.once('error', reject); proxy.server.listen(0, '127.0.0.1', resolve); });
   const port = proxy.server.address().port;
@@ -139,10 +144,18 @@ async function runCase(label, sessionHint = false) {
   // A retained portal URL hint skips the probe; its API requests must also
   // authenticate independently after the proxy authentication cache is cold.
   if (sessionHint) assert.equal(manager.capturePortalSessionUrl(PORTAL), true);
+  const intent = connection.beginConnectIntent();
+  assert.ok(connection.beginConnectAttempt(intent));
+  assert.ok(connection.bindEngineGeneration(generation));
+  assert.ok(connection.markEnginePhase(generation, 'preparing_tunnel'));
+  connection.recordEngineConnectedCandidate(generation);
+  assert.equal(boundary.captureProxyLogin(connection, lease), null);
+  assert.ok(connection.recordListenerReady(generation));
+  assert.ok(connection.markConnected(generation));
   const runtime = new MyPortalDataRuntime({ electronSession: session, electronNet: { request(options) {
     const request = net.request(options); request.on('login', () => proxy.observed.requestLogin++); return request;
   } }, getPartition: () => partition, getPortalUrl: () => PORTAL,
-    getSessionUrlHint: () => manager.portalSessionUrl(PORTAL), getProxyLogin: () => boundary.captureProxyLogin(), getSources: () => ({ schedule: hkustMyPortalSources.schedule }), timeoutMs: 1500 });
+    getSessionUrlHint: () => manager.portalSessionUrl(PORTAL), getProxyLogin: () => boundary.captureProxyLogin(connection, lease), getSources: () => ({ schedule: hkustMyPortalSources.schedule }), timeoutMs: 1500 });
   const cold = await runtime.snapshot({ force: true });
   assert.equal(cold.sessionState, 'authenticated', 'cold Main portal probe must authenticate without a Browser network page');
   assert.equal(cold.modules.schedule.state, 'ready');
