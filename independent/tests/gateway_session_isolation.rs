@@ -51,11 +51,8 @@ impl Gateway {
     fn start(steps: Vec<Step>) -> Self {
         let identity = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()]).unwrap();
         let fingerprint = hex::encode(Sha256::digest(identity.cert.der()));
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
         let config = Arc::new(
-            ServerConfig::builder_with_provider(provider)
-                .with_safe_default_protocol_versions()
-                .unwrap()
+            ServerConfig::builder()
                 .with_no_client_auth()
                 .with_single_cert(
                     vec![identity.cert.der().clone()],
