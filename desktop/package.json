@@ -51,14 +51,17 @@
   },
   "devDependencies": {
     "acorn": "8.19.0",
-    "@electron/asar": "^3.4.1",
+    "@electron/asar": "^4.3.4",
     "electron": "^43.8.1",
-    "electron-builder": "27.0.0-alpha.9",
+    "electron-builder": "27.0.0-alpha.17",
     "js-yaml": "4.3.2"
   },
   "overrides": {
     "brace-expansion": "5.0.12",
-    "fast-uri": "3.1.9"
+    "fast-uri": "3.1.9",
+    "node-gyp": {
+      "tar": "8.1.7"
+    }
   },
   "build": {
     "appId": "cn.edu.hkust-gz.connect",
