@@ -13,9 +13,9 @@ export const reusable = module => validModule(module) && ['ready', 'empty'].incl
 // Undefined retains the last-good catalog; null explicitly retires its projection.
 export function catalogProjection(value, allowReady = true) {
   // A schedule permission denial can coexist with an authenticated catalog.
-  const retired = value?.sessionState === 'unauthenticated' ||
+  const retired = value?.portalUrl === null || value?.sessionState === 'unauthenticated' ||
     ['not-authenticated', 'session-expired'].includes(value?.modules?.schedule?.state) ||
     ['not-authenticated', 'session-expired', 'forbidden'].includes(value?.catalog?.state);
-  if (retired) return null;
+  if (retired || (allowReady && value?.catalog?.state === 'empty')) return null;
   return allowReady && value?.catalog?.state === 'ready' ? value.catalog : undefined;
 }

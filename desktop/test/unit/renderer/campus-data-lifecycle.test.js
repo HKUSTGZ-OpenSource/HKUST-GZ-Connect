@@ -322,3 +322,30 @@ test('an unauthenticated snapshot retires even a carried ready catalog', async (
     assert.deepEqual(h.published,[ready.catalog,null]);
   } finally {h.feature.dispose();}
 });
+
+for (const [reason, replacement] of [
+  ['a full empty catalog', { catalog: { state: 'empty' } }],
+  ['a school without a portal', { portalUrl: null, catalog: { state: 'source-unavailable' } }],
+]) {
+  test(reason + ' retires prior school entries', async () => {
+    const h = harness(), ready = value();
+    try {
+      h.load.resolve(ready);
+      await h.feature.load();
+      h.api.refreshCampusData = async () => ({ ...value(), ...replacement });
+      await h.feature.load(true);
+      assert.deepEqual(h.published, [ready.catalog, null]);
+    } finally { h.feature.dispose(); }
+  });
+}
+
+test('a cached empty catalog on the weekly response cannot clear newer entries', async () => {
+  const h = harness(), ready = value();
+  try {
+    h.load.resolve(ready);
+    await h.feature.load();
+    h.week.resolve({ ...value(), catalog: { state: 'empty' } });
+    await h.feature.refreshSchedule(true);
+    assert.deepEqual(h.published, [ready.catalog]);
+  } finally { h.feature.dispose(); }
+});
