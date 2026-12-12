@@ -1,18 +1,15 @@
 'use strict';
-// Re-sign the whole .app after electron-builder copies extraResources (the
-// bundled native Rust engine). Prefer a stable Apple identity so macOS sees the
-// same designated requirement across local builds; use ad-hoc only when no
-// Apple identity is available. A release pipeline can instead supply CSC_LINK
-// or explicit identity auto-discovery and remain fully electron-builder owned.
+// Check the staged resources in afterPack. The final mac.sign hook runs
+// after electron-builder has written the ASAR integrity digest and fuses.
 const { execFileSync } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const {
   parseCodeSigningIdentities,
   selectLocalAppleIdentity,
-  shouldDelegateSigning,
 } = require('./macos-signing');
 const {
+  assertExactNativeResources,
   assertMacAppIcon,
   assertNoTestOnlyEngineMarker,
   assertPackagedSchoolProfiles,
@@ -93,10 +90,13 @@ function discoverLocalAppleIdentity() {
   }
 }
 
-function signMacPackage(appPath, executablePaths, identity) {
+function runCodesign(args) {
+  execFileSync('codesign', args, { stdio: 'inherit' });
+}
+
+function signMacPackage(appPath, executablePaths, identity, run = runCodesign) {
   const signer = identity ? identity.hash : '-';
   const timestamp = identity && identity.kind === 'developer-id' ? '--timestamp' : '--timestamp=none';
-  const run = (args) => execFileSync('codesign', args, { stdio: 'inherit' });
 
   // Sign the extra native executables first, then seal their containing app.
   // Do not catch these calls: silently falling back after a selected Apple
@@ -111,37 +111,51 @@ function signMacPackage(appPath, executablePaths, identity) {
 exports.discoverLocalAppleIdentity = discoverLocalAppleIdentity;
 exports.signMacPackage = signMacPackage;
 
+function checkedExecutables(resourcesDir, platform, arch) {
+  const packagedEngineDirectory = path.join(resourcesDir, 'engine');
+  const enginePath = assertEnginePresent(
+    packagedEngineDirectory, platform, arch,
+  );
+  const proxyCommandPath = assertProxyCommandPresent(
+    packagedEngineDirectory, platform, arch,
+  );
+  const gatewayProbePath = assertGatewayProbePresent(
+    packagedEngineDirectory, platform, arch,
+  );
+  const profiles = assertPackagedSchoolProfiles(path.join(resourcesDir, 'app.asar'), packagedEngineDirectory);
+  const files = [enginePath, proxyCommandPath, gatewayProbePath];
+  if (platform === 'darwin') {
+    assertExactNativeResources(packagedEngineDirectory, [
+      ...files.map(file => path.basename(file)), ...profiles.map(profile => profile.profileId + '.json'),
+    ]);
+  }
+  return files;
+}
+
+function signPreparedMacApp(appPath, identity) {
+  const resources = path.resolve(appPath, 'Contents', 'Resources');
+  const engines = ['arm64', 'x64'].filter(arch =>
+    fs.existsSync(path.join(resources, 'engine', requiredEngineName('darwin', arch))));
+  if (engines.length !== 1) throw new Error('expected a single staged macOS Engine architecture');
+  const files = checkedExecutables(resources, 'darwin', engines[0]);
+  signMacPackage(appPath, files, identity);
+  console.log('[mac.sign] signed and verified', identity?.kind || 'ad-hoc', appPath);
+}
+exports.signPreparedMacApp = signPreparedMacApp;
+
 exports.default = async function afterPack(context) {
   const appName = context.packager.appInfo.productFilename;
   const appPath = path.join(context.appOutDir, `${appName}${context.electronPlatformName === 'darwin' ? '.app' : ''}`);
   const resourcesDir = context.electronPlatformName === 'darwin'
     ? path.join(appPath, 'Contents', 'Resources')
     : path.join(context.appOutDir, 'resources');
-  const packagedEngineDirectory = path.join(resourcesDir, 'engine');
-  const enginePath = assertEnginePresent(
-    packagedEngineDirectory, context.electronPlatformName, context.arch,
-  );
-  const proxyCommandPath = assertProxyCommandPresent(
-    packagedEngineDirectory, context.electronPlatformName, context.arch,
-  );
-  const gatewayProbePath = assertGatewayProbePresent(
-    packagedEngineDirectory, context.electronPlatformName, context.arch,
-  );
+  checkedExecutables(resourcesDir, context.electronPlatformName, context.arch);
   if (context.electronPlatformName === 'win32') {
-    const helper = path.join(packagedEngineDirectory,
+    const helper = path.join(resourcesDir, 'engine',
       'ec-private-file-windows-' + architectureName(context.arch) + '.exe');
     if (!fs.existsSync(helper) || !fs.statSync(helper).isFile() || fs.statSync(helper).size === 0) {
       throw new Error('missing packaged Windows private-file helper: ' + helper);
     }
   }
-  assertPackagedSchoolProfiles(path.join(resourcesDir, 'app.asar'), packagedEngineDirectory);
-  if (context.electronPlatformName !== 'darwin') return;
-  assertMacAppIcon(appPath);
-  if (shouldDelegateSigning(process.env)) {
-    console.log('[afterPack] release signing configured — leaving signing to electron-builder');
-    return;
-  }
-  const identity = discoverLocalAppleIdentity();
-  signMacPackage(appPath, [enginePath, proxyCommandPath, gatewayProbePath], identity);
-  console.log(`[afterPack] ${identity ? identity.kind : 'ad-hoc'} signed + verified:`, appPath);
+  if (context.electronPlatformName === 'darwin') assertMacAppIcon(appPath);
 };

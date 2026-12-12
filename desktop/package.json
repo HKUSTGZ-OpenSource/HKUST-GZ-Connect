@@ -71,6 +71,7 @@
       "output": "release",
       "buildResources": "build"
     },
+    "extends": "file:build/mac-signing-config.js",
     "afterPack": "build/afterPack.js",
     "files": [
       "main.js",
