@@ -4,10 +4,10 @@
 - Authority: project maintainer
 - Baseline: `main@15738338ff2a280300b66e98a1823659f24630a4`
 - Started: 2026-09-04
-- Last verified: 2026-11-07 (current release/source/receipt metadata; older findings retain their dated scope)
+- Last verified: 2026-12-12 (source ownership and issue scope)
 - Development main at handoff baseline: `e6dfca371ad5e910858832dea8dcd783a1fa020f`
 - Post-baseline code integration: `771f2ac14a2fa05b350efc0219c3d2b779a93689` (#289 closes #273)
-- Verified published/runtime checkpoint: `v2.0.6` / `main@541091d7422132a98e0eca534f58e80c4f0fe931`
+- Historical 2026-11-07 runtime checkpoint: `v2.0.6` / `main@541091d7422132a98e0eca534f58e80c4f0fe931`
 - Scope: repository governance, documentation truth, agent instructions, module boundaries,
   contributor workflow, GitHub protections and organization migration
 
@@ -34,7 +34,20 @@ high-risk rules. No instruction file is treated as a substitute for review or te
   cross-platform artifacts.
 - User data and installed application state are outside repository-governance migrations.
 
-## Current findings — 2026-11-07
+## Current findings — 2026-12-12
+
+At `main@2a8c16ced6f353005c2a12baa5d1257c365b3997`, #353 and #354 integrated the
+reviewed change queue. #355 tightened browser session retirement. #356 consolidated workspace
+presentation and #357 moved the category dialog into the feature host. The Renderer registry
+still lists 23 legacy script owners. Use the [owner map](AGENTS.md#find-the-owner) and the
+[handoff](docs/engineering/windows-wsl-handoff.md) to select a bounded next change.
+
+#79, #80 and #83 track the remaining module boundaries. #84 requires actual governance
+decisions. #127 and #177 need reporter evidence. #287 needs independent device and gateway
+evidence. Keep these separate from the [published release record](docs/2.0-status.md).
+Previous administrative exceptions confer no standing authority.
+
+## Historical findings — 2026-11-07
 
 Published stable [v2.0.6](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/releases/tag/v2.0.6)
 resolves to `541091d7422132a98e0eca534f58e80c4f0fe931`, also the `main` source read back on this date.

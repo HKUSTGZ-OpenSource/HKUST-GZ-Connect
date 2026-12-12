@@ -14,16 +14,28 @@
 
 ## Minimum validation
 
-Run from `desktop/`:
+Use Node 24 with `npm ci` from this directory in a fresh checkout. Keep dependencies and
+staged Engine programs local to the host. Run the following on the committed candidate.
 
 ```text
 npm test
 npm run check:architecture
-npm run check:secrets
+npm run check:governance
 npm run check:install-scripts
-npm run check:syntax
+npm run check:syntax -- --tree HEAD
+npm run check:secrets -- --tree HEAD
+npm run audit:ci
 ```
 
 Also run the relevant Electron E2E for browser, MFA, migration, profile switching, routing, layout or
 Engine lifecycle changes. Packaging/security boundary changes require the exact package verifier on
 all supported platforms through CI.
+
+- [Renderer](renderer/AGENTS.md) lists the two workspace entrypoints and GUI checks.
+  [Test ownership](test/AGENTS.md) distinguishes unit, contract, integration and native fixtures.
+- Follow the [Windows/WSL handoff](../docs/engineering/windows-wsl-handoff.md) for native staging
+  and PowerShell exit checks. Run `npm run test:windows` on a native Windows host and inspect the
+  individual skips. The foreign-owner ACL fixture needs an elevated test context. Record that gap
+  when unavailable. Ordinary Desktop tests and WSL cannot establish that result.
+- Use a disposable profile for launch checks. Verify the unpacked resources for that build with
+  `build/verify-package.js` and record the separate installer and signing evidence.

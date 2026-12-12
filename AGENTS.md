@@ -21,6 +21,23 @@
 6. Identify required tests before editing. If a required tool is unavailable, report it and do not
    misclassify the environment failure as a code failure.
 
+## Find the owner
+
+Start with [the contribution matrix](CONTRIBUTING.md#validation-matrix). Read each applicable
+instruction file from the root down. For a change spanning two owners, check both contracts.
+
+| Work | Start here | Check before handoff |
+| --- | --- | --- |
+| Desktop Main, Preload or native helpers | [Desktop](desktop/AGENTS.md) and [module map](docs/architecture/module-map.yml) | Public entrypoint, IPC boundary and native platform |
+| Window, layout or localization | [Renderer](desktop/renderer/AGENTS.md) | Both workspace hosts, keyboard and accessible fallbacks when affected |
+| Desktop regression | [Test ownership](desktop/test/AGENTS.md) | Mirror the production owner and use synthetic fixtures |
+| Engine or protocol | [Engine](independent/AGENTS.md) | Pinned toolchain, production and applicable test features |
+| Documentation | [Documentation](docs/AGENTS.md) and [index](docs/README.md) | Relative links and dated evidence |
+| Actions, agent contracts or releases | [GitHub](.github/AGENTS.md) and [release procedure](RELEASING.md) | Security/Release review and separate release authority |
+
+The module map checks paths and public entrypoints. Its dependency inventory still needs review.
+For a new owner, trace imports in both directions and check the runtime entrypoints in the package.
+
 ## Scope discipline
 
 - One pull request owns one domain and one independently reviewable outcome.
@@ -71,7 +88,10 @@
 
 - Follow the path-specific test matrix in the nearest `AGENTS.md` and `CONTRIBUTING.md`.
 - Every production change runs architecture, syntax and exact-tree secret gates.
-- Record exact commands and results; never claim tests that were not run.
+- Run exact-tree gates on the committed candidate. Check `git status --short --branch` separately.
+  A gate targeting `HEAD` cannot cover edits still in the index or working directory.
+- Record the tested SHA, commands, platform, pass count and each skipped or blocked check.
+  Keep offline fixtures, native UI, packaged launch and authorized campus evidence separate.
 - Handoff includes base/final SHA, changed paths, tests run, omitted tests, user-visible impact,
   security/migration risk, rollback and remaining work.
 

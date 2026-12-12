@@ -67,7 +67,7 @@ The Rust commands must be run from `independent/` with the pinned toolchain avai
 ### Documentation only
 
 - Check relative links, current/historical status and authority claims.
-- Run the repository-governance contract once it is available.
+- Run `npm run check:governance` from `desktop/`. Changes to agent instructions also need Security/Release review.
 - Run `git diff --check`.
 
 ### Desktop application or domain
@@ -76,11 +76,14 @@ The Rust commands must be run from `independent/` with the pinned toolchain avai
 cd desktop
 npm test
 npm run check:architecture
-npm run check:secrets
+npm run check:governance
 npm run check:install-scripts
-npm run check:syntax
+npm run check:syntax -- --tree HEAD
+npm run check:secrets -- --tree HEAD
+npm run audit:ci
 ```
 
+Commit the candidate locally before checking `HEAD`. Verify that the working tree is clean.
 Run the relevant Electron E2E for Browser, MFA, Profile, migration, routing, layout, performance or
 Engine lifecycle changes.
 
@@ -90,6 +93,8 @@ Engine lifecycle changes.
 - Run `npm run test:renderer-layout` and/or `npm run test:workspace-layout`.
 - Capture narrow, standard and wide layouts for changed surfaces.
 - Verify keyboard operation, visible focus, overflow, zoom and reduced motion.
+- For workspace changes, use the [Renderer matrix](desktop/renderer/AGENTS.md#minimum-validation)
+  to cover the control window, browser home and reduced transparency.
 
 ### Rust Engine or protocol
 
