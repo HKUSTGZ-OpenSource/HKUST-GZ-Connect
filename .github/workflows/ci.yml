@@ -73,11 +73,13 @@ jobs:
         working-directory: independent
         run: |
           cargo build --locked --release --no-default-features --bin ec-engine --bin ec-proxy-command --bin ec-gateway-probe
+          if ($LASTEXITCODE -ne 0) { throw "Windows Engine build failed ($LASTEXITCODE)" }
           New-Item -ItemType Directory -Force -Path ../desktop/engine | Out-Null
           Copy-Item target/release/ec-engine.exe ../desktop/engine/ec-engine-windows-amd64.exe
           Copy-Item target/release/ec-proxy-command.exe ../desktop/engine/ec-proxy-command-windows-amd64.exe
           Copy-Item target/release/ec-gateway-probe.exe ../desktop/engine/ec-gateway-probe-windows-amd64.exe
-          Copy-Item config/hkustgz.json ../desktop/engine/hkustgz.json
+          node ../desktop/scripts/stage-reviewed-profile-configs.js
+          if ($LASTEXITCODE -ne 0) { throw "Profile staging failed ($LASTEXITCODE)" }
 
       - name: Build unpacked Linux application
         if: matrix.platform == 'linux'

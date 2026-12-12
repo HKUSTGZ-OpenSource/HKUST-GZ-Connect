@@ -160,8 +160,9 @@ Invoke-Checked node @('build/verify-package.js', 'release/win-unpacked/resources
 
 `test:windows` 与 `dist:win` 会先构建原生 private-file helper；在 WSL 上运行它们会拒绝，
 不能把平台 skip 当成 Windows 通过。以上脚本以当前正式 [build workflow](../../.github/workflows/build.yml)
-的三个程序和 Profile staging 为依据。`ci.yml` 的 Windows package fixture 在此基线仍只复制
-单一 `hkustgz.json`：这是需要独立评估的 CI 覆盖差异，本次未修改 workflow，也不宣称已覆盖多学校打包。
+的三个程序和 Profile staging 为依据。Windows 包验证和发布构建均通过
+`stage-reviewed-profile-configs.js` 暂存已审核配置，并逐条检查外部命令的退出码。
+实际覆盖的学校以该提交的注册表为准。
 
 遇到 `EPERM` 时先确认失败的确切操作。创建符号链接失败时，检查 Windows 开发人员模式
 和组织策略。外部所有者 ACL 测试会创建一次性测试文件，需要提升权限。两种权限互不替代。

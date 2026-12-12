@@ -31,6 +31,37 @@ test('cross-platform desktop checks use repository-owned source gates', () => {
   }
 });
 
+test('Rust release checks stop on first failure and Windows packaging uses the reviewed registry', () => {
+  assert.match(workflow, /- name: Test independent Rust engine\s+shell: bash\s+working-directory: independent/u);
+  for (const source of [ciWorkflow, workflow]) {
+    const step = source.match(/- name: Build [^\n]*Windows[^\n]*\n[\s\S]*?(?=\n\s*- name:)/u)?.[0];
+    assert.match(step, /shell: pwsh/u);
+    assert.match(step, /cargo build [^\n]*\n\s+if \(\$LASTEXITCODE -ne 0\) \{ throw /u);
+    assert.match(step, /node \.\.\/desktop\/scripts\/stage-reviewed-profile-configs\.js\s+if \(\$LASTEXITCODE -ne 0\) \{ throw /u);
+    assert.doesNotMatch(step, /Copy-Item config\//u);
+  }
+});
+
+test('tag publication checks both locked version fields and the exact four installers', () => {
+  assert.match(workflow, /lock\.version/u);
+  assert.match(workflow, /lock\.packages\[''\]\.version/u);
+  const download = workflow.indexOf('- name: Download verified build artifacts');
+  const verify = workflow.indexOf('- name: Validate release installers');
+  const publish = workflow.indexOf('- name: Attach DMG, EXE, and AppImage');
+  assert.ok(download > 0 && download < verify && verify < publish);
+  const gate = workflow.slice(verify, publish);
+  for (const suffix of ['mac-arm64.dmg', 'mac-x64.dmg', 'win-x64.exe', 'linux-x86_64.AppImage']) {
+    assert.ok(gate.includes(suffix), suffix);
+  }
+  assert.match(workflow.slice(download, verify), /merge-multiple: false/u);
+  assert.match(gate, /-eq 4/u);
+  assert.match(gate, /hkustgzconnect-\$\{suffix%%-\*\}/u);
+  assert.match(gate, /cp -- "\$file" artifacts\//u);
+  assert.match(gate, /-s "\$file"/u);
+  assert.match(gate, /! -L "\$file"/u);
+  assert.match(workflow.slice(publish), /fail_on_unmatched_files: true/u);
+});
+
 test('release guidance exposes only maintained macOS entry points', () => {
   assert.equal(
     fs.existsSync(path.join(desktopRoot, 'scripts', 'install-mac.sh')),
