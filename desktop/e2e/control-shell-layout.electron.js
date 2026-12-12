@@ -44,6 +44,27 @@ async function shellSnapshot(window, page) {
         const inner = icon.getBoundingClientRect();
         return Math.abs((outer.top + outer.height / 2) - (inner.top + inner.height / 2));
       })(),
+      quietCanvas: [root, root.closest('.dash')].every(node => {
+        const style = getComputedStyle(node);
+        const [r, g, b] = style.backgroundColor.match(/[0-9]+/gu)?.map(Number) || [];
+        const accessible = matchMedia('(forced-colors: active), (prefers-contrast: more), (prefers-reduced-transparency: reduce)').matches;
+        return style.backgroundImage === 'none' && (accessible || (b >= 232 && b < g && g <= r && r - b <= 22));
+      }),
+      actionHierarchy: (() => {
+        const launch = visible.querySelector('.workspace-launch');
+        const more = visible.querySelector('.ocard-more');
+        const selected = visible.querySelector('.chip[aria-pressed="true"]');
+        const ordinary = visible.querySelector('.chip[aria-pressed="false"]');
+        if (!launch || !more || !selected || !ordinary) return false;
+        const style = node => getComputedStyle(node);
+        if (matchMedia('(forced-colors: active)').matches) {
+          return style(selected).textDecorationLine === 'underline' && style(ordinary).textDecorationLine === 'none';
+        }
+        return style(launch).backgroundColor !== style(more).backgroundColor
+          && style(selected).backgroundColor !== style(ordinary).backgroundColor
+          && style(ordinary).boxShadow === 'none';
+      })(),
+      filtersFit: [...visible.querySelectorAll('.chips')].every(node => node.scrollWidth <= node.clientWidth + 1),
       workspaceTitle: visible.querySelector('.ws-title .page-h')?.textContent || null,
       tabs: [...visible.querySelectorAll('.ws-tabs [role="tab"]')]
         .map((tab) => ({ id: tab.id, selected: tab.getAttribute('aria-selected') })),
@@ -89,6 +110,8 @@ async function shellSnapshot(window, page) {
       decks: visible.querySelectorAll('#campusResources .cb-deck').length || 0,
       stackCounts: [...(visible.querySelectorAll('#campusResources .cb-deck') || [])]
         .map((node) => Number(node.dataset.stackCount || 0)),
+      obscuredBodies: [...visible.querySelectorAll('#campusResources .cb-card.is-back .cb-card-body[inert]')]
+        .filter(node => getComputedStyle(node).visibility === 'hidden').length,
       personalPagerItems: visible.querySelectorAll('#personalCategoryPager .portal-page').length,
       cardTitles: [...(visible.querySelectorAll('#campusResources .cb-card-title') || [])]
         .map((node) => node.textContent),
@@ -118,6 +141,14 @@ async function capture(window, output, label) {
   await new Promise((resolve) => setTimeout(resolve, 240));
   fs.mkdirSync(output, { recursive: true });
   fs.writeFileSync(path.join(output, `${label}.png`), (await window.webContents.capturePage()).toPNG());
+  if (label === 'default-workspace-official') {
+    const bounds = await window.webContents.executeJavaScript(`(() => {
+      const rect = document.getElementById('openCampusWorkspace').getBoundingClientRect();
+      return { x: Math.floor(rect.x) - 12, y: Math.floor(rect.y) - 12,
+        width: Math.ceil(rect.width) + 24, height: Math.ceil(rect.height) + 24 };
+    })()`);
+    fs.writeFileSync(path.join(output, 'launch.png'), (await window.webContents.capturePage(bounds)).toPNG());
+  }
 }
 
 async function exerciseNewTabSettings(window) {
@@ -221,7 +252,10 @@ async function exerciseCardDraw(window) {
   return window.webContents.executeJavaScript(`(async () => {
     document.querySelector('.nav[data-page="browser"]').click();
     document.getElementById('serviceTabPersonal').click();
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 240))));
+    // Compare both slots in their resting position. The view can still be
+    // translating when the pager is first available.
+    const view = document.getElementById('servicePersonalView');
+    await Promise.all(view.getAnimations().map(animation => animation.finished));
     document.querySelector('#personalCategoryPager [data-card-page-placement]')?.click();
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const deck = document.querySelector('#campusResources .cb-deck[data-stack-count="2"]');
@@ -732,6 +766,9 @@ async function main() {
       }
 
       const browser = await shellSnapshot(window, 'browser');
+      assert.equal(browser.quietCanvas, true, label + ': light warm canvas without artwork');
+      assert.equal(browser.actionHierarchy, true, label + ': primary action and filters need distinct states');
+      assert.equal(browser.filtersFit, true, label + ': filters must be visible without sideways scrolling');
       assert.equal(browser.workspaceTitle, '校园工作台', `${label}: the workspace title changed`);
       assert.deepEqual(browser.tabs.map(({ selected }) => selected), ['true', 'false'],
         `${label}: the Official Service Desk must be the default tab`);
@@ -791,6 +828,8 @@ async function main() {
       assert.equal(personalBoard.personalPagerItems, width >= 980 ? 3 : 6,
         `${label}: every personal category must remain reachable through underline pagination`);
       assert.ok(Math.max(...personalBoard.stackCounts) <= 3, `${label}: a deck exceeds three cards`);
+      assert.equal(personalBoard.obscuredBodies, personalBoard.cards - personalBoard.decks,
+        `${label}: only the title of a stacked card may peek through`);
       assert.equal(personalBoard.boardEditing, 'false', `${label}: browsing opened in editing mode`);
       assert.equal(personalBoard.dragHandles, 0, `${label}: ordinary browsing exposed drag handles`);
       assert.equal(personalBoard.nestedCardScrollers, 0, `${label}: card content owns a permanent inner scrollbar`);

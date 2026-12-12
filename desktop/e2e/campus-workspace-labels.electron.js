@@ -67,6 +67,12 @@ async function main() {
   const output = process.env.HKUSTGZ_WORKSPACE_LABEL_SCREENSHOT_DIR;
   if (output) fs.mkdirSync(output, { recursive: true });
   await controller.load(window);
+  assert.equal(await run(`(() => {
+    const body = getComputedStyle(document.body);
+    const accessible = matchMedia('(forced-colors: active), (prefers-contrast: more), (prefers-reduced-transparency: reduce)').matches;
+    const [r, g, b] = body.backgroundColor.match(/[0-9]+/gu)?.map(Number) || [];
+    return body.backgroundImage === 'none' && (accessible || (b >= 232 && b < g && g <= r && r - b <= 22));
+  })()`), true, 'browser home shares the workspace canvas without artwork');
   assert.equal(await run("document.getElementById('workspaceCrest')?.hidden"), true, 'custom profiles have no reviewed school mark');
   await repaint();
   assert.equal(await run("document.getElementById('workspaceCrest').hidden"), true);
@@ -80,11 +86,16 @@ async function main() {
       const tabs = document.getElementById('primaryTabs');
       const buttons = document.querySelector('.primary-actions');
       const a = tabs.getBoundingClientRect(), b = buttons.getBoundingClientRect();
-      return { mark: !document.getElementById('workspaceCrest').hidden,
+      const filter = node => getComputedStyle(node).backdropFilter;
+      const controls = [tabs.querySelector('.active'), document.getElementById('openManage')];
+      const supportsGlass = matchMedia('(prefers-reduced-transparency: no-preference)').matches
+        && !matchMedia('(prefers-contrast: more), (forced-colors: active)').matches;
+      return { glass: controls.every(button => supportsGlass ? filter(button).includes('blur(') : filter(button) === 'none'),
+        mark: !document.getElementById('workspaceCrest').hidden,
         fits: tabs.scrollWidth <= tabs.clientWidth + 1 && buttons.scrollWidth <= buttons.clientWidth + 1,
         separate: a.right <= b.left + 1 || a.bottom <= b.top + 1 };
     })()`);
-    assert.deepEqual(metrics, { mark: true, fits: true, separate: true }, 'English navigation at ' + width);
+    assert.deepEqual(metrics, { glass: true, mark: true, fits: true, separate: true }, 'English navigation at ' + width);
   }
   reviewed = false;
   await wait();
@@ -157,17 +168,25 @@ async function main() {
   }
   window.webContents.debugger.attach('1.3');
   await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', {
-    features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+    features: [{ name: 'prefers-reduced-motion', value: 'reduce' },
+      { name: 'prefers-reduced-transparency', value: 'reduce' }],
   });
   assert.equal(await run(`matchMedia('(prefers-reduced-motion: reduce)').matches`), true);
+  assert.equal(await run(`['.primary-navigation', '.primary-tabs .active', '#openManage'].every(selector => {
+    const style = getComputedStyle(document.querySelector(selector));
+    return style.backdropFilter === 'none' && style.backgroundImage === 'none';
+  })`), true, 'reduced transparency removes glass from browser home');
   for (const nextLocale of ['en', 'zh']) {
     locale = nextLocale; await repaint();
     for (const primary of ['workspace', 'catalog']) {
       stage = `reduced-motion-${locale}-${primary}`;
       const host = primary === 'catalog' ? 'workspaceCatalogBoardHost' : 'workspacePersonalBoardHost';
-      await run(`document.querySelector('[data-primary-view="${primary}"]').click(); document.querySelector('#${host} .cb-card-more').focus()`);
+      await run(`document.querySelector('[data-primary-view="${primary}"]').click()`);
+      // The visible board remeasures after a view switch. Focus the live button.
+      await run('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+      await run(`document.querySelector('#${host} .cb-card-more').focus()`);
       await key('Return');
-      assert.equal(await run(`document.querySelector('#${host} .cb-overlay').open`), true);
+      assert.equal(await run(`!!document.querySelector('#${host} .cb-overlay[open]')`), true, stage);
       await key('Escape');
     }
   }

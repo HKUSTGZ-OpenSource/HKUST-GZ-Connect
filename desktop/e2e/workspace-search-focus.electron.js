@@ -176,22 +176,55 @@ async function main() {
         }
       }
     }
+    // Native activation must survive localization and the decorative icon.
+    const launch = await window.webContents.executeJavaScript(`(() => {
+      const button = document.getElementById('openCampusWorkspace');
+      const icon = button.querySelector('svg[aria-hidden="true"]');
+      const label = button.querySelector('[data-i18n="browser.openWindow"]');
+      const centered = node => {
+        const rect = node.getBoundingClientRect();
+        return (rect.top + rect.bottom) / 2;
+      };
+      const aligned = icon && label && Math.abs(centered(icon) - centered(label)) < 1;
+      button.focus();
+      return { aligned, label: label?.textContent, before: window.api.testState().workspaceOpenCount };
+    })()`);
+    assert.equal(launch.aligned, true);
+    assert.equal(launch.label, locale === 'en' ? 'Open Campus Browser' : '打开校园浏览器');
+    key(window, 'Space');
+    await waitFor(window, `window.api.testState().workspaceOpenCount === ${launch.before + 1}`, 'launch via keyboard');
     // Verify the computed blur and the reduced-transparency alternative.
     window.webContents.setZoomFactor(1);
     await waitFor(window, 'innerWidth >= 980', 'wide test viewport');
+    const stack = '#campusResources .cb-deck:not([data-stack-count="1"]) .cb-card.is-front';
+    await waitFor(window, `!!document.querySelector('${stack}')`, 'stacked personal categories');
     for (const value of ['reduce', 'no-preference']) {
       await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia',
         { features: [{ name: 'prefers-reduced-transparency', value }] });
       const surface = await window.webContents.executeJavaScript(`(() => {
         const head = document.querySelector('.ws-header');
         const crest = document.getElementById('workspaceCrest');
-        return { blur: getComputedStyle(head).backdropFilter, mark: !crest.hidden && crest.naturalWidth > 0 };
+        const buttons = ['.workspace-launch', '.ws-tabs [aria-selected=true]', '#manageResources', '.module-refresh'];
+        const materials = buttons.map(selector => getComputedStyle(document.querySelector(selector)).backdropFilter);
+        const surfaces = ['${stack}', '.workspace-launch'].map(selector => {
+          const style = getComputedStyle(document.querySelector(selector));
+          return [style.backgroundImage, style.backdropFilter];
+        });
+        return { surfaces, materials, blur: getComputedStyle(head).backdropFilter, mark: !crest.hidden && crest.naturalWidth > 0 };
       })()`);
       assert.equal(surface.mark, true, 'bundled crest must be visible for the reviewed school');
-      if (value === 'reduce') assert.equal(surface.blur, 'none');
-      else assert.match(surface.blur, /blur\(20px\)/u);
+      for (const material of surface.materials) {
+        if (value === 'reduce') assert.equal(material, 'none');
+        else assert.match(material, /blur\([1-9]/u, 'workspace controls need a real backdrop filter');
+      }
+      if (value === 'reduce') {
+        assert.equal(surface.blur, 'none');
+        assert.deepEqual(surface.surfaces, [['none', 'none'], ['none', 'none']], 'solid stacked card and action');
+      } else assert.match(surface.blur, /blur\(20px\)/u);
     }
-    for (const [name, value] of [['prefers-contrast', 'more'], ['forced-colors', 'active']]) {
+    await window.webContents.executeJavaScript("document.getElementById('serviceTabOfficial').click()");
+    for (const [name, value] of [['prefers-reduced-transparency', 'reduce'],
+      ['prefers-contrast', 'more'], ['forced-colors', 'active']]) {
       await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name, value }] });
       await window.webContents.executeJavaScript("document.getElementById('openCampusWorkspace').focus()");
       key(window, 'Tab');
@@ -205,6 +238,16 @@ async function main() {
       assert.equal(selected.selected, 'underline');
       assert.equal(selected.focused, 'solid');
       assert.ok(parseFloat(selected.offset) > 0);
+      await window.webContents.executeJavaScript(`document.querySelector('#appsChips .chip[aria-pressed="true"]').focus()`);
+      const chip = await window.webContents.executeJavaScript(`(() => {
+        const style = getComputedStyle(document.activeElement);
+        return { visible: document.activeElement.matches('.chip:focus-visible'),
+          selected: style.textDecorationLine, other: getComputedStyle(document.querySelector('#appsChips .chip[aria-pressed="false"]')).textDecorationLine,
+          outline: style.outlineStyle, offset: Number.parseFloat(style.outlineOffset) };
+      })()`);
+      assert.equal(chip.selected, 'underline');
+      assert.equal(chip.other, 'none');
+      assert.ok(chip.visible && chip.outline === 'solid' && chip.offset > 0, name + ': selected filter needs separate keyboard focus');
     }
     process.stdout.write(`workspace search focus (${locale}): PASS (${rows.length} entry checks)\n`);
   } finally {
