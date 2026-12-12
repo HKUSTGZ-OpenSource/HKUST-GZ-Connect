@@ -44,6 +44,25 @@ async function shellSnapshot(window, page) {
         const inner = icon.getBoundingClientRect();
         return Math.abs((outer.top + outer.height / 2) - (inner.top + inner.height / 2));
       })(),
+      quietCanvas: [root, root.closest('.dash')].every(node => {
+        const style = getComputedStyle(node);
+        const [r, g, b] = style.backgroundColor.match(/[0-9]+/gu)?.map(Number) || [];
+        const accessible = matchMedia('(forced-colors: active), (prefers-contrast: more), (prefers-reduced-transparency: reduce)').matches;
+        return style.backgroundImage === 'none' && (accessible || (b >= 232 && b < g && g <= r && r - b <= 22));
+      }),
+      actionHierarchy: (() => {
+        const launch = visible.querySelector('.workspace-launch');
+        const more = visible.querySelector('.ocard-more');
+        const selected = visible.querySelector('.chip[aria-pressed="true"]');
+        const ordinary = visible.querySelector('.chip[aria-pressed="false"]');
+        if (!launch || !more || !selected || !ordinary) return false;
+        const style = node => getComputedStyle(node);
+        if (matchMedia('(forced-colors: active)').matches) return style(selected).outlineStyle !== 'none';
+        return style(launch).backgroundColor !== style(more).backgroundColor
+          && style(selected).backgroundColor !== style(ordinary).backgroundColor
+          && style(ordinary).boxShadow === 'none';
+      })(),
+      filtersFit: [...visible.querySelectorAll('.chips')].every(node => node.scrollWidth <= node.clientWidth + 1),
       workspaceTitle: visible.querySelector('.ws-title .page-h')?.textContent || null,
       tabs: [...visible.querySelectorAll('.ws-tabs [role="tab"]')]
         .map((tab) => ({ id: tab.id, selected: tab.getAttribute('aria-selected') })),
@@ -120,6 +139,14 @@ async function capture(window, output, label) {
   await new Promise((resolve) => setTimeout(resolve, 240));
   fs.mkdirSync(output, { recursive: true });
   fs.writeFileSync(path.join(output, `${label}.png`), (await window.webContents.capturePage()).toPNG());
+  if (label === 'default-workspace-official') {
+    const bounds = await window.webContents.executeJavaScript(`(() => {
+      const rect = document.getElementById('openCampusWorkspace').getBoundingClientRect();
+      return { x: Math.floor(rect.x) - 12, y: Math.floor(rect.y) - 12,
+        width: Math.ceil(rect.width) + 24, height: Math.ceil(rect.height) + 24 };
+    })()`);
+    fs.writeFileSync(path.join(output, 'launch.png'), (await window.webContents.capturePage(bounds)).toPNG());
+  }
 }
 
 async function exerciseNewTabSettings(window) {
@@ -737,6 +764,9 @@ async function main() {
       }
 
       const browser = await shellSnapshot(window, 'browser');
+      assert.equal(browser.quietCanvas, true, label + ': light warm canvas without artwork');
+      assert.equal(browser.actionHierarchy, true, label + ': primary action and filters need distinct states');
+      assert.equal(browser.filtersFit, true, label + ': filters must be visible without sideways scrolling');
       assert.equal(browser.workspaceTitle, '校园工作台', `${label}: the workspace title changed`);
       assert.deepEqual(browser.tabs.map(({ selected }) => selected), ['true', 'false'],
         `${label}: the Official Service Desk must be the default tab`);

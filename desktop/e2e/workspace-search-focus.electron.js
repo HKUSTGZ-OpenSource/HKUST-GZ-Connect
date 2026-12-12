@@ -176,6 +176,23 @@ async function main() {
         }
       }
     }
+    // Native activation must survive localization and the decorative icon.
+    const launch = await window.webContents.executeJavaScript(`(() => {
+      const button = document.getElementById('openCampusWorkspace');
+      const icon = button.querySelector('svg[aria-hidden="true"]');
+      const label = button.querySelector('[data-i18n="browser.openWindow"]');
+      const centered = node => {
+        const rect = node.getBoundingClientRect();
+        return (rect.top + rect.bottom) / 2;
+      };
+      const aligned = icon && label && Math.abs(centered(icon) - centered(label)) < 1;
+      button.focus();
+      return { aligned, label: label?.textContent, before: window.api.testState().workspaceOpenCount };
+    })()`);
+    assert.equal(launch.aligned, true);
+    assert.equal(launch.label, locale === 'en' ? 'Open Campus Browser' : '打开校园浏览器');
+    key(window, 'Space');
+    await waitFor(window, `window.api.testState().workspaceOpenCount === ${launch.before + 1}`, 'launch via keyboard');
     // Verify the computed blur and the reduced-transparency alternative.
     window.webContents.setZoomFactor(1);
     await waitFor(window, 'innerWidth >= 980', 'wide test viewport');

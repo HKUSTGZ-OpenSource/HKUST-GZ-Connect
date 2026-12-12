@@ -121,7 +121,9 @@ test('connection detail rendering belongs to the existing owner while App retain
 });
 
 test('Campus Workspace exposes plain-language actions without a nested surface shell', () => {
-  assert.match(html, /id="openCampusWorkspace"[^>]*data-i18n="browser\.openWindow"[^>]*>打开校园浏览器</u);
+  const launch = html.match(/<button id="openCampusWorkspace"[^>]*>([\s\S]*?)<\/button>/u)?.[1];
+  assert.match(launch, /<svg[^>]+aria-hidden="true"[^>]*>[\s\S]*<\/svg>/u);
+  assert.match(launch, /<span data-i18n="browser\.openWindow">打开校园浏览器<\/span>/u);
   assert.match(html, /id="addWebsite"[^>]*data-i18n="browser\.addWebsite"[^>]*>添加网站</u);
   assert.match(html, /id="manageResources"[^>]*data-i18n="resources\.manage"[^>]*>整理分类与网站</u);
   assert.match(html, /id="createCategory"[^>]*data-i18n="browser\.addCategory"/u);

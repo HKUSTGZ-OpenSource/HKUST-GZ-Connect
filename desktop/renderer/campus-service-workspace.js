@@ -84,9 +84,11 @@
     }
 
     const categoryIcons = new Map([
-      ['app-myportal', 'gateway'], ['app-library', 'tools'], ['app-sis', 'staff'],
-      ['app-hpc2', 'labs'], ['app-hpc-docs', 'documents'], ['app-eform', 'documents'],
-      ['app-teams', 'newcomer'], ['app-outlook', 'mail'], ['app-sfs', 'student-finance'],
+      ['app-myportal', 'gateway'], ['app-library', 'library'], ['app-sis', 'staff'],
+      ['app-hpc2', 'terminal'], ['app-hpc-docs', 'documents'], ['app-eform', 'documents'],
+      ['app-teams', 'people'], ['app-outlook', 'mail'], ['app-sfs', 'student-finance'],
+      ['app-klms', 'layers'], ['app-exam', 'diploma'], ['app-calendar', 'calendar'],
+      ['app-class-schedule', 'calendar'], ['svc-offcampus-research', 'research'], ['svc-graduation', 'diploma'],
       ['svc-reimbursement', 'expenses'], ['svc-transcript', 'documents'], ['svc-travel', 'career'],
       ['svc-enrollment-cert', 'staff'], ['svc-supervisor-change', 'newcomer'],
       ['academic', 'courses'], ['teach', 'courses'], ['life', 'campus-life'], ['ai', 'labs'],

@@ -67,6 +67,12 @@ async function main() {
   const output = process.env.HKUSTGZ_WORKSPACE_LABEL_SCREENSHOT_DIR;
   if (output) fs.mkdirSync(output, { recursive: true });
   await controller.load(window);
+  assert.equal(await run(`(() => {
+    const body = getComputedStyle(document.body);
+    const accessible = matchMedia('(forced-colors: active), (prefers-contrast: more), (prefers-reduced-transparency: reduce)').matches;
+    const [r, g, b] = body.backgroundColor.match(/[0-9]+/gu)?.map(Number) || [];
+    return body.backgroundImage === 'none' && (accessible || (b >= 232 && b < g && g <= r && r - b <= 22));
+  })()`), true, 'browser home shares the workspace canvas without artwork');
   assert.equal(await run("document.getElementById('workspaceCrest')?.hidden"), true, 'custom profiles have no reviewed school mark');
   await repaint();
   assert.equal(await run("document.getElementById('workspaceCrest').hidden"), true);
@@ -175,9 +181,12 @@ async function main() {
     for (const primary of ['workspace', 'catalog']) {
       stage = `reduced-motion-${locale}-${primary}`;
       const host = primary === 'catalog' ? 'workspaceCatalogBoardHost' : 'workspacePersonalBoardHost';
-      await run(`document.querySelector('[data-primary-view="${primary}"]').click(); document.querySelector('#${host} .cb-card-more').focus()`);
+      await run(`document.querySelector('[data-primary-view="${primary}"]').click()`);
+      // The visible board remeasures after a view switch. Focus the live button.
+      await run('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+      await run(`document.querySelector('#${host} .cb-card-more').focus()`);
       await key('Return');
-      assert.equal(await run(`document.querySelector('#${host} .cb-overlay').open`), true);
+      assert.equal(await run(`!!document.querySelector('#${host} .cb-overlay[open]')`), true, stage);
       await key('Escape');
     }
   }
