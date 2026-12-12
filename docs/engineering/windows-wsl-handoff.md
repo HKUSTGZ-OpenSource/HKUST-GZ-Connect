@@ -2,8 +2,8 @@
 
 - Status: Current development handoff
 - Owner: project maintainers
-- Last verified: 2026-11-04
-- Applies to: Windows/WSL 主开发与 macOS 专项维护；源码基线 `e6dfca371ad5e910858832dea8dcd783a1fa020f`
+- Last verified: 2026-12-12 (toolchain, triage and platform checks)
+- Applies to: Windows/WSL 主开发与 macOS 专项维护，工具链核对自 `main@2a8c16ced6f353005c2a12baa5d1257c365b3997`
 - Tracking: [#288](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/issues/288)
 
 新电脑从远端 `main` 接手。主要开发在 Windows + WSL；Mac 保留 macOS 小改动、原生回归、
@@ -16,7 +16,10 @@
 [GOAL](../../GOAL.md)、[贡献指南](../../CONTRIBUTING.md)，以及修改目录最近的 `AGENTS.md`。
 [文档地图](../README.md) 定义事实来源；历史计划和本地候选不能覆盖当前主线。
 
-2026-11-04 已通过 `git fetch` 和 GitHub readback 核对：
+当前功能以[状态索引](../2.0-status.md)和实际拉取的主线提交为准。开始开发前，查看
+[协作与测试入口](../../AGENTS.md#find-the-owner)，按实际改动选择子目录和测试。
+
+下表保留 2026-11-04 的历史交接记录。
 
 | 对象 | 精确身份与边界 |
 | --- | --- |
@@ -46,13 +49,13 @@ WSL 源码放在 Linux 文件系统；Windows 源码放在 Windows 文件系统�
 
 使用 Node.js **24** 和 npm 锁文件；Rust 以 `independent/rust-toolchain.toml` 为准，
 本检查点为 **1.97.1**，含 rustfmt/clippy。`Cargo.toml` 的 MSRV 不替代开发工具链。
-Electron 锁定 **43.8.1**；electron-builder **27.0.0-alpha.9** 是已审核的预发布版本，
+Electron 锁定 **43.8.1**；electron-builder **27.0.0-alpha.17** 是已审核的预发布版本，
 不能把它称为稳定工具，也不要在新电脑执行未审查的 `npm update`。
 
 ## 3. WSL 首次接手
 
 先准备 WSL 2 的 Linux 发行版、Git、Linux Node 24/npm、rustup 和本机 C/C++ 构建工具。
-这些是新机前提，本次没有远程安装或验证它们。GUI/Electron 还需要该发行版的图形依赖；
+GUI/Electron 还需要该发行版的图形依赖。
 先完成无 GUI 检查，再单独验证 WSLg/显示环境。
 
 以下 Bash 命令遇错即停；以无秘密的测试输出保存版本、SHA 和结果：
@@ -160,7 +163,11 @@ Invoke-Checked node @('build/verify-package.js', 'release/win-unpacked/resources
 的三个程序和 Profile staging 为依据。`ci.yml` 的 Windows package fixture 在此基线仍只复制
 单一 `hkustgz.json`：这是需要独立评估的 CI 覆盖差异，本次未修改 workflow，也不宣称已覆盖多学校打包。
 
-包校验之后仍需 Windows GUI、安装/启动、DACL/DPAPI、升级与对应功能验收；安装副本、源码、
+遇到 `EPERM` 时先确认失败的确切操作。创建符号链接失败时，检查 Windows 开发人员模式
+和组织策略。外部所有者 ACL 测试会创建一次性测试文件，需要提升权限。两种权限互不替代。
+若没有所需权限，保留跳过原因。不要修改实际应用目录的所有者或 ACL。
+
+包校验之后仍需 Windows GUI、安装/启动、DACL/DPAPI、升级与对应功能验收。安装副本、源码、
 离线 fixture 和真实 Gateway 结果分别记录。不得通过复制 Mac 用户数据来恢复登录。
 
 ## 5. Mac 后续怎么工作
@@ -188,27 +195,27 @@ codesign --verify --deep --strict release/mac-arm64/hkustgzconnect.app
 
 ## 6. 未完事项和接手顺序
 
-先完成新电脑双环境的版本/SHA/首轮检查，再按 issue 认领任务。以下是 2026-11-04 快照，
+先完成新电脑双环境的版本/SHA/首轮检查，再按 issue 认领任务。以下是 2026-12-12 核对的进度，
 接手前再次查看 [开放 issues](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/issues)
 和 [PR 队列](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/pulls)。
 
 | 事项 | 接手动作与验收边界 |
 | --- | --- |
-| [#273](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/issues/273)，已关闭 | 原本只在 Mac 的证书 owner 修复已通过 [PR #289](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/pull/289) 合入 main；使用 main，勿重复合入旧分支。未发布，不关闭父 #80 |
-| [#282](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/issues/282) | Gateway 地址策略拒绝被显示为配置损坏；按 typed error/双语指引和 synthetic 地址覆盖推进，不放宽地址策略 |
+| [#273](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/issues/273)，已关闭 | [PR #289](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/pull/289) 已修复证书确认归属并随 2.0.6 发布。Browser 全生命周期仍由 #80 跟踪 |
+| [#282](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/issues/282) | 已关闭。地址策略拒绝的双语引导已随 [2.0.6](../../RELEASE_NOTES_2.0.6.md) 发布，继续保留地址限制与合成回归 |
 | [#127](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/issues/127) | 原 Windows 登录/连接报告尚待脱敏复现或受影响用户复测；新机本地测试不自动关闭它 |
 | [#177](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/issues/177) | 门户真实课表遗漏仍需报告者确认；源代码修复和合成测试不能替代 |
 | [#287](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/issues/287) | 两台 Mac 同时连接的网关/客户端原因未确认；不得绕过网关会话限制或同步 token |
 | [#79](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/issues/79) / [#80](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/issues/80) / [#83](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/issues/83) | M1 Renderer、M2 Browser 全生命周期、M5 导入/visibility；完整验收见 [检查点](2026-10-13-convergence-checkpoint.md)，不要用单次提取关闭总项 |
 | [#84](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/issues/84) / [#60](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/issues/60) | G4 与总体治理仍未完成；角色/权限改变须另有明确授权 |
-| [PR #277](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/pull/277) / [PR #286](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/pull/286) | asar 4.x / Rust 兼容依赖更新；已在远端保存，仍需独立依赖评审及当时最新 base 的门禁，不混入交接文档 PR |
+| [PR #277](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/pull/277) / [PR #286](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/pull/286) | 两项均已关闭。按当前锁文件安装依赖，查看 [#353](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/pull/353) 和 [#354](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/pull/354) 的整合记录 |
 
-2026-11-04 protection readback：main 需要一个独立审批与七项 strict checks：
+2026-12-12 核对的 main 常规合并要求为一个独立审批和七项严格检查，分别为
 `secret-scan`、`package-verifier`、`desktop`、`desktop-electron`、`windows-private-file`、
 `engine`、`offline-tests`。Agent review 不能伪装成人类审批；历史管理员例外不成为常设豁免。
 继续本地先验、集中推送，避免把 Actions 当反复试错工具。
 
-本次 #289 在所有必需检查通过后，依据维护者的明确一次性授权，豁免缺失的人类审批并
+历史记录中，#289 在所有必需检查通过后，依据维护者的明确一次性授权，豁免缺失的人类审批并
 完成管理员 squash 合并。此授权同时限定覆盖 #288 的交接文档 PR，仍以其全部必需检查
 通过为前提；不改保护规则、不构成未来豁免或发布授权。
 

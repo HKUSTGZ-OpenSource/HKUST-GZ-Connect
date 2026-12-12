@@ -27,9 +27,39 @@
 - GUI evidence covers narrow, standard and wide layouts and both official/personal workspace states
   when affected.
 
+## Workspace and feature ownership
+
+- The control window starts at `index.html` and `app.js`. Its service tabs and search live in
+  `campus-service-workspace.js`. Browser home starts at `campus-workspace.html` and
+  `campus-workspace.js`. Changes to one document do not automatically reach the other.
+- Shared controls live in `components/workspace-glass.css`, scoped by `data-workspace-surface`.
+  Keep deck geometry and draw behavior in `components/card-board/`. Use the reviewed profile
+  identity for the crest. A matching school name alone cannot establish that identity.
+- For a feature migration, follow `features/category-dialog/index.mjs`. Inject capabilities at
+  mount through `features/feature-host/index.mjs`. Start listeners once, dispose them and guard
+  delayed callbacks after closure or replacement. Test a late completion against a reopened view.
+- When retiring a classic script, check the HTML, bootstrap, registry and package verifier together.
+  Check that public entrypoints resolve from the packaged ASAR and the retired global is gone.
+
 ## Minimum validation
 
 - Relevant Node renderer/component tests.
 - `npm run test:renderer-layout` and/or `npm run test:workspace-layout` for layout changes.
-- `npm run check:architecture`, `npm run check:syntax` and `npm run check:secrets`.
+- Run the [Desktop checks](../AGENTS.md#minimum-validation) on the committed candidate.
 - Browser/MFA E2E when a change affects popup, navigation, login, credentials or browser chrome.
+
+For shared workspace changes, run from `desktop/` with a graphical session. Test the search
+shortcut in both locales by setting `HKUSTGZ_E2E_LOCALE` to `zh` and `en` in separate runs.
+
+| Surface | Command |
+| --- | --- |
+| Control window and inline organization | `npm run test:control-shell-layout` |
+| Browser home and category dialog | `npm run test:workspace-layout` |
+| Search, keyboard focus and material preferences | `npm run test:workspace-search-focus` |
+| Browser home labels, overflow and focus return | `npx --no-install electron e2e/campus-workspace-labels.electron.js` |
+| Zoom and locale changes | `npm run test:renderer-layout` |
+| Feature loading and disposal in the archive | `npm run test:renderer-asar` |
+
+Inspect both normal and reduced transparency, high contrast, reduced motion and stacked cards.
+For visual review, set `HKUSTGZ_CONTROL_SCREENSHOT_DIR` or `HKUSTGZ_WORKSPACE_SCREENSHOT_DIR`
+to a fresh directory outside Git. Capture only synthetic or public catalog data.

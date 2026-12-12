@@ -2,7 +2,7 @@
 
 - Status: Current procedure; historical release evidence remains separately dated
 - Owner: project maintainers
-- Last verified: 2026-12-12 (macOS signing order and build entrypoints)
+- Last verified: 2026-12-12 (macOS signing order, source gates and build entrypoints)
 - Applies to: current source build procedures; release authorization remains per operation
 
 本文档记录 HKUST(GZ) Connect 的发布流程。仓库保留 GitHub Actions 发布工作流；
@@ -59,6 +59,11 @@ bash desktop/scripts/rebuild-mac.sh    # macOS：打包、校验并安装到 /Ap
 
 ## 测试
 
+在已提交且工作区干净的候选版本上运行检查。语法门禁逐一检查所有入口，
+包括 `lib/browser/session/campus-browser.js`。Windows 原生用 `npm run test:windows`，
+并按[交接指南](docs/engineering/windows-wsl-handoff.md)逐条核对退出码。
+
+
 主要开发迁到 Windows + WSL，Mac 保留 macOS 小改动、原生回归与封包；按
 [交接指南](docs/engineering/windows-wsl-handoff.md) 分开工作目录和验证记录。
 维护者主导的 AI 开发采用“本地先验、集中推送”：先在对应平台完成相关单元测试、Electron
@@ -71,8 +76,11 @@ cd desktop
 npm test                          # node --test 单元测试
 npm run test:renderer-layout      # Electron 界面布局 e2e 测试
 npm run audit:ci                  # npm audit；仅网络故障时用 OSV 精确锁文件兜底
-node --check main.js preload.js campus-preload.js lib/browser/session/campus-browser.js \
-  renderer/campus-browser.js renderer/app.js
+npm run check:architecture
+npm run check:governance
+npm run check:install-scripts
+npm run check:syntax -- --tree HEAD
+npm run check:secrets -- --tree HEAD
 
 cd ../independent
 cargo fmt --all -- --check
@@ -193,6 +201,11 @@ normally requires the first right-click → **Open** flow.
 
 ## Tests
 
+Run the checks on the clean, committed candidate. The syntax gate checks each entry point,
+including `lib/browser/session/campus-browser.js`. On native Windows use `npm run test:windows`
+and check each exit code as shown in the [handoff](docs/engineering/windows-wsl-handoff.md).
+
+
 Primary development runs on Windows plus WSL; the Mac handles macOS-specific changes, native
 regressions and packaging. Follow the [handoff](docs/engineering/windows-wsl-handoff.md) for separate
 checkouts and evidence. Maintainer-directed AI iterations are local-first: run relevant unit tests,
@@ -208,8 +221,11 @@ cd desktop
 npm test                          # node --test unit tests
 npm run test:renderer-layout      # Electron renderer layout e2e test
 npm run audit:ci                  # npm audit; exact-lock OSV fallback only on network failure
-node --check main.js preload.js campus-preload.js lib/browser/session/campus-browser.js \
-  renderer/campus-browser.js renderer/app.js
+npm run check:architecture
+npm run check:governance
+npm run check:install-scripts
+npm run check:syntax -- --tree HEAD
+npm run check:secrets -- --tree HEAD
 
 cd ../independent
 cargo fmt --all -- --check

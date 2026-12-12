@@ -4,8 +4,8 @@
 
 # HKUST(GZ) Connect
 
-面向香港科技大学（广州）校园网络的跨平台 EasyConnect 兼容客户端<br>
-Cross-platform EasyConnect-compatible client for HKUST(GZ)
+面向香港科技大学（广州）的开源 EasyConnect 兼容客户端（非官方）<br>
+Unofficial open-source EasyConnect-compatible client for HKUST(GZ)
 
 [中文](#中文) · [English](#english)
 
@@ -18,10 +18,10 @@ Cross-platform EasyConnect-compatible client for HKUST(GZ)
 </div>
 
 <p align="center">
-  <a href="docs/images/app-overview.png">
-    <img src="docs/images/app-overview.png" alt="HKUST(GZ) Connect application overview" width="100%" />
+  <a href="docs/images/workspace-2.1.png">
+    <img src="docs/images/workspace-2.1.png" alt="校园工作台的应用、办事入口和周课表 / Campus Workspace with apps, services and timetable" width="100%" />
   </a><br />
-  <sub>点击图片查看完整界面 / Click the image to view the full-size interface</sub>
+  <sub>校园工作台 · 内置公开目录，未登录 / Campus Workspace · Bundled public catalog, signed out</sub>
 </p>
 
 ---
@@ -131,16 +131,15 @@ AppImage 是独立文件，下载新版后请用它替换旧 AppImage；应用�
 这些规则只影响校园浏览器和应用生成的外部工具配置，不改变 Safari、Chrome、Edge 或系统
 网络设置。
 
-## 管理常用网站
+## 校园工作台
 
-首页“常用网站”默认折叠显示。点击“展开全部”查看全部入口，点击“管理”可以：
+从侧栏进入**校园工作台**，按 `Ctrl+K`（macOS 用 `⌘K`）即可搜索当前视图。
 
-- 新增网站名称、网址和说明；
-- 选择“校园隧道”或“直连”；
-- 编辑、删除和调整自定义网站的顺序；
-- 删除不需要的内置网站，也可随时点击“恢复内置网站”找回。
+- **官方服务台**里可以按类别找应用和办事事项。点星标，把常用入口收藏到自己的分类。
+- **我的分类**里可以新建分类、添加网站。点**整理分类与网站**调整卡片位置。
+- 点**打开校园浏览器**进入独立窗口。打开需要登录的服务后，按学校页面提示完成验证。
 
-自定义网站只保存在当前电脑，不会上传、同步到学校服务器或写入 GitHub。
+自定义网站保存在当前电脑。想减少背景模糊或动画，可以在系统辅助功能中降低透明度或减少动态效果。
 
 ## 保存校园网站密码
 
@@ -272,7 +271,7 @@ Host hkustgz-hpc
 HKUST(GZ) Connect provides off-campus access to HKUST(GZ) campus websites and
 servers. It includes a multi-tab Campus Browser, so ordinary users do not need
 Clash, manual proxy settings, or system DNS changes: connect and click
-**Open Campus Website**.
+**Open Campus Site**.
 
 Only Campus Browser and applications explicitly configured to use the local
 proxy endpoint are affected. The app does not change system DNS, the global
@@ -326,8 +325,8 @@ downloaded one; replacing it does not remove the application data directory.
 
 1. Open HKUST(GZ) Connect.
 2. Enter the campus VPN username and password.
-3. Click **Sign in and connect** and wait for **Connected**.
-4. Click **Open Campus Website**.
+3. Click **Sign In & Connect** and wait for **Connected**.
+4. Click **Open Campus Site**.
 
 Paste a complete campus URL into the field, or leave it empty to open the
 university home page. Campus Browser supports multiple tabs and these shortcuts:
@@ -379,17 +378,16 @@ Examples:
 These rules affect Campus Browser and generated external-tool configurations only. They do not
 change Safari, Chrome, Edge, or system network settings.
 
-## Common websites
+## Campus Workspace
 
-The Common Websites shelf is collapsed by default. Use **Show all** to expand
-it and **Manage** to:
+Choose **Workspace** in the sidebar. Press `Ctrl+K` or `⌘K` on macOS to search the current view.
 
-- add a name, URL, and description;
-- choose Campus tunnel or Direct;
-- edit, delete, and reorder custom shortcuts;
-- remove unneeded built-in sites and restore them later with **Restore Built-in Sites**.
+- Find apps and requests in **Official Services**. Select a star to save an entry to a category.
+- In **My Categories**, use **New category** or **Add site**. Choose **Organize categories & sites** to rearrange cards.
+- Choose **Open Campus Browser** to open a separate window. Follow the school sign-in prompts for services that require them.
 
-Custom shortcuts stay on this computer and are not uploaded or synchronized.
+Custom sites stay on this computer. The workspace follows the system's reduced transparency
+and reduced motion preferences where available.
 
 ## Saving website passwords
 
