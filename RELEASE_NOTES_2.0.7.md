@@ -1,6 +1,6 @@
 # HKUST(GZ) Connect 2.0.7
 
-- Status: Release candidate
+- Status: Historical candidate, incorporated into [2.1.0](RELEASE_NOTES_2.1.0.md) without a separate stable release
 - Owner: Project maintainers
 - Last verified: 2026-12-12
 - Applies to: Changes since [2.0.6](RELEASE_NOTES_2.0.6.md). Published installers and signing details are recorded on the [Releases page](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/releases).

@@ -1,17 +1,18 @@
-# 未发布修复索引
+# 发布与修复索引 / Release and fix index
 
-- Status: Current release-history and unreleased-fix index
-- Owner: project maintainers
-- Last verified: 2026-12-12 (2.0.7 candidate and earlier releases)
-- Applies to: released 2.0.5/2.0.6 history and future explicitly unreleased entries; runtime checkpoint `541091d7422132a98e0eca534f58e80c4f0fe931`
+- Status: Current release-history index
+- Owner: Project maintainers
+- Last verified: 2026-12-12
+- Applies to: 2.0.5 through 2.1.0
 
-学校切换、门户读取、浏览器关闭、会话与工具栏修复已纳入 [2.0.5 发布说明](RELEASE_NOTES_2.0.5.md)。后续未发布修复在对应章节单独标明；实际安装包和验证结果以 GitHub Release 为准，不改写既有产物。
+## 2.1.0
 
-网关地址策略和证书归属修复已随 [2.0.6](RELEASE_NOTES_2.0.6.md) 发布。下列已发布条目保留历史；只有明确标为未发布的条目才描述后续改动。未合并 PR 和本地组合结果不属于已发布能力。
+[2.1.0 发布说明](RELEASE_NOTES_2.1.0.md)汇总了工作台改版和 [2.0.7 候选](RELEASE_NOTES_2.0.7.md)的修复。
+本页也保留了 [2.0.5](RELEASE_NOTES_2.0.5.md) 和 [2.0.6](RELEASE_NOTES_2.0.6.md) 的历史修复记录。
+安装包、签名和下载状态以 [GitHub Releases](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/releases) 为准。
 
-本轮改动汇总见 [2.0.7 候选说明](RELEASE_NOTES_2.0.7.md)。下载与签名状态以正式发布记录为准。
-
-See the [2.0.7 candidate notes](RELEASE_NOTES_2.0.7.md) for this batch, including dependency and compatibility changes.
+The [2.1.0 notes](RELEASE_NOTES_2.1.0.md) cover the new workspace and the combined candidate changes.
+This index also retains historical fixes from 2.0.5 and 2.0.6. Consult the tagged release for installer evidence.
 
 ## 收藏分类 / Favorite categories
 
@@ -30,37 +31,35 @@ See the [2.0.7 candidate notes](RELEASE_NOTES_2.0.7.md) for this batch, includin
 
 ## 浏览器工作台卡片标签 / Browser Workspace card labels
 
-状态：2.0.6 之后的未发布修复。 / Status: Unreleased after 2.0.6.
-
 - 浏览器工作台的个人分类和网站库卡片显示“查看更多”或“More”，不再显示翻译键。切换语言后文案同步更新，原有分类名称提示和展开操作保持不变。
 - Browser Workspace personal and catalog cards now show the localized More label instead of a translation key, including after language changes. Existing category-specific accessible names and expansion behavior are preserved.
 
-## 未发布：添加网站缩放布局 / Unreleased: Add Website zoom layout
+## 添加网站缩放布局 / Add Website zoom layout
 
 - 高缩放或窗口较小时，“添加网站”中的预览、冲突及错误文字增长会在表单正文内滚动，标题和操作按钮保持完整可见，不再需要先用 Tab 滚动整个对话框找回按钮。保存、取消和网络路径规则保持不变。
 - At high zoom or in shorter windows, growing preview, conflict and error text scrolls within Add Website's body while its heading and actions remain visible. Users no longer need Tab's outer-dialog scrolling fallback to reveal the buttons. Saving, cancellation and routing rules are unchanged.
 
-## 未发布：工作台分类键盘提交 / Unreleased: Workspace category keyboard submission
+## 工作台分类键盘提交 / Workspace category keyboard submission
 
 - 浏览器工作台“新建分类”现可按 Enter 保存；无效名称保留现有错误提示，取消和 Escape 不会保存。等待结果时重复提交只执行一次，旧结果或排队关闭事件不会改变新对话框。
 - Enter now saves a new Browser Workspace category. Invalid names retain the existing feedback, while Cancel and Escape remain cancellation actions. Pending submissions run once, and retired results or queued close events cannot alter a newer dialog.
 
-## 未发布：添加网站对话框 / Unreleased: Add Website dialog
+## 添加网站对话框 / Add Website dialog
 
 - 关闭并重新打开“添加网站”后，旧请求不再清空新草稿、显示旧错误或打开旧网页。已保存的网站保留，并通过现有状态读取核对收藏列表；当前提交的校验、重试和“添加并打开”行为保持不变。
 - Closing and reopening Add Website retires the earlier request's dialog and navigation effects. A late result preserves the new draft and pending submission. Already saved sites remain stored and are reconciled through the existing state read; current validation, retry, and save-and-open behavior are preserved.
 
-## 未发布：浏览器新标签快捷键 / Unreleased: Browser new-tab shortcut
+## 浏览器新标签快捷键 / Browser new-tab shortcut
 
 - 浏览器网页、工作台与工具栏聚焦时，按下 Ctrl+T（Windows/Linux）或 ⌘T（macOS）会按已有设置打开一个新标签；松开按键不会再次打开。旧窗口、已关闭工作台和退休上下文的监听器不再接收新标签操作。
 - Browser page, Workspace and toolbar focus now share the configured new-tab action for Ctrl+T on Windows/Linux and Command+T on macOS. Only keyDown creates a tab; release and retired window/Workspace listeners cannot create another. Existing tab limits and destination settings are preserved.
 
-## 未发布：直接关窗退出 / Unreleased: Quit on window close
+## 直接关窗退出 / Quit on window close
 
 - 将关闭窗口设为“退出程序”时，应用会在完成断开和清理后正常结束，避免窗口消失后仍留下后台进程。最小化到托盘及询问后退出的行为保持不变。
 - With Quit selected for window closing, the application finishes disconnecting and cleaning up before exiting, without leaving its background process running after the window disappears. Minimize-to-tray and the close confirmation remain available.
 
-## 未发布：一致的界面状态 / Unreleased: Consistent control state
+## 一致的界面状态 / Consistent control state
 
 - 等待网络观察期间修改语言、资源或收藏分组后，返回的界面状态会一起读取最新数据，避免旧资源列表配上新分组，或把刚保存的语言切回旧值。
 - 当前网络出口选择及后续观察通知保持一致；不会因此额外发起公网探测，不更改学校凭据、存储格式或系统网络。
@@ -74,19 +73,19 @@ See the [2.0.7 candidate notes](RELEASE_NOTES_2.0.7.md) for this batch, includin
 - The reviewed HKUST(GZ) profile accepts private Gateway resolution through the existing policy exception. Unknown/custom gateways, forbidden or mixed scopes and TLS verification remain unchanged.
 - Address-policy rejection has an explicit terminal diagnostic instead of a misleading reinstall message. Released in 2.0.6, not included in 2.0.5; published package evidence and new-host Windows/WSL acceptance remain separate.
 
-## 未发布：平台快捷键提示 / Unreleased: Platform shortcut hints
+## 平台快捷键提示 / Platform shortcut hints
 
 - 工作台搜索、新标签页说明和浏览器按钮提示现在按平台显示快捷键：Windows/Linux 使用 Ctrl，macOS 使用 ⌘；中英文切换后保持一致。
 - Workspace search, new-tab settings and Browser button hints now show Ctrl on Windows/Linux and Command on macOS, including after language changes. Keyboard behavior is unchanged.
 
-## 未发布：学校名称语言 / Unreleased: Localized school names
+## 学校名称语言 / Localized school names
 
 - 切换界面语言时，当前和待选的内置学校名称一起更新；自定义学校保留用户填写的名称。
 - 语言刷新保留待选学校、草稿和原有确认步骤；过期列表响应不会恢复旧学校或旧语言，不会自动连接或确认网关。
 - Built-in school names now follow the interface language in both the active view and candidate list. Custom school names keep their user-entered labels.
 - Language refresh preserves the pending selection, drafts and existing confirmation. Stale list responses cannot restore an old school or language, and no Gateway connection or confirmation starts automatically.
 
-## 未发布：自定义学校选择 / Unreleased: Other school selection
+## 自定义学校选择 / Other school selection
 
 - 修复填写“其他学校”时，状态刷新或切换语言把选择重置为默认学校的问题；保留草稿和待确认步骤，仍须明确确认后才创建和切换学校。
 - Preserve Other school drafts and pending confirmation during status or language redraws. Creating and switching schools still requires explicit confirmation.
@@ -100,12 +99,12 @@ See the [2.0.7 candidate notes](RELEASE_NOTES_2.0.7.md) for this batch, includin
 - Fix switching schools after saving, replacing or removing login credentials. Live switching uses the current credential revision while retaining strict profile, account and workspace ownership checks; other schools' data is preserved.
 这些学校切换修复随 [2.0.5](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/releases/tag/v2.0.5) 发布；该版本安装包与当时验收记录以其 Release 为准。
 
-## 未发布：门户按钮 / Unreleased: Portal button
+## 门户按钮 / Portal button
 
 - 修复控制塔快速工具中的“打开应用内校园浏览器”按钮把点击事件当作网址而无法打开的问题；恢复默认浏览器入口，现有学校、资源和网址校验保持不变。
 - Fix the Control Tower browser button passing its click event as a URL. It now requests the default browser entry while preserving school-specific fallback, resource routing and URL validation.
 
-## 未发布：未配置门户的学校 / Unreleased: Schools without a portal
+## 未配置门户的学校 / Schools without a portal
 
 - 自定义学校尚未配置门户数据来源时，课表、借阅和资讯显示准确空态，不再误报加载失败、反复刷新或跳转至港科广来源；旧课表缓存和迟到结果不能恢复已退休的数据。
 - Schools without a configured portal show an accurate empty state for timetable, loans and news, without ineffective retries or HKUST-specific links. Retired calendar data cannot reappear from caches or late responses.
@@ -116,12 +115,12 @@ See the [2.0.7 candidate notes](RELEASE_NOTES_2.0.7.md) for this batch, includin
 - 修复侧栏中“校园工作台”和 Workspace 的末字孤立换行；保留完整文案和字号，标签模式统一使用 72px 侧栏，519px 以下保留 64px 图标模式；焦点轮廓、活动标记与通知浮层保持在正确范围内。
 - Keep sidebar labels readable without splitting Workspace or leaving a single Chinese character on a trailing line. Full labels and font size are preserved. Label mode uses a 72px rail; the 64px icon-only rail remains below 520px, with aligned focus rings, active indicators and notification overlays.
 
-## 未发布：门户代理认证 / Unreleased: Portal proxy authentication
+## 门户代理认证 / Portal proxy authentication
 
 - 严格代理认证开启且门户被设为校园路由时，首次课表读取现在可使用当前连接的本地代理凭据，无需先打开网页预热。默认门户直连规则保持不变。
 - 学校或连接上下文已退出、请求已取消或挑战来自其他代理时，不发送凭据；不自动登录学校门户，不更改凭据存储。
 - Portal data can authenticate a cold local proxy Session when strict authentication and a campus route are selected, without opening a warm-up page. The default direct portal route is unchanged.
-- Retired school/Engine contexts, cancelled requests and unrelated authentication challenges receive no credentials. Portal sign-in and stored data are unchanged. This fix is not in a published installer.
+- Retired school/Engine contexts, cancelled requests and unrelated authentication challenges receive no credentials. Portal sign-in and stored data are unchanged.
 
 ## 多设备支持说明 / Multi-device support clarification
 
@@ -134,8 +133,6 @@ See the [2.0.7 candidate notes](RELEASE_NOTES_2.0.7.md) for this batch, includin
   or claim campus-validated concurrent VPN access.
 
 ## 门户目录显示 / Portal catalog display
-
-状态：2.0.6 之后的未发布修复。 / Status: Unreleased after 2.0.6.
 
 - 显式清除浏览器数据或确认门户会话失效后，工作区不再保留旧门户目录；展开目录和已打开的搜索同步恢复学校静态入口，保留搜索词及可用焦点。个人收藏和分组不变；普通临时读取失败仍保留最近可用目录。
 - Explicit browser-data clearing or confirmed portal session revocation retires the transient catalog from Workspace, expanded lists and active search. Static school entries, search text, usable focus and personal favorites/groups are preserved; transient read failures retain the last-good catalog.
@@ -151,10 +148,10 @@ See the [2.0.7 candidate notes](RELEASE_NOTES_2.0.7.md) for this batch, includin
 
 - 门户 API 跟随重定向进入已知学校登录页时，正确提示会话过期并清除课表缓存；用户自行完成
   登录（以及学校要求的二次验证）后，返回工作台即可重新读取。不会把未知 HTML 或一般网络失败
-  推断成 2FA，也不修改 VPN 连接。此修复尚未进入已发布的 2.0.6。
+  推断成 2FA，也不修改 VPN 连接。此修复不在 2.0.6 安装包中。
 - Recognize known portal sign-in destinations after API redirects, revoke cached schedules and use
   the existing sign-in/revalidation flow on return to the workspace. Unknown HTML and transport
-  failures are not labeled as MFA. VPN state is unchanged; not yet included in released 2.0.6.
+  failures are not labeled as MFA. VPN state is unchanged. This fix was not included in 2.0.6.
 
 - 修复门户分类、课表和新闻请求收到响应头后超时提前结束的问题。截止时间覆盖正文读取；
   卡住的正文会取消并结束本次读取，不再无限等待。查询参数、数据校验、会话和网络路径不变。
@@ -162,7 +159,7 @@ See the [2.0.7 candidate notes](RELEASE_NOTES_2.0.7.md) for this batch, includin
   calendar and news responses terminate instead of waiting indefinitely. This does not establish
   real-school availability or close the separate calendar reporter acceptance.
 
-## 未发布：课表详情缩放 / Unreleased: Timetable detail resizing
+## 课表详情缩放 / Timetable detail resizing
 
 - 调整窗口跨过课表布局断点时，保留正在阅读的详情及模态焦点，不再关闭弹层。关闭后，若原课表按钮已被重绘，焦点回到日期选择；数据更新和清理仍会退休旧详情。
 - Resizing across the timetable layout breakpoint preserves the open detail dialog and modal focus. Closing returns focus to the date selector when the original card has been replaced; data updates and clearing still retire old details.
@@ -185,7 +182,7 @@ See the [2.0.7 candidate notes](RELEASE_NOTES_2.0.7.md) for this batch, includin
   writes across runtimes. Retired work cannot overwrite the current path or stall it during
   read-only policy preparation; cookies and website login state are preserved.
 
-## 未发布：工作台键盘导航 / Unreleased: Workspace tab keyboard navigation
+## 工作台键盘导航 / Workspace tab keyboard navigation
 
 - 修复工作台 Home 键选错标签、方向键切换后焦点跳进面板的问题；方向键和 Home／End 保持标签焦点，Tab 再进入内容，鼠标行为不变。
 - Fix the workspace Home target and keep focus on the selected tab during arrow/Home/End navigation. Tab enters the panel; existing mouse behavior is preserved.
@@ -222,7 +219,7 @@ See the [2.0.7 candidate notes](RELEASE_NOTES_2.0.7.md) for this batch, includin
 
 ## 工作台搜索焦点 / Workspace search focus
 
-状态：未发布源码修复（#328）。 / Status: Unreleased source fix (#328).
+[#328](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/issues/328)
 
 - 校园工作台搜索框在快捷键或 Tab 导航聚焦时恢复共享焦点轮廓，保留原有布局与指针聚焦语义。
 - Workspace search reuses the shared visible focus outline for shortcut and Tab navigation, preserving layout and pointer-focus semantics.
