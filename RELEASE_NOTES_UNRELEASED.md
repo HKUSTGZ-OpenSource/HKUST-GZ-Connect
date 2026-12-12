@@ -20,8 +20,8 @@ See the [2.0.7 candidate notes](RELEASE_NOTES_2.0.7.md) for this batch, includin
 
 ## 校园工作台 / Campus Workspace
 
-- 校园工作台和浏览器新标签页使用蓝金配色和半透明面板。港科广内置配置显示本地校徽，自定义学校保留自己的标识。系统开启减少透明度或高对比度时改用实色。减少动态效果会关闭切换动画。
-- The workspace and browser home share a navy and gold design. The bundled crest appears only for the reviewed campus profile. High contrast and reduced transparency use solid panels. Reduced motion disables transitions.
+- 校园工作台和浏览器新标签页使用蓝金配色和半透明面板。导航、搜索和操作按钮会模糊背后的图案，按下时有轻微回弹。叠放分类仅露出后排标题。港科广内置配置显示本地校徽，自定义学校保留自己的标识。系统开启减少透明度或高对比度时改用实色。减少动态效果会关闭切换动画。
+- The workspace and browser home share a navy and gold design. Navigation, search and buttons blur the background with gentle press feedback. Stacked cards reveal just the headings behind the front card. The bundled crest appears only for the reviewed campus profile. High contrast and reduced transparency use solid panels. Reduced motion disables transitions.
 
 ## 浏览器切校与关闭 / Browser retirement
 

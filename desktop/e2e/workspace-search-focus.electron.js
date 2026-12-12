@@ -185,9 +185,15 @@ async function main() {
       const surface = await window.webContents.executeJavaScript(`(() => {
         const head = document.querySelector('.ws-header');
         const crest = document.getElementById('workspaceCrest');
-        return { blur: getComputedStyle(head).backdropFilter, mark: !crest.hidden && crest.naturalWidth > 0 };
+        const buttons = ['.workspace-launch', '.ws-tabs [aria-selected=true]', '#manageResources', '.module-refresh'];
+        const materials = buttons.map(selector => getComputedStyle(document.querySelector(selector)).backdropFilter);
+        return { materials, blur: getComputedStyle(head).backdropFilter, mark: !crest.hidden && crest.naturalWidth > 0 };
       })()`);
       assert.equal(surface.mark, true, 'bundled crest must be visible for the reviewed school');
+      for (const material of surface.materials) {
+        if (value === 'reduce') assert.equal(material, 'none');
+        else assert.match(material, /blur\([1-9]/u, 'workspace controls need a real backdrop filter');
+      }
       if (value === 'reduce') assert.equal(surface.blur, 'none');
       else assert.match(surface.blur, /blur\(20px\)/u);
     }

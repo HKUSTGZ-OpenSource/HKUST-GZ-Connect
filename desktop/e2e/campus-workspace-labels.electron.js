@@ -80,11 +80,16 @@ async function main() {
       const tabs = document.getElementById('primaryTabs');
       const buttons = document.querySelector('.primary-actions');
       const a = tabs.getBoundingClientRect(), b = buttons.getBoundingClientRect();
-      return { mark: !document.getElementById('workspaceCrest').hidden,
+      const filter = node => getComputedStyle(node).backdropFilter;
+      const controls = [tabs.querySelector('.active'), document.getElementById('openManage')];
+      const supportsGlass = matchMedia('(prefers-reduced-transparency: no-preference)').matches
+        && !matchMedia('(prefers-contrast: more), (forced-colors: active)').matches;
+      return { glass: controls.every(button => supportsGlass ? filter(button).includes('blur(') : filter(button) === 'none'),
+        mark: !document.getElementById('workspaceCrest').hidden,
         fits: tabs.scrollWidth <= tabs.clientWidth + 1 && buttons.scrollWidth <= buttons.clientWidth + 1,
         separate: a.right <= b.left + 1 || a.bottom <= b.top + 1 };
     })()`);
-    assert.deepEqual(metrics, { mark: true, fits: true, separate: true }, 'English navigation at ' + width);
+    assert.deepEqual(metrics, { glass: true, mark: true, fits: true, separate: true }, 'English navigation at ' + width);
   }
   reviewed = false;
   await wait();

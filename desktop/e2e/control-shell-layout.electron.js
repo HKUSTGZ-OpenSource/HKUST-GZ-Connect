@@ -89,6 +89,8 @@ async function shellSnapshot(window, page) {
       decks: visible.querySelectorAll('#campusResources .cb-deck').length || 0,
       stackCounts: [...(visible.querySelectorAll('#campusResources .cb-deck') || [])]
         .map((node) => Number(node.dataset.stackCount || 0)),
+      obscuredBodies: [...visible.querySelectorAll('#campusResources .cb-card.is-back .cb-card-body[inert]')]
+        .filter(node => getComputedStyle(node).visibility === 'hidden').length,
       personalPagerItems: visible.querySelectorAll('#personalCategoryPager .portal-page').length,
       cardTitles: [...(visible.querySelectorAll('#campusResources .cb-card-title') || [])]
         .map((node) => node.textContent),
@@ -221,7 +223,10 @@ async function exerciseCardDraw(window) {
   return window.webContents.executeJavaScript(`(async () => {
     document.querySelector('.nav[data-page="browser"]').click();
     document.getElementById('serviceTabPersonal').click();
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 240))));
+    // Compare both slots in their resting position. The view can still be
+    // translating when the pager is first available.
+    const view = document.getElementById('servicePersonalView');
+    await Promise.all(view.getAnimations().map(animation => animation.finished));
     document.querySelector('#personalCategoryPager [data-card-page-placement]')?.click();
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const deck = document.querySelector('#campusResources .cb-deck[data-stack-count="2"]');
@@ -791,6 +796,8 @@ async function main() {
       assert.equal(personalBoard.personalPagerItems, width >= 980 ? 3 : 6,
         `${label}: every personal category must remain reachable through underline pagination`);
       assert.ok(Math.max(...personalBoard.stackCounts) <= 3, `${label}: a deck exceeds three cards`);
+      assert.equal(personalBoard.obscuredBodies, personalBoard.cards - personalBoard.decks,
+        `${label}: only the title of a stacked card may peek through`);
       assert.equal(personalBoard.boardEditing, 'false', `${label}: browsing opened in editing mode`);
       assert.equal(personalBoard.dragHandles, 0, `${label}: ordinary browsing exposed drag handles`);
       assert.equal(personalBoard.nestedCardScrollers, 0, `${label}: card content owns a permanent inner scrollbar`);
