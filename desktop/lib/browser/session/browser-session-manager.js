@@ -13,6 +13,7 @@ const {
   normalizePortalCatalog,
   portalCatalogState,
   readPortalResponseWithinDeadline,
+  portalSessionTransport,
 } = require('./myportal-catalog');
 
 const requestBoundaryGates = new WeakMap();
@@ -959,7 +960,8 @@ function campusDataSnapshot(sessionState, checkedAt, portalUrl, modules, catalog
   return Object.freeze({
     schemaVersion: 1,
     checkedAt: campusDataTimestamp(checkedAt, 'checkedAt'),
-    portalUrl: campusDataUrl(portalUrl, 'portalUrl'),
+    // Only explicit null represents a Profile with no configured portal.
+    portalUrl: portalUrl === null ? null : campusDataUrl(portalUrl, 'portalUrl'),
     sessionState,
     catalog: normalizePortalCatalog(catalog),
     modules: Object.freeze(Object.fromEntries(CAMPUS_DATA_MODULES.map((moduleId) => [
@@ -1243,21 +1245,21 @@ const hkustMyPortalSources = Object.freeze({
 });
 
 class MyPortalDataRuntime {
-  constructor({ electronSession, getPartition, getPortalUrl, getSources = () => ({}),
-    getSessionUrlHint = () => null, now = Date.now,
+  constructor({ electronSession, electronNet = null, getPartition, getPortalUrl, getSources = () => ({}),
+    getSessionUrlHint = () => null, getProxyLogin = () => null, now = Date.now,
     cacheMs = CAMPUS_DATA_DAILY_CACHE_MS, timeoutMs = 8_000 } = {}) {
     if (!electronSession || typeof electronSession.fromPartition !== 'function' ||
         typeof getPartition !== 'function' || typeof getPortalUrl !== 'function' ||
         typeof getSources !== 'function' || typeof getSessionUrlHint !== 'function' ||
-        typeof now !== 'function') {
+        typeof getProxyLogin !== 'function' || typeof now !== 'function') {
       throw new TypeError('myPortal data runtime dependencies are incomplete');
     }
     if (!Number.isSafeInteger(cacheMs) || cacheMs < 0 || cacheMs > CAMPUS_DATA_MAX_CACHE_MS ||
         !Number.isSafeInteger(timeoutMs) || timeoutMs < 500 || timeoutMs > 30_000) {
       throw new TypeError('myPortal data runtime timing is invalid');
     }
-    Object.assign(this, { electronSession, getPartition, getPortalUrl, getSources, getSessionUrlHint,
-      now, cacheMs, timeoutMs });
+    Object.assign(this, { electronSession, electronNet, getPartition, getPortalUrl, getSources, getSessionUrlHint,
+      getProxyLogin, now, cacheMs, timeoutMs });
     this.cached = null;
     this.inflight = null;
     this.calendarCache = new Map();
@@ -1266,8 +1268,13 @@ class MyPortalDataRuntime {
     this.contextKey = null;
   }
 
+  portalRoot() {
+    const value = this.getPortalUrl();
+    return value === null ? null : myPortalRoot(value);
+  }
+
   captureContext() {
-    const portalUrl = myPortalRoot(this.getPortalUrl());
+    const portalUrl = this.portalRoot();
     const partition = this.getPartition();
     if (typeof partition !== 'string' || partition.length > 96 || !/^persist:[a-z0-9-]+$/u.test(partition)) {
       throw new TypeError('portal browser partition is invalid');
@@ -1281,7 +1288,7 @@ class MyPortalDataRuntime {
     let current = false;
     try {
       current = context.epoch === this.calendarEpoch && context.partition === this.getPartition() &&
-        context.portalUrl === myPortalRoot(this.getPortalUrl());
+        context.portalUrl === this.portalRoot();
     } catch {}
     if (!current) throw Object.assign(new Error('portal data context changed'), { code: 'PORTAL_CONTEXT_CHANGED' });
   }
@@ -1322,8 +1329,19 @@ class MyPortalDataRuntime {
     const checkedAt = this.now();
     const requestContext = this.captureContext();
     const { portalUrl, partition } = requestContext;
+    if (portalUrl === null) {
+      return campusDataSnapshot('unknown', checkedAt, null,
+        campusDataStateModules('source-unavailable', 'official-api-not-configured', checkedAt),
+        portalCatalogState('source-unavailable', checkedAt, 'official-api-not-configured'));
+    }
     const cachedBase = this.cached;
-    const targetSession = this.electronSession.fromPartition(partition);
+    const proxyLogin = this.getProxyLogin();
+    const answerProxyLogin = (info, callback) => {
+      this.assertContext(requestContext);
+      return proxyLogin?.(info, callback) === true;
+    };
+    const targetSession = portalSessionTransport(this.electronNet,
+      this.electronSession.fromPartition(partition), portalUrl, answerProxyLogin);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     timer.unref?.();
@@ -1333,7 +1351,7 @@ class MyPortalDataRuntime {
       ? Object.freeze({ state: 'authenticated', sessionUrl: hint })
       : Object.freeze({ state: 'unknown', sessionUrl: portalUrl });
     try { if (!hint) probe = await this.probeSession(targetSession, portalUrl, controller.signal); }
-    catch { probe = Object.freeze({ state: 'unknown', sessionUrl: portalUrl }); }
+    catch (error) { probe = Object.freeze({ state: error?.code === 'PORTAL_SESSION_EXPIRED' ? 'unauthenticated' : 'unknown', sessionUrl: portalUrl }); }
     finally { clearTimeout(timer); }
     this.assertContext(requestContext);
     const sessionState = probe.state;

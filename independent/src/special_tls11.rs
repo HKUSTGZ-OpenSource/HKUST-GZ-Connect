@@ -10,9 +10,9 @@ use rand::Rng;
 use rand::rand_core::UnwrapErr;
 use rand::rngs::SysRng;
 use rc4::{KeyInit, Rc4, StreamCipher};
+use rsa::PublicKey;
 use rsa::pkcs8::DecodePublicKey;
-use rsa::rand_core::OsRng as RsaOsRng;
-use rsa::{Pkcs1v15Encrypt, RsaPublicKey};
+use rsa::traits::PublicKeyParts;
 use sha1::Sha1;
 use std::io::{Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpStream};
@@ -581,14 +581,18 @@ impl SpecialTls11Stream {
             .ok_or_else(|| Error("TLS server certificate is missing".into()))?;
         let (_, certificate) = parse_x509_certificate(leaf)
             .map_err(|_| Error("TLS server certificate is invalid".into()))?;
-        let public_key = RsaPublicKey::from_public_key_der(certificate.public_key().raw)
+        let public_key = PublicKey::from_public_key_der(certificate.public_key().raw)
             .map_err(|_| Error("TLS server certificate has no supported RSA key".into()))?;
+        // Preserve the previous RSA provider's maximum key size.
+        if public_key.size() > 512 {
+            return Err(Error("TLS RSA public key is too large".into()));
+        }
         let mut premaster = Zeroizing::new([0_u8; 48]);
         premaster[..2].copy_from_slice(&TLS11_VERSION);
         UnwrapErr(SysRng).fill_bytes(&mut premaster[2..]);
         let encrypted_premaster = Zeroizing::new(
             public_key
-                .encrypt(&mut RsaOsRng, Pkcs1v15Encrypt, premaster.as_ref())
+                .pkcs1v15_encrypt(premaster.as_ref())
                 .map_err(|_| Error("TLS RSA key exchange failed".into()))?,
         );
         let mut key_exchange_body =

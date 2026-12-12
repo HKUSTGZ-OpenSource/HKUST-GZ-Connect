@@ -489,7 +489,7 @@ const controlStateSnapshot = createControlStateSnapshot({
   getProfilePresentation: (options) => activeSchoolProfile.createPresentation(options),
   getServiceDesk: () => activeSchoolProfile.serviceDesk,
   getAuthChallenge: () => authChallengeCoordinator.snapshot(),
-  getNetworkEnvironment: () => networkEnvironmentService.snapshot(loadSettingsOrReport().underlaySourceAddress, { probePublicEgress: false }),
+  prepareNetworkEnvironment: () => networkEnvironmentService.rawSnapshot(), getNetworkEnvironment: (settings) => networkEnvironmentService.presentSnapshot(settings?.underlaySourceAddress),
 });
 
 for (const [channel, handler] of Object.entries(authChallengeCoordinator.ipcHandlers())) {
@@ -515,7 +515,7 @@ registerControlDataIpc({
     isCustomGatewayEnabled: () => customGatewayOnboardingEnabled,
     deleteProfile: (request) => customProfileDeletion.deleteProfile({ ...request, activeProfileId: activeSchoolProfile.activeContextBinding().profileId }),
     switchProfile: switchSchoolProfile },
-  integrations: externalIntegrationRuntime, campusData: new MyPortalDataRuntime({ electronSession: session, getPartition: () => campusBrowserManager.browserPartition, getPortalUrl: () => activeSchoolProfile.browserHomeUrl, getSessionUrlHint: () => campusBrowserManager.portalSessionUrl(activeSchoolProfile.browserHomeUrl), getSources: () => activeSchoolProfile.portalDataSources(hkustMyPortalSources) }), browser: { clearSiteData: () => campusBrowserManager.clearSiteData(), translate: (key) => t(key) },
+  integrations: externalIntegrationRuntime, campusData: new MyPortalDataRuntime({ electronSession: session, electronNet, getProxyLogin: () => browserRequestSecurity.captureProxyLogin(connectionState, activeContextLease), getPartition: () => campusBrowserManager.browserPartition, getPortalUrl: () => activeSchoolProfile.browserHomeUrl, getSessionUrlHint: () => campusBrowserManager.portalSessionUrl(activeSchoolProfile.browserHomeUrl), getSources: () => activeSchoolProfile.portalDataSources(hkustMyPortalSources) }), browser: { clearSiteData: () => campusBrowserManager.clearSiteData(), translate: (key) => t(key) },
 });
 registerSettingsCredentialIpc({
   register: trustedHandle,

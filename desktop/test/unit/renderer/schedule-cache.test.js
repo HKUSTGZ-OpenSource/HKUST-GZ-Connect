@@ -66,6 +66,19 @@ test('explicit login expiry discards the cached schedule instead of disguising i
   } finally {h.feature.clearDisplay();}
 });
 
+test('returning after portal sign-in revalidates an expired timetable via the existing focus entrypoint', async () => {
+  const h=harness();try {
+    await h.feature.load();const d=h.defer();const pending=h.feature.refreshSchedule();
+    d.resolve(value('session-expired'));await pending;
+    assert.match(h.body.innerHTML,/data-campus-data-action="login"/);
+    assert.doesNotMatch(h.body.innerHTML,/data-schedule-index/);
+    const revalidation=h.deferLoad();const returned=h.feature.ensureLoaded();
+    revalidation.resolve(value());await returned;
+    assert.equal(h.feature.snapshot().modules.schedule.state,'ready');
+    assert.doesNotMatch(h.body.innerHTML,/data-campus-data-action="login"/);
+  } finally {h.feature.clearDisplay();}
+});
+
 test('late revocation for an earlier week clears the active cache and fences later success', async () => {
   const h=harness(); try {
     h.feature.start(); await h.feature.load();
@@ -140,4 +153,44 @@ test('a full-load denial still replaces visible personal data after advancing it
     assert.match(h.body.innerHTML,/workspace.portalExpired/);
     assert.doesNotMatch(h.body.innerHTML,/data-schedule-index/);
   } finally {h.feature.clearDisplay();}
+});
+
+test('source removal revokes prior calendar data, timers and late week publication', async()=>{
+  const savedSet=globalThis.setTimeout,savedClear=globalThis.clearTimeout,timers=new Set();
+  let queued;
+  globalThis.setTimeout=callback=>{queued=callback;const timer={unref(){}};timers.add(timer);return timer;};
+  globalThis.clearTimeout=timer=>timers.delete(timer);
+  const h=harness();
+  try {
+    await h.feature.load(); assert.equal(timers.size,1);
+    const old=h.defer(); const week=h.feature.refreshSchedule(); await Promise.resolve();
+    const next=h.deferLoad(); const full=h.feature.load(true);
+    next.resolve({portalUrl:null,sessionState:'unknown',modules:{schedule:{
+      state:'source-unavailable',source:'official-api-not-configured',items:[],
+    }}});
+    await full; old.resolve(value()); await week;
+    assert.equal(h.feature.snapshot().portalUrl,null);
+    assert.deepEqual(h.feature.snapshot().modules.schedule.items,[]);
+    assert.equal(timers.size,0);
+    assert.doesNotMatch(h.body.innerHTML,/Fixture|data-week-move/u);
+    assert.equal(h.button.hidden,true);
+    const count=h.calls(); await h.feature.ensureLoaded(); await h.feature.refreshSchedule();
+    queued(); await Promise.resolve();
+    assert.equal(h.calls(),count);
+  } finally {h.feature.dispose();globalThis.setTimeout=savedSet;globalThis.clearTimeout=savedClear;}
+});
+
+test('a weekly unconfigured response hides and disables its refresh action', async()=>{
+  const h=harness();
+  try {
+    await h.feature.load();
+    const next=h.defer(), work=h.feature.refreshSchedule();
+    next.resolve({portalUrl:null,sessionState:'unknown',modules:{schedule:{
+      state:'source-unavailable',source:'official-api-not-configured',items:[],
+    }}});
+    await work;
+    assert.equal(h.button.hidden,true);
+    assert.equal(h.button.disabled,true);
+    assert.deepEqual(h.feature.snapshot().modules.schedule.items,[]);
+  } finally {h.feature.dispose();}
 });

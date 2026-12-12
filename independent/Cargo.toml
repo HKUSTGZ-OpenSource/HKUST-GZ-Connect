@@ -72,7 +72,8 @@ rand = "0.10"
 rc4 = { version = "0.2", features = ["zeroize"] }
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "cookies", "rustls-tls"] }
 roxmltree = "0.21"
-rsa = "0.9"
+# The reviewed Gateway requires RSAES-PKCS1-v1_5 for its two public-key operations.
+rsa = { version = "0.10", features = ["pkcs1v15"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -95,6 +96,10 @@ x509-parser = "0.18"
 xz2 = { version = "0.1", features = ["static"], optional = true }
 zeroize = "1"
 zstd = { version = "0.14", optional = true }
+
+[dev-dependencies]
+# Ephemeral loopback HTTPS certificates; never linked into shipped binaries.
+rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "ring"] }
 
 [profile.release]
 lto = "thin"

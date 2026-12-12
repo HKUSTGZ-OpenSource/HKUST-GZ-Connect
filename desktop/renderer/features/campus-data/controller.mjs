@@ -1,15 +1,12 @@
 import { weekRange } from './calendar-model.mjs';
-import { renderSchedule } from './calendar-view.mjs';
+import { renderSchedule, renderScheduleDetail } from './calendar-view.mjs';
+import { validModule, reusable, catalogProjection } from './snapshot-model.mjs';
 
 const MODULES = Object.freeze({
   schedule: { body: 'scheduleBody', sourceId: 'official-portal', sourceUrl: 'https://myportal.hkust-gz.edu.cn/' },
   loans: { body: 'loansBody', sourceId: 'library', sourceUrl: 'https://library.hkust-gz.edu.cn/' },
   news: { body: 'newsBody', sourceId: 'home', sourceUrl: 'https://www.hkust-gz.edu.cn/' },
 });
-const ACCEPTED_STATES = new Set([
-  'not-authenticated', 'authenticating', 'loading', 'ready', 'empty', 'forbidden',
-  'session-expired', 'source-unavailable', 'tunnel-required', 'failed',
-]);
 const SCHEDULE_AUTO_REFRESH_MS = 24 * 60 * 60 * 1_000;
 
 export function create({ document: doc, api, translate, escapeHtml, openDeepLink, onCatalog = null } = {}) {
@@ -41,14 +38,19 @@ export function create({ document: doc, api, translate, escapeHtml, openDeepLink
   let scheduleViewKey = null;
   let lastScheduleLayout = null;
   const weekKey = date => weekRange(Date.parse(`${date}T12:00:00+08:00`), true).start;
-  const reusable = module => validModule(module) && ['ready', 'empty'].includes(module.state);
-  const revoked = value => value?.sessionState === 'unauthenticated' ||
+  const revoked = value => value?.portalUrl === null || value?.sessionState === 'unauthenticated' ||
     ['not-authenticated', 'session-expired', 'forbidden'].includes(value?.modules?.schedule?.state);
   function revokeSchedule() {
     displayEpoch++; inflight = null;
     clearTimeout(scheduleRefreshTimer); scheduleRefreshTimer = null;
     weekCache.clear(); scheduleRequest++; lastScheduleLayout = null; scheduleNotice = '';
     setScheduleRefreshBusy(false);
+  }
+  function publishSnapshotCatalog(value, allowReady = true) {
+    const epoch = displayEpoch;
+    const catalog = catalogProjection(value, allowReady);
+    if (catalog !== undefined) publishCatalog(catalog);
+    return epoch === displayEpoch;
   }
   function remember(date, module) {
     if (!reusable(module)) return;
@@ -79,12 +81,10 @@ export function create({ document: doc, api, translate, escapeHtml, openDeepLink
     month: 'short', day: 'numeric',
   }).format(new Date(value));
 
-  function validModule(module) {
-    return module && typeof module === 'object' && ACCEPTED_STATES.has(module.state) &&
-      Array.isArray(module.items);
-  }
-
   function stateCopy(state, moduleId) {
+    if (snapshot?.portalUrl === null) {
+      return ['workspace.portalNotConfigured', 'workspace.portalNotConfiguredHint', null];
+    }
     if (state === 'source-unavailable' &&
         snapshot?.modules?.[moduleId]?.source === 'myportal-session') {
       return ['workspace.portalSessionUnavailable', 'workspace.portalSessionUnavailableHint', 'retry'];
@@ -128,6 +128,7 @@ export function create({ document: doc, api, translate, escapeHtml, openDeepLink
 
   function scheduleHtml(module) {
     visibleEvents = [];
+    if (snapshot?.portalUrl === null) return stateHtml(module, 'schedule');
     return renderSchedule(module, { selectedDate, clockNow: () => Date.now(), miniature, locale,
       translate, escapeHtml, stateHtml, actionHtml, scheduleNotice, lastScheduleLayout,
       onLayout: geometry => { lastScheduleLayout = geometry; },
@@ -155,7 +156,7 @@ export function create({ document: doc, api, translate, escapeHtml, openDeepLink
       + actionHtml('source', 'news');
   }
 
-  function renderModule(moduleId, module) {
+  function renderModule(moduleId, module, preserveDetail = false) {
     if (disposed) return;
     const config = MODULES[moduleId];
     const body = $(config.body);
@@ -163,11 +164,19 @@ export function create({ document: doc, api, translate, escapeHtml, openDeepLink
     if (!body || !shell) return;
     const safe = validModule(module) ? module : { state: 'source-unavailable', items: [] };
     shell.dataset.state = safe.state;
+    const unconfigured = snapshot?.portalUrl === null;
+    const sourceLabel = shell.querySelector?.('.module-source');
+    if (sourceLabel) sourceLabel.hidden = unconfigured;
     if (moduleId === 'schedule') {
+      const refresh = $('scheduleRefresh');
+      if (refresh) {
+        refresh.hidden = unconfigured;
+        if (unconfigured) refresh.disabled = true;
+      }
       const width = body.clientWidth || Math.max(1, (doc.defaultView?.innerWidth || 960) - 128);
       miniature = width < 620;
       shell.dataset.weekSize = miniature ? 'mini' : 'full';
-      const key = JSON.stringify([selectedDate, miniature, locale(), safe.state, safe.source, safe.items, scheduleNotice]);
+      const key = JSON.stringify([selectedDate, miniature, locale(), unconfigured, safe.state, safe.source, safe.items, scheduleNotice]);
       if (key === scheduleViewKey) return;
       scheduleViewKey = key;
     }
@@ -175,8 +184,17 @@ export function create({ document: doc, api, translate, escapeHtml, openDeepLink
     const restoreFocus = focus?.id === 'scheduleDate' ? '#scheduleDate'
       : focus?.dataset?.weekMove ? `[data-week-move="${focus.dataset.weekMove}"]`
         : focus?.hasAttribute?.('data-week-today') ? '[data-week-today]' : null;
-    body.innerHTML = moduleId === 'schedule' ? scheduleHtml(safe)
+    const html = moduleId === 'schedule' ? scheduleHtml(safe)
       : moduleId === 'loans' ? loansHtml(safe) : newsHtml(safe);
+    const detail = preserveDetail && !clearing && !revoked(snapshot) && safe.state === 'ready'
+      ? body.querySelector('#scheduleDetail') : null;
+    if (detail?.open) {
+      const template = doc.createElement('template');
+      template.innerHTML = html;
+      template.content.querySelector('#scheduleDetail').remove();
+      for (const child of [...body.childNodes]) if (child !== detail) child.remove();
+      body.append(template.content);
+    } else body.innerHTML = html;
     if (moduleId === 'schedule') {
       const grid = body.querySelector?.('.week-body');
       if (grid) {
@@ -206,7 +224,7 @@ export function create({ document: doc, api, translate, escapeHtml, openDeepLink
     if (disposed) return;
     const button = $('scheduleRefresh');
     if (!button) return;
-    button.disabled = busy;
+    button.disabled = busy || snapshot?.portalUrl === null;
     button.textContent = translate(busy
       ? 'workspace.scheduleRefreshing' : 'workspace.scheduleRefresh');
   }
@@ -249,9 +267,7 @@ export function create({ document: doc, api, translate, escapeHtml, openDeepLink
       if (denied) revokeSchedule();
       loaded = true;
       lastLoadedAt = Date.now();
-      const publicationEpoch = displayEpoch;
-      publishCatalog(value?.catalog || null);
-      if (publicationEpoch !== displayEpoch) return null;
+      if (!publishSnapshotCatalog(value)) return null;
       if (!denied) remember(campusDate(value?.checkedAt || Date.now()), value?.modules?.schedule);
       if (!denied && weekRange(Date.parse(`${selectedDate}T12:00:00+08:00`), true).start !== weekRange(Date.now(), true).start &&
           typeof api.getCampusScheduleWeek === 'function') {
@@ -280,6 +296,7 @@ export function create({ document: doc, api, translate, escapeHtml, openDeepLink
 
   async function refreshSchedule(force = true) {
     if (disposed || clearing) return null;
+    if (snapshot?.portalUrl === null) return snapshot;
     const epoch = displayEpoch;
     if (followCurrentWeek) selectedDate = campusDate(Date.now());
     const date = selectedDate;
@@ -323,6 +340,8 @@ export function create({ document: doc, api, translate, escapeHtml, openDeepLink
       }
       loaded = true;
       lastLoadedAt = Date.now();
+      // Week replies carry a cached catalog; only full loads publish a new one.
+      if (!publishSnapshotCatalog(value, false)) return null;
       render();
       return value;
     }).catch(() => {
@@ -346,7 +365,7 @@ export function create({ document: doc, api, translate, escapeHtml, openDeepLink
   }
 
   function activate(target) {
-    if (disposed) return;
+    if (disposed || snapshot?.portalUrl === null) return;
     const weekMove = target.closest('[data-week-move]');
     const today = target.closest('[data-week-today]');
     if (weekMove || today) {
@@ -363,14 +382,12 @@ export function create({ document: doc, api, translate, escapeHtml, openDeepLink
       const group = visibleEvents[Number(card.dataset.scheduleIndex)];
       const dialog = $('scheduleDetail');
       if (group && dialog) {
-        const date = value => new Intl.DateTimeFormat(locale(), { timeZone: 'Asia/Shanghai',
-          dateStyle: 'medium', timeStyle: 'short', hour12: false }).format(value);
         dialog.setAttribute('aria-labelledby', 'scheduleDetailTitle');
-        dialog.innerHTML = `<h3 id="scheduleDetailTitle">${escapeHtml(translate('workspace.scheduleDetails'))}</h3>`
-          + group.members.map(({ entry }) => `<article class="week-detail-item"><h4>${escapeHtml(entry.title)}</h4><p>${escapeHtml(date(entry.startsAt))} – ${escapeHtml(date(entry.endsAt))}</p>`
-            + (entry.location ? `<p>${escapeHtml(entry.location)}</p>` : '')
-            + (entry.url ? `<button type="button" data-entry-url="${escapeHtml(entry.url)}">${escapeHtml(translate('workspace.scheduleSource'))}</button>` : '') + '</article>').join('')
-          + `<button type="button" data-schedule-close>${escapeHtml(translate('workspace.scheduleClose'))}</button>`;
+        dialog.innerHTML = renderScheduleDetail(group, { locale, translate, escapeHtml });
+        const detailEpoch = displayEpoch;
+        dialog.onclose = () => {
+          if (!disposed && detailEpoch === displayEpoch && dialog.isConnected && !dialog.open && !card.isConnected) $('scheduleDate')?.focus();
+        };
         dialog.showModal();
       }
       return;
@@ -436,7 +453,7 @@ export function create({ document: doc, api, translate, escapeHtml, openDeepLink
         sizeObserver = new Observer(entries => {
           if (disposed) return;
           const width = entries[0]?.contentRect?.width;
-          if (width > 0 && (width < 620) !== miniature) renderModule('schedule', snapshot?.modules?.schedule);
+          if (width > 0 && (width < 620) !== miniature) renderModule('schedule', snapshot?.modules?.schedule, true);
         });
         sizeObserver.observe($('scheduleBody'));
       }
@@ -452,6 +469,7 @@ export function create({ document: doc, api, translate, escapeHtml, openDeepLink
   function ensureLoaded() {
     if (disposed || clearing) return Promise.resolve(null);
     if (!loaded) return load(false);
+    if (snapshot?.portalUrl === null) return Promise.resolve(snapshot);
     if (followCurrentWeek && weekRange(Date.parse(`${selectedDate}T12:00:00+08:00`), true).start !==
         weekRange(Date.now(), true).start) return refreshSchedule(false);
     const scheduleState = snapshot?.modules?.schedule?.state;

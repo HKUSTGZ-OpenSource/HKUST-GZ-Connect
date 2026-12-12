@@ -182,7 +182,7 @@ node build/verify-package.js release/mac-arm64/hkustgzconnect.app/Contents/Resou
 codesign --verify --deep --strict release/mac-arm64/hkustgzconnect.app
 ```
 
-该例只适用于 arm64 Mac；不能以它宣称 x64 验证。`afterPack` 选择实际可用本机签名身份，
+该例只适用于 arm64 Mac；不能以它宣称 x64 验证。`mac.sign` 在 ASAR 摘要写入后选择本机签名身份，
 需记录最终类别，不能推断已公证。`desktop/scripts/rebuild-mac.sh` 会替换 `/Applications` 内的
 已安装 App，因此不作为默认“只封包”命令。发布/tag/上传安装包仍需单独授权。
 

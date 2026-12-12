@@ -2,7 +2,7 @@
 
 - Status: Current procedure; historical release evidence remains separately dated
 - Owner: project maintainers
-- Last verified: 2026-11-04 (development host split and build entrypoints)
+- Last verified: 2026-12-12 (macOS signing order and build entrypoints)
 - Applies to: current source build procedures; release authorization remains per operation
 
 本文档记录 HKUST(GZ) Connect 的发布流程。仓库保留 GitHub Actions 发布工作流；
@@ -49,10 +49,12 @@ bash desktop/scripts/rebuild-mac.sh    # macOS：打包、校验并安装到 /Ap
 把 `desktop/engine/` 放进应用包。
 
 `rebuild-mac.sh` 依次完成：构建引擎 → `electron-builder --mac dir --arm64`
-（`CSC_IDENTITY_AUTO_DISCOVERY=false`，由仓库 `afterPack` 选择本机签名）→
+（`CSC_IDENTITY_AUTO_DISCOVERY=false`，由仓库 `mac.sign` 选择本机签名）→
 `node build/verify-package.js` 校验包内容 → `codesign --verify` →
 原子替换 `/Applications/hkustgzconnect.app`（全机只保留一份）。
-用户数据和已保存密码不受影响。`afterPack` 优先选择 Developer ID，其次 Apple Development，
+用户数据和已保存密码不受影响。`afterPack` 先检查原生程序和学校配置。写入 ASAR 完整性摘要后，
+`mac.sign` 才对最终应用签名。校验器执行 `codesign --verify --deep --strict`，再读取签名类别。
+本机与临时签名不提交公证。本机优先选择 Developer ID，其次 Apple Development，
 没有可用身份时才回退为 ad-hoc；只有 ad-hoc 构建通常需要首次右键 →“打开”。
 
 ## 测试
@@ -179,11 +181,14 @@ via `extraResources`.
 
 `rebuild-mac.sh` builds the engine, packages with
 `electron-builder --mac dir --arm64` (`CSC_IDENTITY_AUTO_DISCOVERY=false`,
-with repository-owned `afterPack` signing), verifies the package with `node build/verify-package.js`,
+with repository-owned `mac.sign` signing), verifies the package with `node build/verify-package.js`,
 runs `codesign --verify`, and atomically swaps
 `/Applications/hkustgzconnect.app` so exactly one copy exists on disk. User
-data and saved passwords are untouched. `afterPack` prefers Developer ID, then Apple Development,
-and falls back to ad-hoc only when no suitable local identity exists. Only the ad-hoc fallback
+data and saved passwords are untouched. `afterPack` checks native binaries and school profiles.
+The local `mac.sign` hook signs the finished app after the ASAR integrity digest is embedded.
+The verifier runs `codesign --verify --deep --strict` before reporting the signature type.
+Local and ad-hoc signing do not submit builds for notarization. Local builds prefer Developer ID,
+then Apple Development, and fall back to ad-hoc only when no suitable local identity exists. Only the ad-hoc fallback
 normally requires the first right-click → **Open** flow.
 
 ## Tests

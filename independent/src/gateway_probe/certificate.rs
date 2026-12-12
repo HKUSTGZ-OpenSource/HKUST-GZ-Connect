@@ -107,19 +107,20 @@ pub(super) fn observe(connector: &GatewayConnectorGeneration, timeout: Duration)
     {
         return Err(failed());
     }
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let builder = ClientConfig::builder();
     let roots = Arc::new(RootCertStore::from_iter(
         webpki_roots::TLS_SERVER_ROOTS.iter().cloned(),
     ));
     let observer = Arc::new(Observer {
-        verifier: WebPkiServerVerifier::builder_with_provider(roots, provider.clone())
-            .build()
-            .map_err(|_| failed())?,
+        verifier: WebPkiServerVerifier::builder_with_provider(
+            roots,
+            Arc::clone(builder.crypto_provider()),
+        )
+        .build()
+        .map_err(|_| failed())?,
         fingerprint: Mutex::new(None),
     });
-    let config = ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .map_err(|_| failed())?
+    let config = builder
         .dangerous()
         .with_custom_certificate_verifier(observer.clone())
         .with_no_client_auth();
@@ -161,12 +162,7 @@ mod tests {
             webpki_roots::TLS_SERVER_ROOTS.iter().cloned(),
         ));
         let observer = Observer {
-            verifier: WebPkiServerVerifier::builder_with_provider(
-                roots,
-                Arc::new(rustls::crypto::ring::default_provider()),
-            )
-            .build()
-            .unwrap(),
+            verifier: WebPkiServerVerifier::builder(roots).build().unwrap(),
             fingerprint: Mutex::new(None),
         };
         let leaf = CertificateDer::from(bytes.as_slice());

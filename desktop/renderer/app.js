@@ -3,7 +3,8 @@ const rendererFeatures = createRendererFeatures({ target: window });
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // Active UI language. Chinese until get-state reports the real system locale.
-let t = window.I18N.createT('zh');
+let t = window.I18N.createT('zh', window.navigator?.platform || '');
+let appliedLocale = null;
 const { evaluateLoginProgress } = window.loginFlow;
 let st = {
   connected: false,
@@ -54,7 +55,8 @@ function show(view) { $('login').hidden = view !== 'login'; $('dash').hidden = v
 
 function applyLocale(rawLocale) {
   const locale = window.I18N.resolveLocale(rawLocale);
-  t = window.I18N.createT(locale);
+  if (locale === appliedLocale) return;
+  t = window.I18N.createT(locale, window.navigator?.platform || '');
   document.documentElement.lang = locale === 'zh' ? 'zh-CN' : 'en';
   window.I18N.applyStatic(t, document);
   // Labels whose text depends on runtime state, not just the locale.
@@ -64,6 +66,7 @@ function applyLocale(rawLocale) {
     button.textContent = expanded ? t('section.collapse') : t('section.expand');
     button.setAttribute('aria-expanded', String(expanded));
   });
+  appliedLocale = locale;
   document.dispatchEvent(new Event('app-locale-changed'));
 }
 function setPage(page) {
@@ -272,7 +275,7 @@ window.addEventListener('focus', () => {
   }
 });
 
-$('openBrowser').addEventListener('click', openCampus);
+$('openBrowser').addEventListener('click', () => openCampus());
 $('openLog2').addEventListener('click', () => window.api.openLog());
 $('openAdvancedSettings').addEventListener('click', () => setPage('tower'));
 
@@ -380,8 +383,8 @@ campusDataFeature = rendererFeatures.mount('campus-data', {
   escapeHtml: esc,
   openDeepLink,
   onCatalog: (catalog) => {
-    if (catalog?.state !== 'ready') return;
-    portalServiceDeskData = {
+    if (catalog !== null && catalog?.state !== 'ready') return;
+    portalServiceDeskData = catalog === null ? null : {
       schemaVersion: 1,
       applicationGroups: catalog.applicationGroups,
       applications: catalog.applications,

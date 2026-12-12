@@ -1,6 +1,6 @@
 {
   "name": "hkustgzconnect",
-  "version": "2.0.6",
+  "version": "2.0.7",
   "description": "HKUST(GZ) EasyConnect-compatible client with an independent Rust engine",
   "main": "main.js",
   "author": "heeh02",
@@ -23,11 +23,12 @@
     "test:control-renderer-recovery": "electron e2e/control-renderer-recovery.electron.js",
     "test:idle-performance": "electron scripts/idle-performance-baseline.js",
     "test:routing-restart": "node e2e/routing-restart.electron.js",
-    "test:renderer-layout": "electron e2e/resource-manager-layout.electron.js",
+    "test:renderer-layout": "electron e2e/resource-manager-layout.electron.js && electron e2e/renderer-locale.electron.js",
+    "test:workspace-search-focus": "electron e2e/workspace-search-focus.electron.js",
     "test:renderer-asar": "node e2e/renderer-module-asar.js",
     "test:control-shell-layout": "electron e2e/control-shell-layout.electron.js",
     "test:workspace-layout": "electron e2e/campus-workspace-layout.electron.js",
-    "test:main-integration": "electron e2e/main-integration.electron.js",
+    "test:main-integration": "electron e2e/main-integration.electron.js && electron e2e/portal-session-expiry.electron.js",
     "test:main-custom-profile": "electron e2e/main-custom-profile.electron.js",
     "test:main-school-onboarding": "node e2e/main-school-onboarding.electron.js",
     "test:main-profile-switch": "node e2e/main-profile-switch.electron.js",
@@ -36,7 +37,7 @@
     "test:persistence-migration": "electron e2e/persistence-migration.electron.js",
     "test:upgrade-compatibility": "node --test test/unit/persistence/upgrades/profile-workspace-upgrade.test.js && electron e2e/persistence-migration.electron.js",
     "test:profile-asar": "electron e2e/school-profile-asar.electron.js",
-    "test:strict-proxy-auth": "electron e2e/strict-proxy-auth.electron.js",
+    "test:strict-proxy-auth": "electron e2e/strict-proxy-auth.electron.js && electron e2e/portal-proxy-auth.electron.js",
     "make:icons:mac": "bash scripts/make-icons.sh",
     "start": "electron .",
     "dist": "electron-builder --publish never",
@@ -50,14 +51,17 @@
   },
   "devDependencies": {
     "acorn": "8.19.0",
-    "@electron/asar": "^3.4.1",
+    "@electron/asar": "^4.3.4",
     "electron": "^43.8.1",
-    "electron-builder": "27.0.0-alpha.9",
+    "electron-builder": "27.0.0-alpha.17",
     "js-yaml": "4.3.2"
   },
   "overrides": {
     "brace-expansion": "5.0.12",
-    "fast-uri": "3.1.9"
+    "fast-uri": "3.1.9",
+    "node-gyp": {
+      "tar": "8.1.7"
+    }
   },
   "build": {
     "appId": "cn.edu.hkust-gz.connect",
@@ -67,6 +71,7 @@
       "output": "release",
       "buildResources": "build"
     },
+    "extends": "file:build/mac-signing-config.js",
     "afterPack": "build/afterPack.js",
     "files": [
       "main.js",

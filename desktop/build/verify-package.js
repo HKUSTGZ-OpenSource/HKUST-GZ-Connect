@@ -168,8 +168,13 @@ function resolveMacAppPath(input) {
   return null;
 }
 
-function readMacSignature(appPath) {
-  const result = spawnSync('codesign', ['-dvvv', appPath], { encoding: 'utf8' });
+function readMacSignature(appPath, invoke = spawnSync) {
+  const verification = invoke('codesign', ['--verify', '--deep', '--strict', appPath], { encoding: 'utf8' });
+  if (verification.error) throw verification.error;
+  if (verification.status !== 0) {
+    throw new Error('codesign verification failed for ' + appPath + ': ' + String(verification.stderr || '').trim());
+  }
+  const result = invoke('codesign', ['-dvvv', appPath], { encoding: 'utf8' });
   if (result.error) throw result.error;
   if (result.status !== 0) {
     throw new Error(`codesign diagnostics failed for ${appPath}: ${String(result.stderr || '').trim()}`);

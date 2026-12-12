@@ -207,6 +207,19 @@
       };
     }
 
+    function refreshEntryFocus(container, fallback, redraw) {
+      const focus = doc.activeElement;
+      const owned = container.contains?.(focus);
+      const attribute = ['data-entry-open', 'data-favorite-entry', 'data-personal-category', 'data-personal-site']
+        .find(name => focus?.hasAttribute?.(name));
+      const key = attribute && focus.getAttribute(attribute);
+      redraw();
+      if (!owned) return;
+      const replacement = attribute && [...container.querySelectorAll('[' + attribute + ']')]
+        .find(node => node.getAttribute(attribute) === key);
+      (replacement || fallback).focus({ preventScroll: true });
+    }
+
     function renderExpanded() {
       if (!expandedRegion) return;
       const definition = expandedDefinition();
@@ -221,9 +234,11 @@
       $('officialCatalogCount').textContent = translate('workspace.expandedCount', {
         count: entries.length,
       });
-      $('officialCatalogList').innerHTML = entries.length
-        ? entries.map(rowHtml).join('')
-        : `<div class="olist-empty">${escapeHtml(translate('workspace.emptyList'))}</div>`;
+      const list = $('officialCatalogList');
+      refreshEntryFocus(list, $('closeOfficialCatalog'), () => {
+        list.innerHTML = entries.length ? entries.map(rowHtml).join('')
+          : `<div class="olist-empty">${escapeHtml(translate('workspace.emptyList'))}</div>`;
+      });
     }
 
     function openExpanded(region) {
@@ -400,6 +415,7 @@
 
     function render() {
       renderOfficial();
+      if (searching) refreshEntryFocus($('searchResults'), input, () => runSearch(input.value.trim()));
     }
 
     function handleOfficialClick(event) {
@@ -426,8 +442,13 @@
       doc.querySelector('.ws-tabs')?.addEventListener('keydown', (event) => {
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' &&
             event.key !== 'Home' && event.key !== 'End') return;
+        const tabs = [$('serviceTabOfficial'), $('serviceTabPersonal')];
+        const current = tabs.indexOf(event.target);
+        if (current < 0) return;
         event.preventDefault();
-        setTab(tab === 'official' || event.key === 'End' ? 'personal' : 'official');
+        const next = event.key === 'Home' ? 0 : event.key === 'End' ? 1 : 1 - current;
+        setTab(next === 0 ? 'official' : 'personal', { focus: false });
+        tabs[next].focus({ preventScroll: true });
       });
       $('createCategory').addEventListener('click', () => onCreateCategory());
       $('manageResources').addEventListener('click', () => onToggleOrganize());

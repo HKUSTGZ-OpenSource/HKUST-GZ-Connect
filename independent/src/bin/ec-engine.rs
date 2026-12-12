@@ -209,23 +209,18 @@ async fn run_engine<W: Write>(
                 )
             })?;
         Some(Arc::new(
-            GatewayConnectorGeneration::resolve_system(
+            GatewayConnectorGeneration::resolve_system_for_underlay(
                 binding.profile_id(),
                 binding.profile_revision(),
                 arguments.generation,
                 base_url,
                 private_allowed,
+                &profile_dns_servers,
+                arguments
+                    .source_interface
+                    .as_deref()
+                    .zip(arguments.source_address),
             )
-            .and_then(|connector| {
-                match (
-                    arguments.source_interface.as_deref(),
-                    arguments.source_address,
-                ) {
-                    (Some(interface), Some(address)) => connector.with_underlay(interface, address),
-                    (None, None) => Ok(connector),
-                    _ => unreachable!(),
-                }
-            })
             .map_err(|error| {
                 failure(
                     gateway_connector_error_code(&error),

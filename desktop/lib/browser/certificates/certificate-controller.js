@@ -59,6 +59,17 @@ class BrowserRequestSecurityBoundary {
         },
       });
     };
+    // Main requests lack a WebContents. Capture only an already serving
+    // connection. Switching schools invalidates its lease before Engine teardown.
+    this.captureProxyLogin = (connection, lease) => {
+      const generation = getEngineGeneration();
+      const serving = () => connection.isConnected() && connection.isCurrentGeneration(generation);
+      if (!serving()) return null;
+      const context = lease.captureContext();
+      return (authInfo, callback) => lease.isContextCurrent(context) && serving() &&
+        getEngineGeneration() === generation &&
+        proxyAccess.answerProxyChallenge(authInfo, generation, callback) === true;
+    };
     this.proxyLogin = (event, webContents, _details, authInfo, callback) => {
       // Chromium needs the strict loopback HTTP CONNECT challenge answered.
       // Capture one generation and delegate exact challenge/pin checks to its

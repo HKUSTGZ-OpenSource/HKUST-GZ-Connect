@@ -96,10 +96,7 @@ impl GatewayTlsTrust {
 }
 
 pub(crate) fn client_config(origin: &str, trust: Option<&GatewayTlsTrust>) -> Result<ClientConfig> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let builder = ClientConfig::builder_with_provider(provider.clone())
-        .with_safe_default_protocol_versions()
-        .map_err(|_| invalid())?;
+    let builder = ClientConfig::builder();
     match trust {
         Some(trust) => {
             trust.check_origin(origin)?;
@@ -109,6 +106,7 @@ pub(crate) fn client_config(origin: &str, trust: Option<&GatewayTlsTrust>) -> Re
                 .ok_or_else(invalid)?
                 .trim_matches(['[', ']'])
                 .to_owned();
+            let provider = Arc::clone(builder.crypto_provider());
             Ok(builder
                 .dangerous()
                 .with_custom_certificate_verifier(Arc::new(LeafVerifier {
@@ -214,7 +212,7 @@ mod tests {
         let verifier = LeafVerifier {
             leaf_sha256: Sha256::digest(&bytes).into(),
             server_name: name.clone(),
-            provider: Arc::new(rustls::crypto::ring::default_provider()),
+            provider: Arc::clone(ClientConfig::builder().crypto_provider()),
         };
         let leaf = CertificateDer::from(bytes.as_slice());
         assert!(

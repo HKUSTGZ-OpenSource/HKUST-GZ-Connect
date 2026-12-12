@@ -1,8 +1,6 @@
 use crate::xml::{first_descendant_text, parse_xml};
 use crate::{Error, Result};
-// rsa 0.9 intentionally uses its own rand_core 0.6 cryptographic interface.
-use rsa::rand_core::OsRng;
-use rsa::{BigUint, Pkcs1v15Encrypt, RsaPublicKey};
+use rsa::{BoxedUint, PublicKey};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
@@ -149,9 +147,18 @@ where
 pub fn rsa_encrypt_hex(message: &[u8], modulus_hex: &str, exponent: u64) -> Result<String> {
     let modulus_bytes = hex::decode(modulus_hex)
         .map_err(|_| Error("gateway returned an invalid RSA modulus".into()))?;
-    let modulus = BigUint::from_bytes_be(&modulus_bytes);
-    let exponent = BigUint::from(exponent);
-    let key = RsaPublicKey::new(modulus, exponent)
+    // Preserve the legacy 512-bit compatibility fixture and the previous
+    // 4096-bit work bound. Ignore a DER-style leading zero in the wire width.
+    let start = modulus_bytes
+        .iter()
+        .position(|byte| *byte != 0)
+        .unwrap_or(modulus_bytes.len());
+    let magnitude = &modulus_bytes[start..];
+    if !(64..=512).contains(&magnitude.len()) {
+        return Err(Error("gateway returned an invalid RSA modulus".into()));
+    }
+    let modulus = BoxedUint::from_be_slice_vartime(magnitude);
+    let key = PublicKey::new_with_size_limits(modulus, exponent.into(), 512..=4096)
         .map_err(|_| Error("gateway returned invalid RSA parameters".into()))?;
     let size = rsa::traits::PublicKeyParts::size(&key);
     if message.len() > size.saturating_sub(11) {
@@ -160,7 +167,7 @@ pub fn rsa_encrypt_hex(message: &[u8], modulus_hex: &str, exponent: u64) -> Resu
         ));
     }
     let encrypted = key
-        .encrypt(&mut OsRng, Pkcs1v15Encrypt, message)
+        .pkcs1v15_encrypt(message)
         .map_err(|error| Error(format!("RSA encryption failed: {error}")))?;
     Ok(hex::encode(encrypted))
 }
@@ -191,10 +198,43 @@ mod tests {
 
     #[test]
     fn rsa_ciphertext_has_fixed_modulus_width() {
-        let modulus = (BigUint::from(1_u8) << 512) - BigUint::from(569_u16);
-        let encrypted =
-            rsa_encrypt_hex(b"message", &hex::encode(modulus.to_bytes_be()), 3).unwrap();
-        assert_eq!(encrypted.len(), 128);
+        for bytes in [64, 128, 256, 512] {
+            let modulus = format!("{}fdc7", "ff".repeat(bytes - 2));
+            let encrypted = rsa_encrypt_hex(b"message", &modulus, 3).unwrap();
+            let second = rsa_encrypt_hex(b"message", &format!("00{modulus}"), 3).unwrap();
+            assert_eq!(encrypted.len(), bytes * 2);
+            assert_eq!(second.len(), encrypted.len());
+            assert_ne!(second, encrypted);
+            assert!(
+                encrypted
+                    .bytes()
+                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+            );
+        }
+    }
+
+    #[test]
+    fn gateway_ciphertext_round_trips_with_the_wire_padding() {
+        use rsa::traits::PublicKeyParts;
+        let key = rsa::PrivateKey::new(&mut rand::rngs::SysRng, 1024).unwrap();
+        let message = b"synthetic gateway input";
+        let encoded = rsa_encrypt_hex(message, &hex::encode(key.n_bytes()), 65537).unwrap();
+        let bytes = hex::decode(encoded).unwrap();
+        assert_eq!(key.pkcs1v15_decrypt(&bytes).unwrap(), message);
+    }
+
+    #[test]
+    fn rejects_invalid_rsa_parameters_and_overlong_material() {
+        for modulus in ["", "g1", "00", &"00".repeat(64), &"ff".repeat(513)] {
+            assert!(rsa_encrypt_hex(b"message", modulus, 65537).is_err());
+        }
+        let modulus = "ff".repeat(256);
+        assert!(rsa_encrypt_hex(b"message", &modulus, 2).is_err());
+        assert!(rsa_encrypt_hex(&[1; 246], &modulus, 65537).is_err());
+        assert_eq!(
+            rsa_encrypt_hex(&[1; 245], &modulus, 65537).unwrap().len(),
+            512
+        );
     }
 
     #[test]
