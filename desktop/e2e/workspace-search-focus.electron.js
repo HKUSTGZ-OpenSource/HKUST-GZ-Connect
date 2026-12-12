@@ -242,8 +242,11 @@ async function main() {
       const chip = await window.webContents.executeJavaScript(`(() => {
         const style = getComputedStyle(document.activeElement);
         return { visible: document.activeElement.matches('.chip:focus-visible'),
+          selected: style.textDecorationLine, other: getComputedStyle(document.querySelector('#appsChips .chip[aria-pressed="false"]')).textDecorationLine,
           outline: style.outlineStyle, offset: Number.parseFloat(style.outlineOffset) };
       })()`);
+      assert.equal(chip.selected, 'underline');
+      assert.equal(chip.other, 'none');
       assert.ok(chip.visible && chip.outline === 'solid' && chip.offset > 0, name + ': selected filter needs separate keyboard focus');
     }
     process.stdout.write(`workspace search focus (${locale}): PASS (${rows.length} entry checks)\n`);

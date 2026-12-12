@@ -57,7 +57,9 @@ async function shellSnapshot(window, page) {
         const ordinary = visible.querySelector('.chip[aria-pressed="false"]');
         if (!launch || !more || !selected || !ordinary) return false;
         const style = node => getComputedStyle(node);
-        if (matchMedia('(forced-colors: active)').matches) return style(selected).outlineStyle !== 'none';
+        if (matchMedia('(forced-colors: active)').matches) {
+          return style(selected).textDecorationLine === 'underline' && style(ordinary).textDecorationLine === 'none';
+        }
         return style(launch).backgroundColor !== style(more).backgroundColor
           && style(selected).backgroundColor !== style(ordinary).backgroundColor
           && style(ordinary).boxShadow === 'none';
