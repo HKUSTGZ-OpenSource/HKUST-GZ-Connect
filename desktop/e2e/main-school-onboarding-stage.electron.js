@@ -76,6 +76,14 @@ async function runOnboarding(control) {
     window.schoolProfileSelectorFeature &&
     document.getElementById('schoolProfileSelect').options.length >= 2
   )`), 'School selector did not initialize');
+  // The selector loads independently of the first Main snapshot. Wait for
+  // that snapshot to set the actual language before testing a same-locale redraw.
+  const expected = await control.webContents.executeJavaScript(
+    "window.api.getState().then(state => state.locale === 'zh' ? 'zh-CN' : 'en')",
+  );
+  await waitFor(() => control.webContents.executeJavaScript(
+    `document.documentElement.lang === ${JSON.stringify(expected)} && document.getElementById('ver').textContent.startsWith('v')`,
+  ), 'Initial control state and language did not reach the Renderer');
   const initial = await control.webContents.executeJavaScript(`(async () => {
     const result = await window.api.listSchoolProfiles();
     return {
