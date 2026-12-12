@@ -241,11 +241,12 @@ test('personal categories drive the card board with ID-only resource actions', (
   assert.ok(workspaceModelScript > 0 && workspaceModelScript < cardModelScript &&
     cardModelScript < cardControllerScript && cardControllerScript < categoryStacksScript,
   'taxonomy and shared Card Board must load before category composition');
-  const groupDialogScript = scriptIndex('group-dialog.js');
+  assert.equal(scriptIndex('group-dialog.js'), -1);
+  assert.ok(appJs.includes("rendererFeatures.mount('category-dialog',"));
+  assert.doesNotMatch(appJs, /window[.]categoryGroupDialog/u);
   const serviceWorkspaceScript = scriptIndex('campus-service-workspace.js');
   const appScript = scriptIndex('app.js');
-  assert.ok(groupDialogScript > 0 && groupDialogScript < appScript &&
-    serviceWorkspaceScript > 0 && serviceWorkspaceScript < appScript,
+  assert.ok(serviceWorkspaceScript > 0 && serviceWorkspaceScript < appScript,
     'the service workspace modules must load before the shell composition');
 });
 

@@ -312,7 +312,7 @@ function assertCustomResourceManager({
   if (!String(renderer).includes('window.addWebsiteDialog.start(')) {
     missing.push('renderer add-website feature');
   }
-  if (!String(renderer).includes('window.categoryGroupDialog.start(')) {
+  if (!String(renderer).includes("rendererFeatures.mount('category-dialog',")) {
     missing.push('renderer category dialog feature');
   }
   if (!String(preload).includes(
@@ -497,7 +497,7 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
     '/renderer/features/integration-center/lifetime.mjs',
     '/renderer/routing-manager.js',
     '/renderer/certificate-manager.js',
-    '/renderer/group-dialog.js',
+    '/renderer/features/category-dialog/index.mjs',
     '/renderer/campus-service-workspace.js',
     '/renderer/features/browser-data-settings/index.mjs',
     '/renderer/proxy-auth-migration.js',
@@ -585,7 +585,7 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
     }
   }
   for (const feature of [
-    'routing-manager', 'certificate-manager', 'group-dialog',
+    'routing-manager', 'certificate-manager',
     'proxy-auth-migration',
     'campus-category-stacks', 'campus-service-workspace',
   ]) {

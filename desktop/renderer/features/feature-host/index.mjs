@@ -9,6 +9,7 @@ import { create as createNotifications } from '../notifications/index.mjs';
 import { create as createControlTower } from '../control-tower/index.mjs';
 import { create as createBrowserNewTabSettings } from '../browser-new-tab-settings/index.mjs';
 import { create as createBrowserDataSettings } from '../browser-data-settings/index.mjs';
+import { create as createCategoryDialog } from '../category-dialog/index.mjs';
 
 // Only owners with an explicit start/dispose contract belong in this catalog.
 export const FEATURE_DEFINITIONS = Object.freeze([
@@ -22,6 +23,7 @@ export const FEATURE_DEFINITIONS = Object.freeze([
   Object.freeze({ id: 'control-tower', create: createControlTower }),
   Object.freeze({ id: 'browser-new-tab-settings', create: createBrowserNewTabSettings }),
   Object.freeze({ id: 'browser-data-settings', create: createBrowserDataSettings }),
+  Object.freeze({ id: 'category-dialog', create: createCategoryDialog }),
 ]);
 
 export function createRendererFeatures({ target } = {}) {

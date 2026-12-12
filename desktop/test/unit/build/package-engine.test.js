@@ -352,7 +352,7 @@ test('package verification rejects a build without the custom website manager', 
 
   const complete = {
     html: 'id="manageResources" id="addWebsiteDialog" id="groupDialog"',
-    renderer: 'window.addWebsiteDialog.start( window.categoryGroupDialog.start(',
+    renderer: "window.addWebsiteDialog.start( rendererFeatures.mount('category-dialog',",
     preload: "createFavoriteResource: (resource) => ipcRenderer.invoke('create-favorite-resource', resource)",
     main: "ipcMain.handle('save-resource' app.on('certificate-error'",
   };
