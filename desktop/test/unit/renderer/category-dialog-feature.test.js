@@ -19,11 +19,14 @@ function fixture() {
     requests.push({ ...result, args });
     return result.promise;
   }
-  let current;
+  let posted;
+  const focused = [], cancelled = [];
   const owner = create({
     api: { createFavoriteGroup: save, renameFavoriteGroup: save },
-    document: { getElementById: get }, translate: key => key,
-    onChanged: (value, canFocus) => { current = canFocus; updates.push(value); }, toast: message => notices.push(message),
+    document: { getElementById: get, querySelector: () => null }, translate: key => key,
+    getGroups: () => [], onChanged: value => updates.push(value), onCreated: id => focused.push(id),
+    schedule: fn => { posted = fn; return 1; }, cancelFrame: id => cancelled.push(id),
+    toast: message => notices.push(message),
   });
   assert.equal(owner.start(), true);
   assert.equal(owner.start(), false);
@@ -33,7 +36,7 @@ function fixture() {
     get('groupForm').dispatchEvent(event);
     assert.equal(event.defaultPrevented, true);
   };
-  return { owner, get, submit, canFocus: () => current(), requests, updates, notices, dialog: get('groupDialog') };
+  return { owner, get, submit, runFocus: () => posted(), focused, cancelled, requests, updates, notices, dialog: get('groupDialog') };
 }
 
 for (const oldResult of ['resolve', 'reject']) {
@@ -113,8 +116,22 @@ test('deferred focus is revoked by a new draft or a page disposal', async () => 
     f.submit('Study');
     f.requests[0].resolve({ ok: true, groups: [{ id: 'new', name: 'Study' }] });
     await Promise.resolve();
-    assert.equal(f.canFocus(), true);
+    assert.deepEqual(f.focused, []);
     f.owner[action]();
-    assert.equal(f.canFocus(), false);
+    assert.deepEqual(f.cancelled, [1]);
+    f.runFocus();
+    assert.deepEqual(f.focused, []);
   }
+});
+
+test('only the newly saved category receives focus from a combined snapshot', async () => {
+  const f = fixture();
+  f.owner.open();
+  f.submit('Study');
+  f.requests[0].resolve({ ok: true, groups: [{ id: 'older', name: 'Work' }, { id: 'new', name: 'Study' }] });
+  await Promise.resolve();
+  f.runFocus();
+  assert.deepEqual(f.focused, ['new']);
+  f.owner.dispose();
+  assert.deepEqual(f.cancelled, []);
 });

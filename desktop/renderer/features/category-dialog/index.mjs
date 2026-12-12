@@ -1,8 +1,8 @@
 // Main owns the submitted mutation. Only the originating, still-open
 // dialog may publish its result or change a form control.
-export function create({ api, document, translate, onChanged, toast } = {}) {
+export function create({ api, document, translate, getGroups, onChanged, onCreated, schedule, cancelFrame, toast } = {}) {
   if ([api?.createFavoriteGroup, api?.renameFavoriteGroup, document?.getElementById,
-    translate, onChanged, toast].some(fn => typeof fn !== 'function')) {
+    translate, getGroups, onChanged, onCreated, schedule, cancelFrame, toast].some(fn => typeof fn !== 'function')) {
     throw new TypeError('category dialog capabilities are incomplete');
   }
   const field = id => document.getElementById(id);
@@ -25,10 +25,17 @@ export function create({ api, document, translate, onChanged, toast } = {}) {
   let disposed = false;
   let draft = null;
   let revision = 0;
+  let frame = null;
+
+  function retireFocus() {
+    revision++;
+    if (frame !== null) cancelFrame(frame);
+    frame = null;
+  }
 
   function open(group = null) {
     if (!started || disposed) return false;
-    revision++;
+    retireFocus();
     draft = { groupId: group?.id || null, pending: false };
     field('groupDialogTitle').textContent = translate(group ? 'group.renameTitle' : 'group.createTitle');
     nameInput.value = group?.name || '';
@@ -72,12 +79,22 @@ export function create({ api, document, translate, onChanged, toast } = {}) {
         errorText.textContent = result?.error || translate('group.failed');
         return;
       }
+      const groups = result.groups || [];
+      const known = new Set(getGroups().map(group => group.id));
+      const added = request.groupId ? [] : groups.filter(group => !known.has(group.id) && group.name === name);
+      const savedRevision = revision;
       draft = null;
       dialog.close();
-      const savedRevision = revision;
-      const canFocus = () => !disposed && savedRevision === revision && !dialog.open;
-      onChanged(result.groups || [], canFocus, request.groupId ? null : name);
-      if (canFocus()) toast(translate('resources.changesSaved'));
+      onChanged(groups);
+      if (disposed || revision !== savedRevision) return;
+      toast(translate('resources.changesSaved'));
+      if (added.length === 1) {
+        frame = schedule(() => {
+          if (disposed || savedRevision !== revision) return;
+          frame = null;
+          if (!document.querySelector('dialog[open]')) onCreated(added[0].id);
+        });
+      }
     } catch {
       if (draft === request && dialog.open) errorText.textContent = translate('group.failed');
     } finally {
@@ -98,6 +115,7 @@ export function create({ api, document, translate, onChanged, toast } = {}) {
   function dispose() {
     if (disposed) return false;
     disposed = true;
+    retireFocus();
     draft = null;
     for (const [node, type, handler] of listeners) node.removeEventListener(type, handler);
     if (dialog.open) dialog.close();

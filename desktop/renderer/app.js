@@ -352,17 +352,9 @@ window.addEventListener('card-board-toast', (event) => {
 addWebsiteFeature = window.addWebsiteDialog.start({ api: window.api, document, translate: (key, vars) => t(key, vars), getResources: () => campusResources, setResources: (resources) => { campusResources = resources; renderResources(); }, getGroups: () => resourceGroups, setGroups: (groups) => { resourceGroups = groups; renderResources(); }, toast: (message, tone) => usabilityFeature?.toast(message, tone) });
 groupDialogFeature = rendererFeatures.mount('category-dialog', {
   api: window.api, document, translate: (key, vars) => t(key, vars),
-  onChanged: (groups, canFocus, createdName) => {
-    const known = new Set(resourceGroups.map(({ id }) => id));
-    resourceGroups = groups;
-    renderResources();
-    const added = groups.filter(({ id, name }) => !known.has(id) && name === createdName);
-    if (added.length === 1) requestAnimationFrame(() => {
-      if (canFocus() && !document.querySelector('dialog[open]')) {
-        window.campusCategoryStacks.focusCard('user-collection', added[0].id);
-      }
-    });
-  },
+  getGroups: () => resourceGroups, onChanged: groups => { resourceGroups = groups; renderResources(); },
+  onCreated: id => window.campusCategoryStacks.focusCard('user-collection', id),
+  schedule: callback => window.requestAnimationFrame(callback), cancelFrame: id => window.cancelAnimationFrame(id),
   toast: (message, tone) => usabilityFeature?.toast(message, tone),
 });
 favoriteDialogFeature = rendererFeatures.mount('official-favorites', {
