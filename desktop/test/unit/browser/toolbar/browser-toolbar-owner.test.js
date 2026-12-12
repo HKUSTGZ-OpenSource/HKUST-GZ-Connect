@@ -138,3 +138,33 @@ test('a queued update never sends to a replaced window', () => {
   assert.equal(sent.length, 1);
   assert.notEqual(owner.getWindow(), window);
 });
+
+test('a failed navigation keeps its retry address in Main, including when Chromium echoes it as a title', () => {
+  const { owner, tab, sent } = fixture();
+  const failed = 'https://example.invalid/opaque-path?code=synthetic#private-fragment';
+  tab.failedUrl = failed;
+  tab.view.webContents.getTitle = () => failed;
+  owner.currentUrl = () => failed;
+  assert.equal(owner.send(), true);
+  assert.equal(sent[0].state.url, 'https://example.invalid');
+  assert.doesNotMatch(JSON.stringify(sent[0]), /opaque-path|synthetic|private-fragment/u);
+  assert.equal(tab.failedUrl, failed);
+});
+
+test('toolbar projection hides sign-in addresses and retains normal page queries', () => {
+  const { owner, tab, sent } = fixture();
+  for (const suffix of ['?tt=temporary', '?CoDe=temporary', '#access_token=temporary', '?%74icket=temporary',
+    '?samlrequest=temporary', '#/auth?token=temporary', '?session=temporary']) {
+    const destination = 'https://portal.example.invalid/sso/callback' + suffix;
+    owner.currentUrl = () => destination;
+    tab.view.webContents.getTitle = () => destination;
+    owner.send();
+    assert.equal(sent.at(-1).state.url, 'https://portal.example.invalid');
+    assert.doesNotMatch(JSON.stringify(sent.at(-1)), /temporary/u);
+  }
+  owner.currentUrl = () => 'https://example.invalid/search?q=library#results';
+  tab.view.webContents.getTitle = () => 'Library';
+  owner.send();
+  assert.equal(sent.at(-1).state.url, owner.currentUrl());
+  assert.equal(sent.at(-1).state.title, 'Library');
+});

@@ -242,3 +242,27 @@ test('Workspace projection permits one resource in multiple task collections', (
   assert.deepEqual(controller.state().groups.map(({ resourceIds }) => resourceIds),
     [['canvas'], ['canvas']]);
 });
+
+test('a retired workspace cannot issue a queued mutation or a new command while native close waits', async () => {
+  const commands = [], sent = [];
+  const controller = new CampusWorkspaceController({
+    workspaceFile: '/app/workspace.html', workspacePreload: '/app/preload.js',
+    getProfilePresentation: () => ({ schoolName: 'Example', unverified: false }),
+    getResources: () => [], getLocale: () => 'en', onCommand: command => commands.push(command),
+  });
+  const contents = new EventEmitter();
+  contents.isDestroyed = () => false;
+  contents.send = (...args) => sent.push(args);
+  controller.attach(contents);
+  const saved = contents.listeners('ipc-message')[0];
+  contents.emit('ipc-message', {}, 'campus-workspace-command', {
+    requestId: 'workspace-pending01', command: { command: 'create-group', name: 'Test' },
+  });
+  controller.detach(contents);
+  controller.detach(contents);
+  assert.equal(contents.listenerCount('ipc-message'), 0);
+  saved({}, 'campus-workspace-command', { command: 'manage-rules' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(commands, []);
+  assert.deepEqual(sent, []);
+});

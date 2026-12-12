@@ -54,6 +54,21 @@ function redactedFailedUrl(value, fallback) {
   }
 }
 
+// Chromium can echo a redirect URL as the title of an untitled tab.
+// Keep the navigation target private without breaking ordinary search URLs.
+function toolbarText(value) {
+  if (typeof value !== 'string' || !/[?#@]/u.test(value)) return value;
+  try {
+    const url = new URL(value);
+    const sensitive = /^(?:access_token|authorization|auth|code|id_token|otp|password|relaystate|samlrequest|samlresponse|session|state|ticket|token|tt)$/iu;
+    const hash = new URLSearchParams(url.hash.slice(1).split('?').at(-1));
+    if (url.username || url.password || [...url.searchParams.keys(), ...hash.keys()].some(k => sensitive.test(k))) {
+      return redactedFailedUrl(value, '');
+    }
+  } catch { /* Plain document title. */ }
+  return value;
+}
+
 function errorPage(failedUrl, description, t = createT('zh'), route = ROUTE_CAMPUS) {
   const url = escapeHtml(redactedFailedUrl(failedUrl, t('errorPage.unknownUrl')));
   const reason = escapeHtml(description || t('errorPage.networkFailed'));
@@ -453,14 +468,16 @@ class BrowserToolbarOwner {
     const active = this.getActiveTab();
     // A crashed or closed page renderer cannot be queried for toolbar state.
     if (active && active.view.webContents.isDestroyed()) return false;
-    const title = active?.view.webContents.getTitle() || '';
+    const pageTitle = tab => tab.failedUrl
+      ? redactedFailedUrl(tab.failedUrl, this.translate('tab.new')) : toolbarText(tab.view.webContents.getTitle());
+    const title = active ? pageTitle(active) || '' : '';
     const navigation = this.navigationForContents(active?.view.webContents);
     const t = this.translate;
     const state = {
-      url: this.currentUrl(active),
+      url: active?.failedUrl ? redactedFailedUrl(active.failedUrl, '') : toolbarText(this.currentUrl(active)),
       title,
       loading: !!active?.loading,
-      loadingLabel: active?.loading ? active.loadingLabel || '' : '',
+      loadingLabel: active?.loading ? toolbarText(active.loadingLabel) || '' : '',
       slow: !!active?.slow,
       findOpen: this.getFindOpen(),
       route: active?.route || this.campusRoute,
@@ -472,7 +489,7 @@ class BrowserToolbarOwner {
       tabs: this.getTabs().map(tab => ({
         id: tab.id,
         title: tab.view.webContents.isDestroyed()
-          ? t('tab.new') : tab.view.webContents.getTitle() || tab.loadingLabel || t('tab.new'),
+          ? t('tab.new') : pageTitle(tab) || toolbarText(tab.loadingLabel) || t('tab.new'),
         loading: tab.loading,
         route: tab.route,
       })),

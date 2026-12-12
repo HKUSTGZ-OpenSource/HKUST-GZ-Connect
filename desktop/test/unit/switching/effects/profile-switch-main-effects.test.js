@@ -11,7 +11,7 @@ test('Main switch effects delegate exact owners and retain Browser proof', async
   const browserManager = {
     browser: { open: true },
     routingRequestsBlocked: true,
-    suspendRoutingPolicy: async () => calls.push('suspend'),
+    suspendRoutingPolicy: async options => { assert.deepEqual(options, { retireContext: true }); calls.push('suspend'); },
     closeForContextSwitch: async () => {
       calls.push('close');
       browserManager.browser = null;

@@ -348,3 +348,44 @@ test('failed Workspace activation removes its native input listener and retires 
   assert.equal(f.created[0].webContents.closeCount, 1);
   f.calls.length = 0; saved({}, { type: 'keyDown', key: 't' }); assert.deepEqual(f.calls, []);
 });
+
+test('single close retries failed cleanup from the captured handle without leaving an authorized tab', () => {
+  let attempts = 0;
+  const f = fixture({ clearSlowTimer() { if (attempts++ === 0) throw new Error('timer'); } });
+  const tab = f.page(), next = f.page(), contents = tab.view.webContents;
+  contents.isDestroyed = () => contents.destroyed;
+  contents.close = () => { contents.closeCount++; contents.destroyed = true; };
+  Object.defineProperty(tab.view, 'webContents', { get() { throw new Error('retired view'); } });
+  assert.throws(() => f.owner.close(tab.id), AggregateError);
+  assert.equal(f.owner.contains(tab), false);
+  assert.equal(f.owner.active(), next);
+  assert.equal(contents.closeCount, 1);
+  assert.equal(f.owner.close(tab.id), true);
+  assert.equal(attempts, 2);
+  assert.equal(contents.closeCount, 1);
+  assert.equal(f.owner.close(tab.id), false);
+});
+
+test('a failed native close remains reachable by bulk teardown', () => {
+  const f = fixture(), tab = f.page(), contents = tab.view.webContents;
+  const close = contents.close;
+  contents.close = () => { throw new Error('synthetic close failure'); };
+  assert.throws(() => f.owner.close(tab.id), AggregateError);
+  contents.close = close;
+  f.owner.closeViews();
+  assert.equal(contents.closeCount, 1);
+  assert.equal(f.owner.close(tab.id), false);
+});
+
+test('retry detaches the retired view from its original parent after selection changes', () => {
+  const f = fixture(), first = f.page(), second = f.page();
+  const parent = f.context.window.contentView, original = parent.removeChildView;
+  parent.removeChildView = view => {
+    if (view === second.view) throw new Error('synthetic detach');
+    original.call(parent, view);
+  };
+  assert.throws(() => f.owner.close(second.id), AggregateError);
+  parent.removeChildView = original;
+  assert.equal(f.owner.close(second.id), true);
+  assert.deepEqual(parent.children, [first.view]);
+});

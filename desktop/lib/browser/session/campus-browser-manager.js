@@ -98,7 +98,10 @@ class CampusBrowserWindowOwner {
 
   get window() { return this.current?.window || null; }
 
-  retireAdmission() { this.contextRetired = true; this.onRetireAdmission(); }
+  retireAdmission({ keepSession = false } = {}) {
+    this.contextRetired = true;
+    this.onRetireAdmission(keepSession);
+  }
 
   assertContextCurrent(value) {
     if (this.contextRetired) throw new Error('Campus Browser context is retired');
@@ -458,6 +461,7 @@ class CampusBrowserManager {
   #openEpoch = 0;
   #disposingBrowser = null;
   #closeInProgress = false;
+  #contextRetired = false;
 
   static createRequestSecurityBoundary(options) {
     return new BrowserRequestSecurityBoundary(options);
@@ -554,7 +558,7 @@ class CampusBrowserManager {
   get hasBrowser() { return this.browser !== null; }
 
   getOrCreate() {
-    if (this.#disposingBrowser) {
+    if (this.#contextRetired || this.#disposingBrowser) {
       throw Object.assign(new Error('Browser cleanup is unconfirmed'), { code: 'BROWSER_CLOSE_UNCONFIRMED' });
     }
     if (this.browser) return this.browser;
@@ -572,12 +576,12 @@ class CampusBrowserManager {
       getGroups: () => this.getWorkspaceGroups(),
       getLocale: this.getLocale,
       onCommand: async (command) => {
-        if (!browser || this.browser !== browser || this.#disposingBrowser) return { ok: false, stale: true };
+        if (!browser || this.browser !== browser || this.#contextRetired || this.#disposingBrowser) return { ok: false, stale: true };
         if (command.command === 'focus-address') return { ok: browser.focusAddressBar() === true };
         if (command.command === 'open-resource') return this.onOpenResource(command.resourceId);
         if (command.command === 'manage-rules') return this.showRoutingRules();
         const result = await this.onWorkspaceMutation(command);
-        if (this.browser !== browser || this.#disposingBrowser) return { ok: false, stale: true };
+        if (this.browser !== browser || this.#contextRetired || this.#disposingBrowser) return { ok: false, stale: true };
         browser.updateToolbar();
         return result;
       },
@@ -626,7 +630,7 @@ class CampusBrowserManager {
     const browser = this.browser;
     let error = null;
     try {
-      if (this.#disposingBrowser) {
+      if (this.#contextRetired || this.#disposingBrowser) {
         throw Object.assign(new Error('Browser cleanup is unconfirmed'), { code: 'BROWSER_CLOSE_UNCONFIRMED' });
       }
       browser?.prepareOpen?.();
@@ -740,18 +744,24 @@ class CampusBrowserManager {
 
   popupBookmarkMenu(entries) {
     if (!this.Menu?.buildFromTemplate || !Array.isArray(entries) || !entries.length) return false;
+    const epoch = this.#openEpoch;
     const item = (entry) => entry.type === 'folder'
       ? { label: entry.name, submenu: entry.children.map(item) }
-      : { label: entry.name, click: () => Promise.resolve(this.onOpenResource(entry.id)).catch(() => {}) };
+      : { label: entry.name, click: () => epoch === this.#openEpoch && Promise.resolve(this.onOpenResource(entry.id)).catch(() => {}) };
     this.Menu.buildFromTemplate(entries.map(item)).popup({ window: this.browser?.window || undefined });
     return true;
   }
 
-  suspendRoutingPolicy() {
-    return this.browser?.suspendRoutingPolicy() ?? null;
+  suspendRoutingPolicy({ retireContext = false } = {}) {
+    if (retireContext) {
+      this.#contextRetired = true;
+      this.#openEpoch++;
+    }
+    return this.browser?.suspendRoutingPolicy({ retireContext }) ?? null;
   }
 
   resumeRoutingPolicy(port) {
+    if (this.#contextRetired || this.#disposingBrowser) return null;
     return this.browser?.resumeRoutingPolicy(port) ?? null;
   }
 
@@ -807,6 +817,8 @@ class CampusBrowserManager {
     this.#openEpoch += 1;
     const browser = this.#disposingBrowser || this.browser;
     if (!browser) { this.lastPortalSessionUrl = ''; return true; }
+    // Retain the handle for a veto/timeout retry, never its IPC authority.
+    this.#disposingBrowser = browser;
     if (typeof browser.closeForContextSwitch !== 'function') return false;
     if (await browser.closeForContextSwitch() !== true) return false;
     browser.downloadController?.retire();
@@ -831,11 +843,11 @@ class CampusBrowserManager {
   }
 
   ownsWebContents(contents) {
-    return !this.#disposingBrowser && this.browser?.ownsWebContents(contents) === true;
+    return !this.#contextRetired && !this.#disposingBrowser && this.browser?.ownsWebContents(contents) === true;
   }
 
   handleCertificateError(details) {
-    if (this.#disposingBrowser) {
+    if (this.#contextRetired || this.#disposingBrowser) {
       try { details?.callback?.(false); } catch {}
       return false;
     }

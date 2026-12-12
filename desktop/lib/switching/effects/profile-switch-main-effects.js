@@ -33,7 +33,7 @@ function createProfileSwitchBarrierEffects({
   return Object.freeze({
     invalidateContext: () => activeContextLease.invalidate(),
     suspendBrowser: async () => {
-      const result = browserManager.suspendRoutingPolicy();
+      const result = browserManager.suspendRoutingPolicy({ retireContext: true });
       if (result && typeof result.then === 'function') await result;
       return true;
     },

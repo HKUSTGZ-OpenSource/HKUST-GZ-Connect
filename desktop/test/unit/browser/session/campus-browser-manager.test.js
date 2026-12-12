@@ -819,3 +819,38 @@ test('site-data clearing fails closed when the bound Session cannot clear storag
   const f = fixture({ session: { fromPartition: () => ({ clearCache() {} }) } });
   assert.equal(await f.manager.clearSiteData(), false);
 });
+
+test('context switch retires workspace and certificate admission while a veto is pending', async () => {
+  let commands = 0;
+  const f = fixture({ showRoutingRules: () => { commands++; } });
+  const browser = f.manager.getOrCreate(), closing = deferredOpen();
+  browser.closeForContextSwitch = () => closing.promise;
+  const pending = f.manager.closeForContextSwitch();
+  for (const veto of [false, true]) {
+    if (veto) { closing.resolve(false); assert.equal(await pending, false); }
+    assert.equal(f.manager.ownsWebContents('owned'), false);
+    const answers = [];
+    assert.equal(f.manager.handleCertificateError({ callback: value => answers.push(value) }), false);
+    assert.deepEqual(answers, [false]);
+    assert.deepEqual(await browser.options.workspaceController.onCommand({ command: 'manage-rules' }),
+      { ok: false, stale: true });
+    assert.equal(commands, 0);
+  }
+  browser.closeForContextSwitch = async () => true;
+  assert.equal(await f.manager.closeForContextSwitch(), true);
+  assert.notEqual(f.manager.getOrCreate(), browser);
+});
+
+test('a school switch blocks Browser commands before its asynchronous suspension completes', async () => {
+  const f = fixture(), browser = f.manager.getOrCreate(), gate = deferredOpen();
+  browser.suspendRoutingPolicy = () => gate.promise;
+  const pending = f.manager.suspendRoutingPolicy({ retireContext: true });
+  assert.equal(f.manager.ownsWebContents('owned'), false);
+  assert.throws(() => f.manager.getOrCreate(), { code: 'BROWSER_CLOSE_UNCONFIRMED' });
+  assert.deepEqual(await browser.options.workspaceController.onCommand({ command: 'manage-rules' }),
+    { ok: false, stale: true });
+  gate.resolve();
+  await pending;
+  assert.equal(await f.manager.closeForContextSwitch(), true);
+  assert.throws(() => f.manager.getOrCreate(), { code: 'BROWSER_CLOSE_UNCONFIRMED' });
+});
