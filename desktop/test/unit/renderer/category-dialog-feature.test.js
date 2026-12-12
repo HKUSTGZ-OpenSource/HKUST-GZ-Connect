@@ -19,10 +19,11 @@ function fixture() {
     requests.push({ ...result, args });
     return result.promise;
   }
+  let current;
   const owner = create({
     api: { createFavoriteGroup: save, renameFavoriteGroup: save },
     document: { getElementById: get }, translate: key => key,
-    onChanged: value => updates.push(value), toast: message => notices.push(message),
+    onChanged: (value, canFocus) => { current = canFocus; updates.push(value); }, toast: message => notices.push(message),
   });
   assert.equal(owner.start(), true);
   assert.equal(owner.start(), false);
@@ -32,7 +33,7 @@ function fixture() {
     get('groupForm').dispatchEvent(event);
     assert.equal(event.defaultPrevented, true);
   };
-  return { owner, get, submit, requests, updates, notices, dialog: get('groupDialog') };
+  return { owner, get, submit, canFocus: () => current(), requests, updates, notices, dialog: get('groupDialog') };
 }
 
 for (const oldResult of ['resolve', 'reject']) {
@@ -91,4 +92,29 @@ test('local validation, explicit cancellation and sanitized errors remain availa
   assert.equal(f.get('saveGroup').disabled, false);
   f.get('cancelGroup').dispatchEvent(new Event('click'));
   assert.equal(f.dialog.open, false);
+});
+
+test('Escape cannot discard an in-progress save and its returned group list', async () => {
+  const f = fixture();
+  f.owner.open();
+  f.submit('Research');
+  assert.equal(f.dialog.dispatchEvent(new Event('cancel', { cancelable: true })), false);
+  f.get('cancelGroup').dispatchEvent(new Event('click'));
+  assert.equal(f.dialog.open, true);
+  f.requests[0].resolve({ ok: false });
+  await Promise.resolve();
+  assert.equal(f.dialog.dispatchEvent(new Event('cancel', { cancelable: true })), true);
+});
+
+test('deferred focus is revoked by a new draft or a page disposal', async () => {
+  for (const action of ['open', 'dispose']) {
+    const f = fixture();
+    f.owner.open();
+    f.submit('Study');
+    f.requests[0].resolve({ ok: true, groups: [{ id: 'new', name: 'Study' }] });
+    await Promise.resolve();
+    assert.equal(f.canFocus(), true);
+    f.owner[action]();
+    assert.equal(f.canFocus(), false);
+  }
 });

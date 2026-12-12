@@ -9,7 +9,6 @@ import { create as createNotifications } from '../notifications/index.mjs';
 import { create as createControlTower } from '../control-tower/index.mjs';
 import { create as createBrowserNewTabSettings } from '../browser-new-tab-settings/index.mjs';
 import { create as createBrowserDataSettings } from '../browser-data-settings/index.mjs';
-
 import { create as createCategoryDialog } from '../category-dialog/index.mjs';
 
 // Only owners with an explicit start/dispose contract belong in this catalog.

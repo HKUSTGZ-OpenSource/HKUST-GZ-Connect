@@ -13,6 +13,11 @@
 
 See the [2.0.7 candidate notes](RELEASE_NOTES_2.0.7.md) for this batch, including dependency and compatibility changes.
 
+## 收藏分类 / Favorite categories
+
+- 保存分类时，Esc 不再丢弃正在处理的保存结果。关掉并重新打开对话框后，之前的操作不会再改变新表单或夺走焦点。
+- Pressing Escape during a save keeps the category dialog open until the result arrives. A previous draft can no longer change a new form or take focus from it.
+
 ## 校园工作台 / Campus Workspace
 
 - 校园工作台和浏览器新标签页使用蓝金配色和半透明面板。港科广内置配置显示本地校徽，自定义学校保留自己的标识。系统开启减少透明度或高对比度时改用实色。减少动态效果会关闭切换动画。

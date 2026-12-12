@@ -15,6 +15,7 @@ export function create({ api, document, translate, onChanged, toast } = {}) {
     [field('closeGroupDialog'), 'click', cancel],
     [field('cancelGroup'), 'click', cancel],
     [dialog, 'close', closed],
+    [dialog, 'cancel', event => { if (draft?.pending) event.preventDefault(); }],
   ];
   if (!nameInput || !errorText || !save || !field('groupDialogTitle') ||
       listeners.some(([node]) => !node?.addEventListener || !node.removeEventListener)) {
@@ -23,9 +24,11 @@ export function create({ api, document, translate, onChanged, toast } = {}) {
   let started = false;
   let disposed = false;
   let draft = null;
+  let revision = 0;
 
   function open(group = null) {
     if (!started || disposed) return false;
+    revision++;
     draft = { groupId: group?.id || null, pending: false };
     field('groupDialogTitle').textContent = translate(group ? 'group.renameTitle' : 'group.createTitle');
     nameInput.value = group?.name || '';
@@ -71,8 +74,10 @@ export function create({ api, document, translate, onChanged, toast } = {}) {
       }
       draft = null;
       dialog.close();
-      onChanged(result.groups || []);
-      if (!disposed && !draft) toast(translate('resources.changesSaved'));
+      const savedRevision = revision;
+      const canFocus = () => !disposed && savedRevision === revision && !dialog.open;
+      onChanged(result.groups || [], canFocus, request.groupId ? null : name);
+      if (canFocus()) toast(translate('resources.changesSaved'));
     } catch {
       if (draft === request && dialog.open) errorText.textContent = translate('group.failed');
     } finally {
