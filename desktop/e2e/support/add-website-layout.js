@@ -119,9 +119,27 @@ async function exerciseAddWebsiteZoom(window, minimum = null) {
     const point = { x: Math.round((before.body.left + 5) * zoom), y: Math.round((before.body.top + before.body.bottom) / 2 * zoom) };
     const deadline = Date.now() + 3000;
     window.focus(); window.webContents.focus();
+    // Resize and input use different queues. Confirm a native pointer hit
+    // on the scrollable body before sending the wheel sequence.
+    await run(`(() => {
+      const body = document.querySelector('#addWebsiteDialog .manager-body');
+      delete body.dataset.wheelHit;
+      body.addEventListener('mousemove', () => { body.dataset.wheelHit = 'yes'; }, { once: true });
+    })()`);
+    window.webContents.sendInputEvent({ type: 'mouseMove', ...point, x: point.x + 1 });
     window.webContents.sendInputEvent({ type: 'mouseMove', ...point });
-    window.webContents.sendInputEvent({ type: 'mouseWheel', ...point, deltaX: 0, deltaY: -600 });
+    await waitFor(`document.querySelector('#addWebsiteDialog .manager-body').dataset.wheelHit === 'yes'`,
+      deadline, 'native wheel hit test');
+    const wheel = () => window.webContents.sendInputEvent({
+      type: 'mouseWheel', ...point, deltaX: 0, deltaY: -120, canScroll: true,
+    });
     if (before.bodyRange > 1) {
+      // Use a short physical wheel gesture, distinct from a single coalesced
+      // tick during resize. Never assign the resulting scroll position.
+      for (let tick = 0; tick < 5; tick++) {
+        wheel();
+        await run('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+      }
       await waitFor(`document.querySelector('#addWebsiteDialog .manager-body').scrollTop > 0`, deadline);
       await run(`new Promise((resolve,reject)=>{
         const body=document.querySelector('#addWebsiteDialog .manager-body');let previous=-1,stable=0,done=false;

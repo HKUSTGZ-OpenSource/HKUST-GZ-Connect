@@ -2,10 +2,11 @@
   const api = factory(
     typeof module !== 'undefined' && module.exports ? require('./campus-search-presenter') : root.campusSearchPresenter,
     typeof module !== 'undefined' && module.exports ? require('./components/card-board/card-board-motion') : root.cardBoardMotion,
+    typeof module !== 'undefined' && module.exports ? require('./components/card-board/card-board-icons') : root.cardBoardIcons,
   );
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.campusServiceWorkspace = api;
-})(typeof self !== 'undefined' ? self : globalThis, function campusServiceWorkspaceFactory(searchPresenter, motion) {
+})(typeof self !== 'undefined' ? self : globalThis, function campusServiceWorkspaceFactory(searchPresenter, motion, icons) {
   'use strict';
 
   if (!searchPresenter?.scoreEntry || !searchPresenter?.highlight) {
@@ -82,13 +83,24 @@
         + ` aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${favorite ? '★' : '☆'}</button>`;
     }
 
+    const categoryIcons = new Map([
+      ['app-myportal', 'gateway'], ['app-library', 'tools'], ['app-sis', 'staff'],
+      ['app-hpc2', 'labs'], ['app-hpc-docs', 'documents'], ['app-eform', 'documents'],
+      ['app-teams', 'newcomer'], ['app-outlook', 'mail'], ['app-sfs', 'student-finance'],
+      ['svc-reimbursement', 'expenses'], ['svc-transcript', 'documents'], ['svc-travel', 'career'],
+      ['svc-enrollment-cert', 'staff'], ['svc-supervisor-change', 'newcomer'],
+      ['academic', 'courses'], ['teach', 'courses'], ['life', 'campus-life'], ['ai', 'labs'],
+      ['collab', 'tools'], ['research', 'research'],
+    ]);
+
     function rowHtml(entry) {
+      const category = categoryIcons.get(entry.id) || categoryIcons.get(entry.group || entry.groups?.[0]) || 'documents';
       const name = localized(entry, 'Name');
       const useCase = localized(entry, 'UseCase');
       return `<div class="orow" data-entry-id="${escapeHtml(entry.id)}">`
         + `<button class="orow-open" type="button" data-entry-open="${escapeHtml(entry.id)}"`
         + ` aria-label="${escapeHtml(`${name}，${useCase}`)}">`
-        + `<span class="orow-icon" aria-hidden="true">${escapeHtml(name.slice(0, 2))}</span>`
+        + `<span class="orow-icon" aria-hidden="true">${icons.siteIcon({ category })}</span>`
         + `<span class="orow-main"><span class="orow-name">${escapeHtml(name)}</span>`
         + `<span class="orow-sub">${escapeHtml(useCase)}</span></span></button>`
         + favoriteButtonHtml(entry)
@@ -266,11 +278,9 @@
       const hideEl = tab === 'official' ? personalView : view;
       hideEl.hidden = true;
       showEl.hidden = false;
-      if (!isReduced()) {
-        showEl.classList.remove('ws-view-enter');
-        void showEl.offsetWidth;
-        showEl.classList.add('ws-view-enter');
-      }
+      // Toggling hidden restarts the entry transition without a forced layout.
+      if (!isReduced()) showEl.classList.add('ws-view-enter');
+      else showEl.classList.remove('ws-view-enter');
       input.placeholder = translate(tab === 'official' ? 'workspace.searchOfficial' : 'workspace.searchPersonal');
       if (focus) {
         const target = tab === 'official'

@@ -50,21 +50,6 @@ const I18N = Object.freeze({
   }),
 });
 
-const ICONS = Object.freeze({
-  newcomer: '<path d="m4 9 8-5 8 5M6 10v9h12v-9M9 19v-5h6v5"/>',
-  courses: '<path d="M4 5.5h6.5A2.5 2.5 0 0 1 13 8v11a2.5 2.5 0 0 0-2.5-2.5H4zM20 5.5h-4.5A2.5 2.5 0 0 0 13 8v11a2.5 2.5 0 0 1 2.5-2.5H20z"/>',
-  research: '<path d="M4 18h16M7 18v-5l5-3 5 3v5M9 8a3 3 0 1 1 6 0M12 5V3"/>',
-  labs: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18l-5-9V3M8 15h8"/>',
-  'student-finance': '<path d="M4 6h16v12H4zM7 10h10M7 14h5M16 14h1"/>',
-  expenses: '<path d="M5 4h14v16H5zM8 8h8M8 12h3M14 12h2M8 16h3M14 16h2"/>',
-  career: '<path d="M4 8h16v11H4zM9 8V5h6v3M4 12h16M10 12v2h4v-2"/>',
-  'campus-life': '<path d="m4 9 8-5 8 5M5.5 9.5h13v10h-13zM9 19.5v-6h6v6M3.5 20h17"/>',
-  documents: '<path d="M6 3h9l3 3v15H6zM14 3v4h4M9 11h6M9 15h6M9 19h4"/>',
-  tools: '<path d="M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z"/>',
-  staff: '<path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M5 21a7 7 0 0 1 14 0M17 9h4M19 7v4"/>',
-  custom: '<path d="M10 13.5a4 4 0 0 0 5.7.1l2.2-2.2a4 4 0 0 0-5.7-5.7L11 6.9M14 10.5a4 4 0 0 0-5.7-.1l-2.2 2.2a4 4 0 0 0 5.7 5.7l1.2-1.2"/>',
-});
-
 const model = window.campusWorkspaceModel;
 let state = null;
 let navigation = model.normalizeNavigation({ screen: 'home' });
@@ -132,10 +117,8 @@ function resourceIcon(resource) {
   const span = document.createElement('span');
   span.className = `resource-icon${category === 'custom' ? ' custom' : ''}`;
   span.setAttribute('aria-hidden', 'true');
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.innerHTML = ICONS[category] || ICONS.custom;
-  span.appendChild(svg);
+  // Only the local icon dictionary produces markup. No site data becomes SVG.
+  span.innerHTML = window.cardBoardIcons.siteIcon({ category });
   return span;
 }
 
@@ -231,9 +214,6 @@ function renderPager(target, page, selectPage) {
 }
 
 function renderHome() {
-  const resources = state.resources.filter(({ category }) => category !== 'gateway');
-  const recent = [...resources].filter(({ lastOpenedAt }) => Number.isSafeInteger(lastOpenedAt))
-    .sort((left, right) => right.lastOpenedAt - left.lastOpenedAt);
   const primaryLabels = {
     workspace: text().primaryWorkspace,
     recent: text().primaryRecent,
@@ -257,12 +237,14 @@ function renderHome() {
     return;
   }
 
-  const selected = { id: 'recent', name: text().recent, items: recent };
+  const recent = state.resources.filter(({ category, lastOpenedAt }) =>
+    category !== 'gateway' && Number.isSafeInteger(lastOpenedAt))
+    .sort((left, right) => right.lastOpenedAt - left.lastOpenedAt);
   $('quickCreateGroup').hidden = true;
-  $('serviceViewTitle').textContent = selected.name;
-  $('serviceViewCount').textContent = String(selected.items.length);
-  const page = paged(selected.items, servicePage); servicePage = page.current;
-  renderGrid($('serviceViewGrid'), page.items, { showLastOpened: selected.id === 'recent' });
+  $('serviceViewTitle').textContent = text().recent;
+  $('serviceViewCount').textContent = String(recent.length);
+  const page = paged(recent, servicePage); servicePage = page.current;
+  renderGrid($('serviceViewGrid'), page.items, { showLastOpened: true });
   renderPager($('servicePager'), page, (index) => {
     servicePage = index; renderHome();
   });
@@ -281,6 +263,7 @@ function renderSearch() {
 
 function syncText() {
   const strings = text();
+  $('workspaceCrest').hidden = state.bundledAssetKey !== 'hkustgz-logo' || state.unverified !== false;
   document.documentElement.lang = state.locale === 'en' ? 'en' : 'zh-CN';
   document.title = `${strings.title} · ${state.schoolName}`;
   $('clearWorkspaceSearch').textContent = strings.clear;

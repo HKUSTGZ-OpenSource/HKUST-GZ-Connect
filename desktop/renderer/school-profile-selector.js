@@ -181,6 +181,8 @@
       elements.settingsGateway.textContent = view.normalizedGatewayOrigin;
       const reviewedLogo = view.bundledAssetKey === 'hkustgz-logo';
       elements.brandLogo.hidden = !reviewedLogo;
+      const crest = document.getElementById('workspaceCrest');
+      if (crest) crest.hidden = !reviewedLogo || view.unverified || view.profileId !== 'hkustgz';
       elements.brandFallback.hidden = reviewedLogo;
       elements.brandFallback.textContent = view.shortName.slice(0, 1).toUpperCase();
       for (const badge of [elements.profileTrustBadge, elements.settingsTrustBadge]) {

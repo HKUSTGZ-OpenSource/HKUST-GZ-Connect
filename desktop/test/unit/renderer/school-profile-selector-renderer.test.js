@@ -16,7 +16,7 @@ const IDS = [
   'schoolProfileError', 'brandLogo', 'brandFallback', 'brandTitle', 'brandSub',
   'titlebarText', 'connectSchoolName', 'gatewaySchoolName', 'gwName', 'settingsGateway',
   'schoolPicker', 'lgUser', 'lgPass', 'lgBtn', 'profileTrustBadge', 'settingsTrustBadge',
-  'deleteSchoolProfile',
+  'deleteSchoolProfile', 'workspaceCrest',
   'customGatewayLeafSha256',
   'gatewayTrustNotice', 'gatewayCertificateDetails', 'gatewayObservedFingerprint',
 ];
@@ -134,6 +134,7 @@ test('selector lists active and candidate schools and switches only an inactive 
   assert.equal(f.elements.get('lgBtn').disabled, false);
   assert.equal(f.document.title, 'HKUST(GZ) Connect');
   assert.equal(f.elements.get('brandLogo').hidden, false);
+  assert.equal(f.elements.get('workspaceCrest').hidden, false);
   assert.deepEqual(f.elements.get('brandTitle').children.map((child) => child.textContent), [
     'HKUST', '(GZ)', ' Connect',
   ]);
@@ -303,6 +304,7 @@ test('custom active Profile keeps product identity and continuously shows unrevi
   const f = fixture({ profiles: [custom] });
   await f.feature.refresh();
   assert.equal(f.elements.get('brandLogo').hidden, true);
+  assert.equal(f.elements.get('workspaceCrest').hidden, true);
   assert.equal(f.elements.get('brandFallback').hidden, false);
   assert.equal(f.document.title, 'HKUST(GZ) Connect');
   assert.deepEqual(f.elements.get('brandTitle').children.map((child) => child.textContent), [

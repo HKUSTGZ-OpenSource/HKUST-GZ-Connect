@@ -19,7 +19,7 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif;
   -webkit-font-smoothing: antialiased;
 }
-button, input, select { font: inherit; }
+button, input, select { font-family: inherit; }
 button { cursor: pointer; }
 button:focus-visible, input:focus-visible, select:focus-visible {
   outline: 3px solid rgba(23, 74, 134, .16);
@@ -54,52 +54,11 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 .text-button:hover { background: #f1f4f8; }
 .primary-button { border-color: var(--workspace-blue); color: #fff; background: var(--workspace-blue); }
 
-.primary-navigation {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  border-bottom: 1px solid var(--workspace-line);
-}
-.primary-actions { display: flex; align-items: center; gap: 8px; }
-.primary-tabs { min-width: 0; display: flex; align-items: center; gap: 30px; }
-.primary-tabs button {
-  position: relative;
-  min-height: 46px;
-  padding: 0 2px;
-  border: 0;
-  color: #66758c;
-  background: transparent;
-  font-size: 15px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-.primary-tabs button:hover { color: var(--workspace-blue); }
-.primary-tabs button.active { color: var(--workspace-navy); }
-.primary-tabs button.active::after {
-  content: "";
-  position: absolute;
-  right: 0;
-  bottom: -1px;
-  left: 0;
-  height: 2px;
-  border-radius: 2px 2px 0 0;
-  background: var(--workspace-blue);
-}
-
-.secondary-create {
-  flex: 0 0 auto;
-  min-height: 34px;
-  padding: 0 12px;
-  border: 1px solid var(--workspace-line);
-  border-radius: 9px;
-  color: var(--workspace-blue);
-  background: #fff;
-  font-size: 11.5px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-.secondary-create:hover { border-color: #cbd7e6; background: #e5ecf7; }
+.primary-navigation, .primary-actions, .primary-tabs { display: flex; align-items: center; }
+.primary-actions { gap: 8px; }
+.primary-tabs { min-width: 0; }
+.primary-tabs button, .secondary-create { white-space: nowrap; }
+.secondary-create { flex: 0 0 auto; }
 
 .view-heading {
   min-height: 50px;
@@ -234,21 +193,11 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 @media (max-width: 759px) {
   .workspace-shell { padding: 12px 14px 20px; }
   .workspace-panel { padding: 14px; }
-  .primary-navigation { align-items: flex-start; }
-  .primary-tabs { gap: 18px; overflow-x: auto; scrollbar-width: none; }
-  .primary-tabs::-webkit-scrollbar { display: none; }
-  .primary-tabs button { min-height: 42px; font-size: 13px; }
   .resource-grid { grid-template-columns: 1fr; }
   .view-heading { align-items: flex-start; }
 }
 @media (max-width: 430px) {
   .workspace-shell { padding: 8px 10px 16px; }
-  .primary-navigation { gap: 8px; }
-  .primary-tabs { gap: 12px; }
-  .primary-tabs button { font-size: 12px; }
-  .primary-actions { gap: 5px; }
-  .primary-actions > .soft-button, .primary-actions > .secondary-create { min-width: 56px; padding: 0 8px; }
-  .secondary-create { padding: 0 9px; }
   .view-heading { min-height: 46px; }
   .view-heading h1 { font-size: 16px; }
 }

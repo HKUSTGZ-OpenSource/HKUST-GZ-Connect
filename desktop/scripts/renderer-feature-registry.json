@@ -70,7 +70,6 @@
     "renderer/campus-workspace.js": [
       "@binding:$",
       "@binding:I18N",
-      "@binding:ICONS",
       "@binding:categoryLabel",
       "@binding:clearSearch",
       "@binding:command",

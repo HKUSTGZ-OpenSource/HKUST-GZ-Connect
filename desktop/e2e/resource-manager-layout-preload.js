@@ -128,6 +128,8 @@ function normalizeFixtureUrl(value) {
 
 const state = {
   locale: fixtureLocale,
+  schoolProfile: { profileId: 'hkustgz', schoolName: 'HKUST(GZ)', shortName: 'HKUST(GZ)',
+    normalizedGatewayOrigin: 'https://gateway.example.invalid', bundledAssetKey: 'hkustgz-logo', unverified: false },
   authChallenge: process.env.HKUSTGZ_E2E_INITIAL_AUTH === '1' ? {
     kind:'otp', maskedDestination:'s***@example.test', attemptsRemaining:3,
     expiresAtUnixMs:null, resendAvailable:true, resendAfterUnixMs:null,

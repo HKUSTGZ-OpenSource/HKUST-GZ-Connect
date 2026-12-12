@@ -480,6 +480,10 @@ test('Browser presentation keeps only bounded school and trust display fields', 
     schoolName: 'Example University', unverified: true,
     officialPortalResourceId: 'official-portal',
   });
+  const mark = { schoolName: 'Reviewed School', unverified: false, bundledAssetKey: 'school-logo' };
+  assert.equal(browserProfilePresentation(mark).bundledAssetKey, 'school-logo');
+  assert.equal(browserProfilePresentation({ ...mark, unverified: true }).bundledAssetKey, undefined);
+  assert.equal(browserProfilePresentation({ ...mark, bundledAssetKey: '../other' }).bundledAssetKey, undefined);
   assert.throws(() => browserProfilePresentation({
     schoolName: '<script>', unverified: false,
   }), /presentation/u);

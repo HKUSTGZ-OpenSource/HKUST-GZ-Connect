@@ -6,6 +6,7 @@
   'use strict';
 
   const CATEGORY_PATHS = Object.freeze({
+    mail: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/>',
     gateway: '<circle cx="12" cy="12" r="8"/><path d="m15 9-2 4-4 2 2-4z"/>',
     courses: '<path d="M4 6h6.5A2.5 2.5 0 0 1 13 8.5V19a2.5 2.5 0 0 0-2.5-2.5H4zM20 6h-4.5A2.5 2.5 0 0 0 13 8.5V19a2.5 2.5 0 0 1 2.5-2.5H20z"/>',
     research: '<path d="M9 3h6M10 3v5l-4.5 8A3 3 0 0 0 8 20h8a3 3 0 0 0 2.5-4L14 8V3M8 15h8"/>',
@@ -39,9 +40,8 @@
 
   function siteIcon(resource) {
     const category = String(resource?.category || 'custom');
-    const paths = category === 'learning' || category === 'courses'
-      ? CATEGORY_PATHS.courses
-      : CATEGORY_PATHS.custom;
+    const name = category === 'learning' ? 'courses' : category;
+    const paths = Object.hasOwn(CATEGORY_PATHS, name) ? CATEGORY_PATHS[name] : CATEGORY_PATHS.custom;
     return `<svg viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
   }
 

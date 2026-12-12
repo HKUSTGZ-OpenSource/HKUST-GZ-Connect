@@ -4,7 +4,7 @@ export default [
   ["workspace.tabPersonal","我的分类"],
   ["workspace.tabsLabel","网站与服务"],
   ["workspace.searchAria","搜索网站、服务或我的分类"],
-  ["workspace.searchOfficial","搜索应用或办事事项，如：报销、在读证明、HPC2"],
+  ["workspace.searchOfficial","搜索应用或办事事项"],
   ["workspace.searchPersonal","搜索我的网站或分类"],
   ["workspace.apps","我的应用"],
   ["workspace.desk","学生服务台"],

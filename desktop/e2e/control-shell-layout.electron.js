@@ -286,6 +286,8 @@ async function exerciseInlineOrganizeAndPin(window) {
     let board = boardHost.querySelector('[data-card-board]');
     const toolbar = document.querySelector('[data-card-edit-toolbar], .cb-edit-toolbar');
     const editingDuring = board.dataset.editing;
+    const manageStyle = getComputedStyle(document.getElementById('manageResources'));
+    const editingVisible = manageStyle.backgroundColor === 'rgb(11, 42, 91)' && manageStyle.color === 'rgb(255, 255, 255)';
     const pageDuringEdit = document.querySelector('.page.active')?.dataset.page;
     const actions = [...toolbar.querySelectorAll('[data-board-action]')]
       .map((button) => button.dataset.boardAction).sort();
@@ -348,7 +350,7 @@ async function exerciseInlineOrganizeAndPin(window) {
     await new Promise((resolve) => setTimeout(resolve, 20));
     return {
       pageDuringEdit,
-      editingDuring,
+      editingDuring, editingVisible,
       editingAfterSave: boardHost.querySelector('[data-card-board]').dataset.editing,
       actions,
       handlesInEdit,
@@ -468,6 +470,10 @@ async function exerciseOfficialFavorite(window) {
     const expanded = document.getElementById('officialCatalogDialog');
     const expandedState = {
       open: expanded.open,
+      lineIcon: [...expanded.querySelectorAll('.orow-icon svg')].filter(icon => {
+        const style = getComputedStyle(icon);
+        return style.fill === 'none' && style.stroke !== 'none';
+      }).length,
       rows: document.querySelectorAll('#officialCatalogList .orow').length,
       stackedCards: document.querySelectorAll('#officialCatalogDialog .ocard').length,
     };
@@ -903,6 +909,8 @@ async function main() {
     const favorite = await exerciseOfficialFavorite(window);
     assert.deepEqual(favorite.expandedState.open, true, 'View more did not open the full official list');
     assert.ok(favorite.expandedState.rows >= 1, 'the full official list is empty');
+    assert.equal(favorite.expandedState.lineIcon, favorite.expandedState.rows,
+      'expanded services must use the same outlined symbols as the compact list');
     assert.equal(favorite.expandedState.stackedCards, 0,
       'the fully expanded official list must be flat rather than stacked');
     assert.equal(favorite.favoriteDialogOpened, true, 'the favorite star did not open its category chooser');
@@ -964,6 +972,7 @@ async function main() {
 
     const organize = await exerciseInlineOrganizeAndPin(window);
     assert.equal(organize.pageDuringEdit, 'browser', 'Organize navigated away from the current board');
+    assert.equal(organize.editingVisible, true, 'the organize action must have a distinct active style');
     assert.equal(organize.editingDuring, 'true', 'Organize did not enter inline editing');
     assert.equal(organize.editingAfterSave, 'false', 'Done did not leave inline editing');
     assert.deepEqual(organize.actions, ['cancel', 'done', 'redo', 'reset', 'undo']);

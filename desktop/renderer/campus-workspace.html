@@ -9,8 +9,9 @@
   <link rel="stylesheet" href="design-tokens.css" />
   <link rel="stylesheet" href="campus-workspace.css" />
   <link rel="stylesheet" href="components/card-board/card-board.css" />
+  <link rel="stylesheet" href="components/workspace-glass.css" />
 </head>
-<body>
+<body data-workspace-surface="home">
   <main class="workspace-shell">
     <section id="searchScreen" class="workspace-screen" hidden>
       <section class="workspace-panel surface">
@@ -33,6 +34,7 @@
     <section id="homeScreen" class="workspace-screen">
       <section id="servicePanel" class="workspace-panel surface">
         <div class="primary-navigation">
+          <img id="workspaceCrest" class="ws-crest" src="../assets/logo.svg" alt="" aria-hidden="true" hidden />
           <nav id="primaryTabs" class="primary-tabs" aria-label="校园工作台主视图">
             <button id="primaryWorkspace" type="button" data-primary-view="workspace">我的工作区</button>
             <button id="primaryRecent" type="button" data-primary-view="recent">最近使用</button>
