@@ -350,7 +350,7 @@ window.addEventListener('card-board-toast', (event) => {
   if (message) usabilityFeature?.toast(message, tone);
 });
 addWebsiteFeature = window.addWebsiteDialog.start({ api: window.api, document, translate: (key, vars) => t(key, vars), getResources: () => campusResources, setResources: (resources) => { campusResources = resources; renderResources(); }, getGroups: () => resourceGroups, setGroups: (groups) => { resourceGroups = groups; renderResources(); }, toast: (message, tone) => usabilityFeature?.toast(message, tone) });
-groupDialogFeature = window.categoryGroupDialog.start({
+groupDialogFeature = rendererFeatures.mount('category-dialog', {
   api: window.api, document, translate: (key, vars) => t(key, vars),
   onChanged: (groups) => { const known = new Set(resourceGroups.map(({ id }) => id)); resourceGroups = groups; renderResources(); const created = groups.find(({ id }) => !known.has(id)); if (created) requestAnimationFrame(() => window.campusCategoryStacks.focusCard('user-collection', created.id)); },
   toast: (message, tone) => usabilityFeature?.toast(message, tone),

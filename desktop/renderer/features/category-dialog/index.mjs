@@ -1,0 +1,103 @@
+// Main owns the submitted mutation. Only the originating, still-open
+// dialog may publish its result or change a form control.
+export function create({ api, document, translate, onChanged, toast } = {}) {
+  if ([api?.createFavoriteGroup, api?.renameFavoriteGroup, document?.getElementById,
+    translate, onChanged, toast].some(fn => typeof fn !== 'function')) {
+    throw new TypeError('category dialog capabilities are incomplete');
+  }
+  const field = id => document.getElementById(id);
+  const dialog = field('groupDialog');
+  const nameInput = field('groupName');
+  const errorText = field('groupError');
+  const save = field('saveGroup');
+  const listeners = [
+    [field('groupForm'), 'submit', submit],
+    [field('closeGroupDialog'), 'click', cancel],
+    [field('cancelGroup'), 'click', cancel],
+    [dialog, 'close', closed],
+  ];
+  if (!nameInput || !errorText || !save || !field('groupDialogTitle') ||
+      listeners.some(([node]) => !node?.addEventListener || !node.removeEventListener)) {
+    throw new TypeError('category dialog markup is incomplete');
+  }
+  let started = false;
+  let disposed = false;
+  let draft = null;
+
+  function open(group = null) {
+    if (!started || disposed) return false;
+    draft = { groupId: group?.id || null, pending: false };
+    field('groupDialogTitle').textContent = translate(group ? 'group.renameTitle' : 'group.createTitle');
+    nameInput.value = group?.name || '';
+    errorText.textContent = '';
+    save.disabled = false;
+    if (!dialog.open) dialog.showModal();
+    nameInput.focus();
+    if (group) nameInput.select();
+    return true;
+  }
+
+  function closed() {
+    // An old native close event may be dispatched after a new showModal().
+    if (!dialog.open) draft = null;
+  }
+
+  function cancel() {
+    if (!draft || draft.pending) return;
+    draft = null;
+    dialog.close();
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    const request = draft;
+    if (!request || request.pending || !dialog.open) return;
+    const name = nameInput.value.trim();
+    if (!name || name.length > 30) {
+      errorText.textContent = translate('group.invalid');
+      return;
+    }
+    request.pending = true;
+    save.disabled = true;
+    errorText.textContent = '';
+    try {
+      const result = request.groupId
+        ? await api.renameFavoriteGroup(request.groupId, name)
+        : await api.createFavoriteGroup(name);
+      if (draft !== request || !dialog.open) return;
+      if (!result?.ok) {
+        errorText.textContent = result?.error || translate('group.failed');
+        return;
+      }
+      draft = null;
+      dialog.close();
+      onChanged(result.groups || []);
+      if (!disposed && !draft) toast(translate('resources.changesSaved'));
+    } catch {
+      if (draft === request && dialog.open) errorText.textContent = translate('group.failed');
+    } finally {
+      if (draft === request && dialog.open) {
+        request.pending = false;
+        save.disabled = false;
+      }
+    }
+  }
+
+  function start() {
+    if (started || disposed) return false;
+    started = true;
+    for (const [node, type, handler] of listeners) node.addEventListener(type, handler);
+    return true;
+  }
+
+  function dispose() {
+    if (disposed) return false;
+    disposed = true;
+    draft = null;
+    for (const [node, type, handler] of listeners) node.removeEventListener(type, handler);
+    if (dialog.open) dialog.close();
+    return true;
+  }
+
+  return Object.freeze({ start, open, dispose });
+}
