@@ -173,7 +173,10 @@ class CampusBrowser {
         createNewTabKeyboardHandler: () => this.toolbarCommands.createNewTabKeyboardHandler(),
         onResize: () => this.scheduleLayout(),
         onBeforeCreate: () => this.teardownOwner.beforeCreate(),
-        onRetireAdmission: () => this.browserSessionManager.retire(),
+        onRetireAdmission: keepSession => {
+          if (!keepSession) this.browserSessionManager.retire();
+          this.certificateController.cancelAll();
+        },
         onClosed: () => this.handleWindowClosed(),
         onMissingWindow: () => this.close(),
       })
@@ -496,9 +499,7 @@ class CampusBrowser {
     return this.routingActivationOwner.ensureReady(resolution, port, admissionCurrent);
   }
 
-  async activateRoutingPolicy(port) {
-    return this.routingActivationOwner.activate(port);
-  }
+  async activateRoutingPolicy(port) { return this.routingActivationOwner.activate(port); }
 
   async navigateWhenReady(rawUrl, tab = this.activeTab()) {
     return this.navigationOwner.navigateWhenReady(rawUrl, tab);
@@ -535,7 +536,9 @@ class CampusBrowser {
     return this.browserSessionManager.configure(port, { force });
   }
 
-  suspendRoutingPolicy() {
+  suspendRoutingPolicy({ retireContext = false } = {}) {
+    if (retireContext) this.windowOwner?.retireAdmission({ keepSession: true });
+    this.routingActivationOwner.reset();
     return this.browserSessionManager.suspend();
   }
 
@@ -672,17 +675,16 @@ class CampusBrowser {
     return this.tabCreationOwner.createTab(rawUrl, route, options);
   }
 
-  createWorkspaceTab() {
-    return this.tabCreationOwner.createWorkspaceTab();
-  }
+  createWorkspaceTab() { return this.tabCreationOwner.createWorkspaceTab(); }
 
-  async setTabRoute(id, route) {
-    return this.routeCommands.set(id, route);
-  }
+  async setTabRoute(id, route) { return this.routeCommands.set(id, route); }
 
   switchTab(id) { return this.tabManager.activate(id); }
 
-  closeTab(id) { return this.tabManager.close(id); }
+  closeTab(id) {
+    try { return this.tabManager.close(id); }
+    catch { this.onError?.(this.t('tab.closeFailed')); return false; }
+  }
 
   async createWindow() {
     if (!this.windowOwner) throw new Error('Campus Browser window owner is unavailable');
@@ -709,9 +711,7 @@ class CampusBrowser {
 
   prepareOpen() { return this.openOwner.prepare(); }
 
-  async openWorkspace(port) {
-    return this.openOwner.openWorkspace(port);
-  }
+  async openWorkspace(port) { return this.openOwner.openWorkspace(port); }
 
   close() { this.teardownOwner.close(); }
   retireForDisposal() { if (this.windowOwner) this.windowOwner.retireAdmission(); else this.browserSessionManager.retire(); }

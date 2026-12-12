@@ -300,9 +300,11 @@ test('context-switch admission retires Session authority even if the native clos
   const { browser } = createFakeBrowser({ browserWindowClose: () => {} });
   await browser.open('https://synthetic.example.invalid/', 1080, 'direct');
   const window = browser.window; let expire;
+  let cancelled = 0; browser.certificateController.cancelAll = () => { cancelled++; };
   t.after(() => { expire?.(); window.close = () => { window.destroyed = true; window.emit('closed'); }; browser.close(); });
   const closing = browser.closeForContextSwitch({ timeoutMs: 100,
     setTimeoutFn: callback => { expire = callback; return {}; }, clearTimeoutFn: () => {} });
+  assert.ok(cancelled > 0);
   assert.equal(browser.browserSessionManager.retired, true);
   assert.equal(browser.routingRequestsBlocked, true);
   expire(); assert.equal(await closing, false);
@@ -2515,4 +2517,61 @@ test('tab, renderer, and window teardown cancel pending certificate decisions', 
   assert.equal(cancellations, 3);
   browser.close();
   assert.equal(cancellations, 4);
+});
+
+test('two pending activations cannot override a newer native Session suspension', async t => {
+  const { browser } = createFakeBrowser();
+  t.after(() => browser.close());
+  await browser.open('https://synthetic.example.invalid/', 1080, 'direct');
+  const gate = deferred(), original = browser.routingPolicy.proxyConfig.bind(browser.routingPolicy);
+  let calls = 0;
+  browser.routingPolicy.proxyConfig = async port => { calls++; await gate.promise; return original(port); };
+  const first = browser.ensureRoutingReady({ route: 'direct' }, 6180);
+  const follower = browser.ensureRoutingReady({ route: 'direct' }, 6180);
+  await waitForCondition(() => calls === 1, 'first proxy configuration');
+  const pause = browser.suspendRoutingPolicy();
+  gate.resolve();
+  await pause;
+  assert.deepEqual(await Promise.all([first, follower]), [false, false]);
+  assert.equal(calls, 1);
+  assert.equal(browser.routingRequestsBlocked, true);
+  assert.equal(await browser.ensureRoutingReady({ route: 'direct' }, 7180), true);
+});
+
+test('suspending during campus readiness retires the waiter before resume', async t => {
+  const ready = deferred(), { browser } = createFakeBrowser({ ensureCampusReady: () => ready.promise });
+  t.after(() => browser.close());
+  const first = browser.ensureRoutingReady({ route: ROUTE_CAMPUS }, 1080);
+  await browser.suspendRoutingPolicy();
+  ready.resolve(true);
+  assert.equal(await first, false);
+  assert.equal(browser.routingSuspended, true);
+  assert.equal(await browser.ensureRoutingReady({ route: ROUTE_CAMPUS }, 1080), true);
+});
+
+test('native tab-close failures are reported without leaking native diagnostics', async t => {
+  const errors = [], { browser } = createFakeBrowser({ onError: value => errors.push(value) });
+  await browser.open('https://synthetic.example.invalid/', 1080, 'direct');
+  t.after(() => browser.close());
+  const active = browser.activeTab(), contents = active.view.webContents, close = contents.close;
+  contents.close = () => { throw new Error('synthetic-private-detail'); };
+  assert.equal(browser.closeTab(active.id), false);
+  assert.equal(errors.length, 1);
+  assert.doesNotMatch(errors[0], /synthetic-private-detail/u);
+  contents.close = close;
+  assert.equal(browser.closeTab(active.id), true);
+});
+
+test('school retirement invalidates certificate prompts synchronously while Session can still apply its pause', async t => {
+  const { browser } = createFakeBrowser();
+  t.after(() => browser.close());
+  await browser.open('https://synthetic.example.invalid/', 1080, 'direct');
+  let cancelled = false;
+  browser.certificateController.cancelAll = () => { cancelled = true; };
+  const pause = browser.suspendRoutingPolicy({ retireContext: true });
+  assert.equal(cancelled, true);
+  assert.equal(browser.windowOwner.contextRetired, true);
+  assert.equal(browser.routingRequestsBlocked, true);
+  assert.equal(await pause, browser.campusSession);
+  assert.equal(browser.routingSuspended, true);
 });

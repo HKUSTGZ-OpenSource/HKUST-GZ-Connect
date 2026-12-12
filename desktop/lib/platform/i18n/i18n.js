@@ -115,6 +115,7 @@ const dictionaries = {
     'route.switchFailed': '切换网络路径失败：{message}',
 
     'tab.new': '新标签页',
+    'tab.closeFailed': '标签页清理未完成，请关闭工作台后重试。',
     'tab.limit': '最多同时打开 {count} 个标签页，请先关闭不再使用的页面',
     'tab.createFailed': '新标签页创建失败，请重试',
     'browser.windowTitle': '校园工作台',
@@ -314,6 +315,7 @@ const dictionaries = {
     'route.switchFailed': 'Failed to switch network route: {message}',
 
     'tab.new': 'New Tab',
+    'tab.closeFailed': 'Tab cleanup was incomplete. Close the workspace and try again.',
     'tab.limit': 'Up to {count} tabs can be open; close a tab you no longer need',
     'tab.createFailed': 'Could not create a new tab; try again',
     'browser.windowTitle': 'Campus Workspace',

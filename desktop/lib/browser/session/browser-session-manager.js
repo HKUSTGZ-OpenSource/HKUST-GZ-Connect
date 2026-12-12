@@ -806,7 +806,7 @@ class BrowserRoutingActivationOwner {
     if (!current()) return false;
     try {
       if ((resolution.route === ROUTE_CAMPUS && !await this.ensureCampusReady()) || !current()) return false;
-      const activated = await this.activate(port);
+      const activated = await this.activate(port, admissionCurrent);
       if (!current()) return false;
       // Accepted IO stays owned by Session. This result cannot admit a page
       // after native/window/context retirement or a superseding suspend.
@@ -824,17 +824,27 @@ class BrowserRoutingActivationOwner {
       state.configuredPort === port && state.campusSession ? state.campusSession : null;
   }
 
-  async activate(port) {
+  async activate(port, admitted = () => true) {
+    const generation = this.generation;
+    const current = () => generation === this.generation && this.isContextCurrent() && admitted();
+    if (!current()) return null;
     const value = Number(port);
     const ready = this.activeSessionForPort(value);
-    if (ready) return ready;
+    if (ready) return current() ? ready : null;
     while (this.inFlight) {
-      const current = this.inFlight;
-      await current.promise;
+      const flight = this.inFlight;
+      const result = await flight.promise;
+      // A queued caller has no authority to undo a newer suspension. Only
+      // a fresh explicit request may resume after a superseded transition.
+      if (result === null || !current()) return null;
+      const state = this.getSessionState();
+      if (state.suspended || !current()) return null;
       const activated = this.activeSessionForPort(value);
-      if (activated) return activated;
+      if (activated) return current() ? activated : null;
     }
-    const operation = this.getSessionState().suspended ? this.resume(value) : this.configure(value);
+    const suspended = this.getSessionState().suspended;
+    if (!current()) return null;
+    const operation = suspended ? this.resume(value) : this.configure(value);
     const record = { port: value, promise: operation };
     this.inFlight = record;
     try { return await operation; }
@@ -1246,7 +1256,7 @@ const hkustMyPortalSources = Object.freeze({
 
 class MyPortalDataRuntime {
   constructor({ electronSession, electronNet = null, getPartition, getPortalUrl, getSources = () => ({}),
-    getSessionUrlHint = () => null, getProxyLogin = () => null, now = Date.now,
+    getSessionUrlHint = () => null, getProxyLogin = () => null, contextLease = null, now = Date.now,
     cacheMs = CAMPUS_DATA_DAILY_CACHE_MS, timeoutMs = 8_000 } = {}) {
     if (!electronSession || typeof electronSession.fromPartition !== 'function' ||
         typeof getPartition !== 'function' || typeof getPortalUrl !== 'function' ||
@@ -1266,6 +1276,16 @@ class MyPortalDataRuntime {
     this.calendarEpoch = 0;
     this.calendarInflight = new Map();
     this.contextKey = null;
+    // Main constructs this reader for exactly one active school. A switch
+    // retires it before relaunch even if URL and partition are unchanged.
+    this.contextLease = contextLease;
+    this.schoolContext = contextLease?.captureContext();
+  }
+
+  assertSchoolCurrent() {
+    if (!this.contextLease || this.contextLease.isContextCurrent(this.schoolContext)) return;
+    this.invalidate();
+    throw Object.assign(new Error('portal data context changed'), { code: 'PORTAL_CONTEXT_CHANGED' });
   }
 
   portalRoot() {
@@ -1274,6 +1294,7 @@ class MyPortalDataRuntime {
   }
 
   captureContext() {
+    this.assertSchoolCurrent();
     const portalUrl = this.portalRoot();
     const partition = this.getPartition();
     if (typeof partition !== 'string' || partition.length > 96 || !/^persist:[a-z0-9-]+$/u.test(partition)) {
@@ -1285,6 +1306,7 @@ class MyPortalDataRuntime {
   }
 
   assertContext(context) {
+    this.assertSchoolCurrent();
     let current = false;
     try {
       current = context.epoch === this.calendarEpoch && context.partition === this.getPartition() &&

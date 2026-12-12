@@ -23,29 +23,12 @@ class TabManager {
     this.nextTabId = 1;
   }
 
-  get size() {
-    return this.tabs.length;
-  }
-
-  canAdd() {
-    return this.tabs.length < this.maxTabs;
-  }
-
-  contains(tab) {
-    return this.tabs.includes(tab);
-  }
-
-  find(id) {
-    return this.tabs.find((tab) => tab.id === id) || null;
-  }
-
-  at(index) {
-    return this.tabs.at(index) || null;
-  }
-
-  active() {
-    return this.find(this.activeTabId);
-  }
+  get size() { return this.tabs.length; }
+  canAdd() { return this.tabs.length < this.maxTabs; }
+  contains(tab) { return this.tabs.includes(tab); }
+  find(id) { return this.tabs.find(tab => tab.id === id) || null; }
+  at(index) { return this.tabs.at(index) || null; }
+  active() { return this.find(this.activeTabId); }
 
   add(tab) {
     if (!tab || typeof tab !== 'object') throw new TypeError('tab must be an object');
@@ -152,6 +135,7 @@ class BrowserTabLifecycle extends TabManager {
     Object.assign(this, { WebContentsView, campusPreload, getWindow, getToolbarHeight, getWorkspace, blankUrl });
     this.effects = Object.freeze({ ...effects });
     this.cleanupContents = new WeakMap();
+    this.pendingClose = new Map();
     this.createNewTabKeyboardHandler = createNewTabKeyboardHandler;
     this.workspaceInput = new Map();
     this.view = null;
@@ -266,6 +250,7 @@ class BrowserTabLifecycle extends TabManager {
       };
       const detach = () => {
         listening = false;
+        workspace.detach?.(contents);
         contents.removeListener('before-input-event', listener);
         contents.removeListener('destroyed', detach);
         this.workspaceInput.delete(tab);
@@ -367,30 +352,48 @@ class BrowserTabLifecycle extends TabManager {
     }
   }
 
-  close(id) {
-    const removal = this.remove(id);
-    if (!removal) return false;
-    this.effects.cancelScheduledUpdates();
-    this.effects.cancelCertificatePrompts();
-    const { tab, replacement, empty } = removal;
-    this.workspaceInput.get(tab)?.();
-    this.effects.clearSlowTimer(tab);
-    this.effects.closeTabState(tab);
-    if (this.attachedView === tab.view) {
-      this.window.contentView.removeChildView(tab.view);
-      this.attachedView = null;
-    }
-    if (!tab.view.webContents.isDestroyed()) tab.view.webContents.close();
+  canAdd() { return this.size + this.pendingClose.size < this.maxTabs; }
 
-    if (empty) {
-      this.view = null;
-      Promise.resolve(this.effects.openNewTab())
-        .catch(() => this.effects.reportCreateFailure());
-    } else if (replacement) {
-      this.activate(replacement.id);
-    } else {
-      this.effects.scheduleToolbarUpdate();
+  closeContents(tab) {
+    const contents = this.cleanupContents.get(tab) || tab.view.webContents;
+    if (!contents.isDestroyed()) contents.close();
+  }
+
+  // A retired tab cannot receive commands. Keep only unfinished cleanup
+  // steps, so a retry cannot close the replacement or replay its UI.
+  finishClose(id, operations, failures) {
+    const pending = [];
+    for (const step of operations) {
+      try { step(); } catch (error) { failures.push(error); pending.push(step); }
     }
+    if (pending.length) this.pendingClose.set(id, pending);
+    else this.pendingClose.delete(id);
+  }
+
+  close(id) {
+    const retry = this.pendingClose.get(id);
+    const removal = retry ? null : this.remove(id);
+    if (!retry && !removal) return false;
+    const failures = [];
+    if (retry) this.finishClose(id, retry, failures);
+    else {
+      const { tab, replacement, empty } = removal;
+      const parent = this.attachedView === tab.view ? this.window : null;
+      this.finishClose(id, [
+        () => this.effects.cancelScheduledUpdates(), () => this.effects.cancelCertificatePrompts(),
+        () => this.workspaceInput.get(tab)?.(), () => this.effects.clearSlowTimer(tab),
+        () => this.effects.closeTabState(tab), () => {
+          if (parent && !parent.isDestroyed()) parent.contentView.removeChildView(tab.view);
+          if (this.attachedView === tab.view) this.attachedView = null;
+        }, () => this.closeContents(tab),
+      ], failures);
+      if (empty) {
+        this.view = null;
+        Promise.resolve(this.effects.openNewTab()).catch(() => this.effects.reportCreateFailure());
+      } else if (replacement) this.activate(replacement.id);
+      else this.effects.scheduleToolbarUpdate();
+    }
+    if (failures.length) throw new AggregateError(failures, 'Browser tab cleanup is unconfirmed');
     return true;
   }
 
@@ -400,13 +403,10 @@ class BrowserTabLifecycle extends TabManager {
 
   closeViews(closePages = true) {
     const failures = [];
+    for (const [id, steps] of [...this.pendingClose]) this.finishClose(id, steps, failures);
     for (const tab of [...this.tabs]) {
       for (const operation of [() => this.workspaceInput.get(tab)?.(), () => this.effects.clearSlowTimer(tab),
-        () => this.effects.clearCredentialCandidate(tab), () => {
-          if (!closePages) return;
-          const contents = this.cleanupContents.get(tab) || tab.view.webContents;
-          if (!contents.isDestroyed()) contents.close();
-        }]) {
+        () => this.effects.clearCredentialCandidate(tab), () => { if (closePages) this.closeContents(tab); }]) {
         try { operation(); } catch (error) { failures.push(error); }
       }
     }

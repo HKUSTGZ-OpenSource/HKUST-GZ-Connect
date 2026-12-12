@@ -402,6 +402,9 @@ class BrowserWorkspaceOwner {
 }
 
 class CampusWorkspaceController {
+  #listeners = new WeakMap();
+  #retired = new WeakSet();
+
   constructor({
     workspaceFile,
     workspacePreload,
@@ -438,7 +441,7 @@ class CampusWorkspaceController {
   }
 
   sendState(contents) {
-    if (!contents || contents.isDestroyed?.()) return false;
+    if (!contents || this.#retired.has(contents) || contents.isDestroyed?.()) return false;
     contents.send?.('campus-workspace-state', this.state());
     return true;
   }
@@ -474,7 +477,7 @@ class CampusWorkspaceController {
   }
 
   focus(contents, target = 'search', query = '') {
-    if (!contents || contents.isDestroyed?.()) return false;
+    if (!contents || this.#retired.has(contents) || contents.isDestroyed?.()) return false;
     if (!['search', 'manage'].includes(target)) return false;
     const normalizedQuery = String(query || '').trim();
     if (normalizedQuery.length > 80 || /[\u0000-\u001f\u007f]/u.test(normalizedQuery)) return false;
@@ -484,10 +487,20 @@ class CampusWorkspaceController {
 
   focusSearch(contents) { return this.focus(contents, 'search'); }
 
+  detach(contents) {
+    const listener = this.#listeners.get(contents);
+    if (!listener) return;
+    this.#retired.add(contents);
+    contents.removeListener('ipc-message', listener);
+    this.#listeners.delete(contents);
+  }
+
   attach(contents) {
+    if (this.#listeners.has(contents) || this.#retired.has(contents)) return;
+    const current = () => !this.#retired.has(contents) && !contents.isDestroyed?.();
     const pending = new Set();
     const sendResult = (result) => {
-      if (!contents || contents.isDestroyed?.()) return false;
+      if (!current()) return false;
       try {
         contents.send?.('campus-workspace-result', result);
         return true;
@@ -495,8 +508,8 @@ class CampusWorkspaceController {
         return false;
       }
     };
-    contents.on('ipc-message', (_event, channel, payload) => {
-      if (channel !== 'campus-workspace-command') return;
+    const listener = (_event, channel, payload) => {
+      if (channel !== 'campus-workspace-command' || !current()) return;
       const rawRequestId = plainObject(payload) && typeof payload.requestId === 'string' &&
         REQUEST_ID.test(payload.requestId) ? payload.requestId : null;
       if (rawRequestId) {
@@ -515,9 +528,9 @@ class CampusWorkspaceController {
         }
         pending.add(request.requestId);
         Promise.resolve()
-          .then(() => this.onCommand(request.command))
+          .then(() => current() && this.onCommand(request.command))
           .then((value) => {
-            if (contents.isDestroyed?.()) return;
+            if (!current()) return;
             const result = projectWorkspaceResult(request.requestId, value);
             if (result.ok) {
               try { this.sendState(contents); } catch {}
@@ -537,7 +550,9 @@ class CampusWorkspaceController {
         return;
       }
       Promise.resolve(this.onCommand(command)).then(() => this.sendState(contents)).catch(() => {});
-    });
+    };
+    this.#listeners.set(contents, listener);
+    contents.on('ipc-message', listener);
   }
 }
 

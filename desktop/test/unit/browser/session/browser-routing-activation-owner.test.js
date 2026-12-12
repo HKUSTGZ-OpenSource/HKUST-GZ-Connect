@@ -257,3 +257,25 @@ test('repeated window reset is idempotent and an old completion cannot erase a n
   await second;
   assert.equal(f.owner.inFlight, null);
 });
+
+for (const reason of ['suspend', 'reset', 'context', 'entry']) {
+  test('queued routing cannot start a new transition after ' + reason, async () => {
+    const pending = deferred();
+    let admitted = true;
+    const f = fixture({ configure: port => {
+      f.calls.push(['configure', port]);
+      return pending.promise;
+    } });
+    const first = f.owner.ensureReady({ route: 'direct' }, 6180);
+    const follower = f.owner.ensureReady({ route: 'direct' }, 7180, () => admitted);
+    if (reason === 'reset') f.owner.reset();
+    if (reason === 'context') f.retire();
+    if (reason === 'entry') admitted = false;
+    if (reason === 'suspend') f.state.suspended = true;
+    else Object.assign(f.state, { configuredPort: 6180, campusSession: f.session, requestsBlocked: false });
+    pending.resolve(reason === 'suspend' ? null : f.session);
+    await first;
+    assert.equal(await follower, false);
+    assert.deepEqual(f.calls, [['configure', 6180]]);
+  });
+}

@@ -31,6 +31,7 @@ function fixture({ ready = true } = {}) {
   f.boundary = boundary;
   f.authInfo = { isProxy: true, scheme: 'basic', host: '127.0.0.1', port: 21334 };
   f.runtime = new MyPortalDataRuntime({
+    contextLease: f.lease,
     electronSession: { fromPartition: () => ({}) },
     electronNet: { request() {
       const request = new EventEmitter();
@@ -90,12 +91,12 @@ for (const [name, info] of [
 }
 
 for (const [name, retire, contextError] of [
-  ['school lease invalidated before Engine teardown', f => f.lease.invalidate(), false],
+  ['school lease invalidated before Engine teardown', f => f.lease.invalidate(), true],
   ['school reactivated with a new lease', f => {
     const previous = f.lease.snapshot();
     f.lease.invalidate();
     f.lease.activate({ ...previous, activeContextEpoch: 2 });
-  }, false],
+  }, true],
   ['connected state retired', f => f.connection.invalidateEngineGeneration(), false],
   ['Engine generation replaced', f => { f.generation++; }, false],
   ['credential revoked', f => f.credential.destroy(), false],
@@ -142,4 +143,26 @@ test('a portal request started before listener readiness cannot acquire credenti
   f.ready();
   assert.deepEqual(f.challenge(), { calls: 1, credentials: false });
   assert.equal((await pending).value.sessionState, 'unknown');
+});
+
+test('retiring a school blocks pending direct results and the cached dashboard', async t => {
+  for (const cached of [false, true]) {
+    const f = fixture();
+    t.after(() => f.credential.destroy());
+    const pending = f.begin();
+    if (cached) {
+      f.complete();
+      assert.equal((await pending).value.sessionState, 'authenticated');
+      assert.ok(f.runtime.cached);
+    }
+    f.lease.invalidate();
+    if (!cached) {
+      f.complete();
+      assert.equal((await pending).error?.code, 'PORTAL_CONTEXT_CHANGED');
+      assert.equal(f.runtime.cached, null);
+    }
+    await assert.rejects(f.runtime.snapshot(), { code: 'PORTAL_CONTEXT_CHANGED' });
+    await assert.rejects(f.runtime.scheduleWeek({ date: '2026-09-30' }), { code: 'PORTAL_CONTEXT_CHANGED' });
+    assert.equal(f.requests.length, 1);
+  }
 });
