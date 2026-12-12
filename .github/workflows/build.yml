@@ -37,8 +37,14 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         shell: bash
         run: |
-          package_version="$(node -p "require('./desktop/package.json').version")"
-          test "v${package_version}" = "$GITHUB_REF_NAME"
+          node <<'NODE'
+          const assert = require('node:assert/strict');
+          const { version } = require('./desktop/package.json');
+          const lock = require('./desktop/package-lock.json');
+          assert.equal(lock.version, version);
+          assert.equal(lock.packages[''].version, version);
+          assert.equal(process.env.GITHUB_REF_NAME, 'v' + version);
+          NODE
 
       - name: Install deps
         working-directory: desktop
@@ -65,6 +71,7 @@ jobs:
           bash -n ../tools/mac-cli/proxy-credential.sh
 
       - name: Test independent Rust engine
+        shell: bash
         working-directory: independent
         run: |
           cargo fmt --all -- --check
@@ -120,11 +127,13 @@ jobs:
         working-directory: independent
         run: |
           cargo build --locked --release --no-default-features --bin ec-engine --bin ec-proxy-command --bin ec-gateway-probe
+          if ($LASTEXITCODE -ne 0) { throw "Windows Engine build failed ($LASTEXITCODE)" }
           New-Item -ItemType Directory -Force -Path ../desktop/engine | Out-Null
           Copy-Item target/release/ec-engine.exe ../desktop/engine/ec-engine-windows-amd64.exe
           Copy-Item target/release/ec-proxy-command.exe ../desktop/engine/ec-proxy-command-windows-amd64.exe
           Copy-Item target/release/ec-gateway-probe.exe ../desktop/engine/ec-gateway-probe-windows-amd64.exe
           node ../desktop/scripts/stage-reviewed-profile-configs.js
+          if ($LASTEXITCODE -ne 0) { throw "Profile staging failed ($LASTEXITCODE)" }
 
       - name: Build independent engines (Linux x86_64)
         if: matrix.platform == 'linux'
@@ -407,11 +416,34 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: hkustgzconnect-*
-          path: artifacts
-          merge-multiple: true
+          path: download
+          merge-multiple: false
+      - name: Validate release installers
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob dotglob
+          # Keep the producing runner identifiable until every installer is accounted for.
+          platforms=(download/*)
+          files=(download/*/*)
+          test "${#platforms[@]}" -eq 3
+          test "${#files[@]}" -eq 4
+          mkdir artifacts
+          for suffix in mac-arm64.dmg mac-x64.dmg win-x64.exe linux-x86_64.AppImage; do
+            platform="download/hkustgzconnect-${suffix%%-*}"
+            [[ -d "$platform" && ! -L "$platform" ]]
+            file="$platform/hkustgzconnect-${GITHUB_REF_NAME#v}-$suffix"
+            [[ -f "$file" && -s "$file" && ! -L "$file" ]] || {
+              echo "Missing or invalid installer for $suffix" >&2
+              exit 1
+            }
+            sha256sum -- "$file"
+            cp -- "$file" artifacts/
+          done
       - name: Attach DMG, EXE, and AppImage assets to the tagged release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
+          fail_on_unmatched_files: true
           files: |
             artifacts/*.dmg
             artifacts/*.exe
