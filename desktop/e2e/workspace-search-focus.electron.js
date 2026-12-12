@@ -222,7 +222,9 @@ async function main() {
         assert.deepEqual(surface.surfaces, [['none', 'none'], ['none', 'none']], 'solid stacked card and action');
       } else assert.match(surface.blur, /blur\(20px\)/u);
     }
-    for (const [name, value] of [['prefers-contrast', 'more'], ['forced-colors', 'active']]) {
+    await window.webContents.executeJavaScript("document.getElementById('serviceTabOfficial').click()");
+    for (const [name, value] of [['prefers-reduced-transparency', 'reduce'],
+      ['prefers-contrast', 'more'], ['forced-colors', 'active']]) {
       await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name, value }] });
       await window.webContents.executeJavaScript("document.getElementById('openCampusWorkspace').focus()");
       key(window, 'Tab');
@@ -236,6 +238,13 @@ async function main() {
       assert.equal(selected.selected, 'underline');
       assert.equal(selected.focused, 'solid');
       assert.ok(parseFloat(selected.offset) > 0);
+      await window.webContents.executeJavaScript(`document.querySelector('#appsChips .chip[aria-pressed="true"]').focus()`);
+      const chip = await window.webContents.executeJavaScript(`(() => {
+        const style = getComputedStyle(document.activeElement);
+        return { visible: document.activeElement.matches('.chip:focus-visible'),
+          outline: style.outlineStyle, offset: Number.parseFloat(style.outlineOffset) };
+      })()`);
+      assert.ok(chip.visible && chip.outline === 'solid' && chip.offset > 0, name + ': selected filter needs separate keyboard focus');
     }
     process.stdout.write(`workspace search focus (${locale}): PASS (${rows.length} entry checks)\n`);
   } finally {

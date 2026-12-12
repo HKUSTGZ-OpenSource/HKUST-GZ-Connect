@@ -379,7 +379,8 @@ body[data-workspace-surface] .workspace-panel { background: none; border: 0; pad
   }
   .dash:has([data-workspace-surface].active) .sidebar { background: Canvas; }
   [data-workspace-surface] :is(.ws-tabs,.primary-tabs,.ws-search) { border-color: var(--ws-line); background: Canvas; }
-  [data-workspace-surface] .chip[aria-pressed="true"] { outline: 1px solid currentColor; outline-offset: -2px; }
+  /* Selection uses the existing border. Keep the outer ring for keyboard focus. */
+  [data-workspace-surface] .chip[aria-pressed="true"] { border-color: currentColor; }
   [data-workspace-surface] :is(.workspace-launch,.secondary-create,.pbtn,.soft-button) { border-color: currentColor; }
   .dash:has([data-workspace-surface].active) .nav.active { text-decoration: underline; text-underline-offset: 3px; }
   [data-workspace-surface] :is(button,.ws-tabs,.primary-tabs,.cb-card-head,.official-main-card-head),
