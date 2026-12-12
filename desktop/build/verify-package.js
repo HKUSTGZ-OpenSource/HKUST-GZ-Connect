@@ -510,6 +510,8 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
     '/renderer/campus-workspace.js',
     '/renderer/campus-workspace-model.js',
     '/renderer/campus-workspace.css',
+    '/renderer/components/workspace-glass.css',
+    '/renderer/components/workspace-tide.svg',
     '/renderer/campus-category-stacks.js',
     '/renderer/styles.css',
     '/lib/browser/workspace/campus-workspace-controller.js',

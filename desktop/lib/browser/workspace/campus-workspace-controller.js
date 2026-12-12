@@ -432,6 +432,7 @@ class CampusWorkspaceController {
     const profile = this.getProfilePresentation();
     return Object.freeze({
       schoolName: profile.schoolName,
+      bundledAssetKey: profile.unverified === false ? profile.bundledAssetKey || null : null,
       unverified: profile.unverified === true,
       officialPortalResourceId: profile.officialPortalResourceId || null,
       locale: this.getLocale() === 'en' ? 'en' : 'zh',

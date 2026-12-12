@@ -42,6 +42,8 @@ function browserProfilePresentation(value) {
   }
   return Object.freeze({
     schoolName: value.schoolName.trim(),
+    ...(!value.unverified && typeof value.bundledAssetKey === 'string' && /^[a-z0-9-]{1,40}$/u.test(value.bundledAssetKey)
+      ? { bundledAssetKey: value.bundledAssetKey } : {}),
     unverified: value.unverified,
     officialPortalResourceId: value.officialPortalResourceId || null,
   });

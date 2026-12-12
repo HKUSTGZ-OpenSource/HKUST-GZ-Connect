@@ -13,6 +13,11 @@
 
 See the [2.0.7 candidate notes](RELEASE_NOTES_2.0.7.md) for this batch, including dependency and compatibility changes.
 
+## 校园工作台 / Campus Workspace
+
+- 校园工作台和浏览器新标签页使用蓝金配色和半透明面板。港科广内置配置显示本地校徽，自定义学校保留自己的标识。系统开启减少透明度或高对比度时改用实色。减少动态效果会关闭切换动画。
+- The workspace and browser home share a navy and gold design. The bundled crest appears only for the reviewed campus profile. High contrast and reduced transparency use solid panels. Reduced motion disables transitions.
+
 ## 浏览器切校与关闭 / Browser retirement
 
 - 切校时，旧窗口的证书确认、工作台命令和门户读取会失效。等待中的打开请求无法撤销后续暂停。关闭标签页遇到错误时可以重试清理，失败页地址只显示来源。

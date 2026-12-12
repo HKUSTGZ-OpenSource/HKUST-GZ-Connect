@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="features/connection-overview/view.css" />
   <link rel="stylesheet" href="features/campus-data/view.css" />
   <link rel="stylesheet" href="components/card-board/card-board.css" />
+  <link rel="stylesheet" href="components/workspace-glass.css" />
 </head>
 <body>
   <div class="titlebar"><span id="titlebarText">HKUST(GZ) Connect</span></div>
@@ -195,16 +196,17 @@
       </section>
 
       <!-- CAMPUS WORKSPACE -->
-      <section class="page" data-page="browser" hidden>
+      <section class="page" data-page="browser" data-workspace-surface="control" hidden>
         <header class="ws-header">
           <div class="ws-title">
+            <img id="workspaceCrest" class="ws-crest" src="../assets/logo.svg" alt="" aria-hidden="true" hidden />
             <h2 class="page-h" data-i18n="browser.title">校园工作台</h2>
             <p class="page-sub" data-i18n="browser.subtitle">常用网站、校园事务和个人信息</p>
           </div>
           <div class="ws-search" role="search">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
             <input id="resourceSearch" type="search" maxlength="80" autocomplete="off" spellcheck="false"
-                   placeholder="搜索应用或办事事项，如：报销、在读证明、HPC2" aria-label="搜索网站、服务或我的分类"
+                   placeholder="搜索应用或办事事项" aria-label="搜索网站、服务或我的分类"
                    data-i18n-attr="placeholder:workspace.searchOfficial; aria-label:workspace.searchAria" />
             <kbd data-i18n="resources.searchShortcut"></kbd>
           </div>

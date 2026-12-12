@@ -60,6 +60,7 @@ async function inspect(window) {
     const grid = document.getElementById('serviceViewGrid');
     const board = document.querySelector('#workspaceCardBoard [data-card-board]');
     return {
+      crest: document.getElementById('workspaceCrest')?.naturalWidth > 0 && !document.getElementById('workspaceCrest')?.hidden,
       width: innerWidth,
       noHorizontalOverflow: document.documentElement.scrollWidth <= innerWidth,
       duplicateHeader: document.querySelectorAll('.workspace-header').length,
@@ -142,7 +143,7 @@ async function main() {
     workspaceFile: path.join(__dirname, '..', 'renderer', 'campus-workspace.html'),
     workspacePreload: path.join(__dirname, '..', 'lib', 'browser', 'workspace', 'campus-workspace-preload.js'),
     getProfilePresentation: () => ({
-      schoolName: '香港科技大学（广州）', unverified: false,
+      schoolName: '香港科技大学（广州）', unverified: false, bundledAssetKey: 'hkustgz-logo',
       officialPortalResourceId: 'official-portal',
     }),
     getResources: () => resources,
@@ -173,6 +174,7 @@ async function main() {
     await new Promise((resolve) => setTimeout(resolve, 220));
     const home = await inspect(window);
     assert.equal(home.width, width);
+    assert.equal(home.crest, true, 'reviewed school crest must load locally');
     assert.equal(home.noHorizontalOverflow, true, `${label} overflowed horizontally`);
     assert.equal(home.duplicateHeader, 0, `${label} repeats the browser Profile header`);
     assert.equal(home.duplicateSearch, 0, `${label} repeats the browser address search`);
@@ -364,6 +366,8 @@ async function main() {
     const actions = [...toolbar.querySelectorAll('[data-board-action]')]
       .map((button) => button.dataset.boardAction).sort();
     const editing = board.dataset.editing;
+    const editStyle = getComputedStyle(document.getElementById('openManage'));
+    const editVisible = editStyle.backgroundColor === 'rgb(11, 42, 91)' && editStyle.color === 'rgb(255, 255, 255)';
     const handle = board.querySelector('[data-card-drag-handle]');
     handle.focus();
     handle.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
@@ -393,7 +397,7 @@ async function main() {
     return {
       homeVisible: !document.getElementById('homeScreen').hidden,
       detachedManagerGone: !document.getElementById('manageScreen'),
-      editing,
+      editing, editVisible,
       editingAfterSave: host.querySelector('[data-card-board]').dataset.editing,
       ordinaryHandles,
       editHandles: board.querySelectorAll('[data-card-drag-handle]').length,
@@ -407,6 +411,7 @@ async function main() {
   assert.equal(managementView.homeVisible, true, 'Organize navigated away from the current board');
   assert.equal(managementView.detachedManagerGone, true,
     'the detached list manager is back in the markup');
+  assert.equal(managementView.editVisible, true, 'organizing must be visible on the primary action');
   assert.equal(managementView.editing, 'true', 'Organize did not enter inline editing');
   assert.equal(managementView.editingAfterSave, 'false', 'Done did not leave inline editing');
   assert.equal(managementView.ordinaryHandles, 0, 'ordinary browsing exposed drag handles');

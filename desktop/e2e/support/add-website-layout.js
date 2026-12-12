@@ -119,7 +119,15 @@ async function exerciseAddWebsiteZoom(window, minimum = null) {
     const point = { x: Math.round((before.body.left + 5) * zoom), y: Math.round((before.body.top + before.body.bottom) / 2 * zoom) };
     const deadline = Date.now() + 3000;
     window.focus(); window.webContents.focus();
+    // A resize changes both the CSS viewport and native wheel hit testing.
+    // Confirm that the real pointer has reached the body before scrolling.
+    await run(`document.querySelector('#addWebsiteDialog .manager-body').removeAttribute('data-wheel-hit');
+      document.querySelector('#addWebsiteDialog .manager-body').addEventListener('mousemove',
+        event => { event.currentTarget.dataset.wheelHit = 'yes'; }, { once: true })`);
+    window.webContents.sendInputEvent({ type: 'mouseMove', ...point, x: point.x + 1 });
     window.webContents.sendInputEvent({ type: 'mouseMove', ...point });
+    await waitFor(`document.querySelector('#addWebsiteDialog .manager-body').dataset.wheelHit === 'yes'`,
+      deadline, 'native wheel hit test');
     window.webContents.sendInputEvent({ type: 'mouseWheel', ...point, deltaX: 0, deltaY: -600 });
     if (before.bodyRange > 1) {
       await waitFor(`document.querySelector('#addWebsiteDialog .manager-body').scrollTop > 0`, deadline);

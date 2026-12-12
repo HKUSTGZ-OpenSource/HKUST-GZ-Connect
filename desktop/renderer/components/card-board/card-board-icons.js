@@ -39,9 +39,8 @@
 
   function siteIcon(resource) {
     const category = String(resource?.category || 'custom');
-    const paths = category === 'learning' || category === 'courses'
-      ? CATEGORY_PATHS.courses
-      : CATEGORY_PATHS.custom;
+    const name = category === 'learning' ? 'courses' : category;
+    const paths = Object.hasOwn(CATEGORY_PATHS, name) ? CATEGORY_PATHS[name] : CATEGORY_PATHS.custom;
     return `<svg viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
   }
 

@@ -176,6 +176,36 @@ async function main() {
         }
       }
     }
+    // Verify the computed blur and the reduced-transparency alternative.
+    window.webContents.setZoomFactor(1);
+    await waitFor(window, 'innerWidth >= 980', 'wide test viewport');
+    for (const value of ['reduce', 'no-preference']) {
+      await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia',
+        { features: [{ name: 'prefers-reduced-transparency', value }] });
+      const surface = await window.webContents.executeJavaScript(`(() => {
+        const head = document.querySelector('.ws-header');
+        const crest = document.getElementById('workspaceCrest');
+        return { blur: getComputedStyle(head).backdropFilter, mark: !crest.hidden && crest.naturalWidth > 0 };
+      })()`);
+      assert.equal(surface.mark, true, 'bundled crest must be visible for the reviewed school');
+      if (value === 'reduce') assert.equal(surface.blur, 'none');
+      else assert.match(surface.blur, /blur\(20px\)/u);
+    }
+    for (const [name, value] of [['prefers-contrast', 'more'], ['forced-colors', 'active']]) {
+      await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name, value }] });
+      await window.webContents.executeJavaScript("document.getElementById('openCampusWorkspace').focus()");
+      key(window, 'Tab');
+      await waitFor(window, "document.activeElement.matches('.ws-tabs [aria-selected=true]:focus-visible')",
+        'keyboard focus on the selected workspace tab');
+      const selected = await window.webContents.executeJavaScript(`(() => {
+        const tab = document.querySelector('.ws-tabs [aria-selected="true"]');
+        const style = getComputedStyle(tab);
+        return { selected: style.textDecorationLine, focused: style.outlineStyle, offset: style.outlineOffset };
+      })()`);
+      assert.equal(selected.selected, 'underline');
+      assert.equal(selected.focused, 'solid');
+      assert.ok(parseFloat(selected.offset) > 0);
+    }
     process.stdout.write(`workspace search focus (${locale}): PASS (${rows.length} entry checks)\n`);
   } finally {
     if (!window.isDestroyed()) {

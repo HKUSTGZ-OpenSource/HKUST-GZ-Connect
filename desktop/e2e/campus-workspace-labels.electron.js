@@ -16,7 +16,7 @@ async function main() {
   for (const isolated of [session.defaultSession, browserSession]) {
     isolated.webRequest.onBeforeRequest((details, callback) => callback({ cancel: !details.url.startsWith('file:') }));
   }
-  let locale = 'zh';
+  let locale = 'zh', reviewed = false;
   const commands = [], errors = [], evidence = [];
   const resources = [
     { id: 'synthetic-course', name: 'Synthetic Course', category: 'courses', route: 'campus', favorite: true, builtin: true, keywords: [], lastOpenedAt: 1 },
@@ -26,7 +26,8 @@ async function main() {
   const controller = new CampusWorkspaceController({
     workspaceFile: path.join(__dirname, '../renderer/campus-workspace.html'),
     workspacePreload: path.join(__dirname, '../lib/browser/workspace/campus-workspace-preload.js'),
-    getProfilePresentation: () => ({ schoolName: 'Synthetic School', unverified: true }),
+    getProfilePresentation: () => ({ schoolName: 'Synthetic School', unverified: !reviewed,
+      bundledAssetKey: 'hkustgz-logo' }),
     getResources: () => resources,
     getGroups: () => [
       { id: 'group_abcdefghijkl', name: 'Synthetic category', resourceIds: ['synthetic-course'] },
@@ -66,6 +67,26 @@ async function main() {
   const output = process.env.HKUSTGZ_WORKSPACE_LABEL_SCREENSHOT_DIR;
   if (output) fs.mkdirSync(output, { recursive: true });
   await controller.load(window);
+  assert.equal(await run("document.getElementById('workspaceCrest')?.hidden"), true, 'custom profiles have no reviewed school mark');
+  await repaint();
+  assert.equal(await run("document.getElementById('workspaceCrest').hidden"), true);
+  reviewed = true;
+  locale = 'en';
+  await repaint();
+  for (const width of [660, 760, 800, 840, 1040]) {
+    window.setContentSize(width, 720);
+    await wait();
+    const metrics = await run(`(() => {
+      const tabs = document.getElementById('primaryTabs');
+      const buttons = document.querySelector('.primary-actions');
+      const a = tabs.getBoundingClientRect(), b = buttons.getBoundingClientRect();
+      return { mark: !document.getElementById('workspaceCrest').hidden,
+        fits: tabs.scrollWidth <= tabs.clientWidth + 1 && buttons.scrollWidth <= buttons.clientWidth + 1,
+        separate: a.right <= b.left + 1 || a.bottom <= b.top + 1 };
+    })()`);
+    assert.deepEqual(metrics, { mark: true, fits: true, separate: true }, 'English navigation at ' + width);
+  }
+  reviewed = false;
   await wait();
   for (const [sequence, nextLocale] of ['zh', 'en', 'zh'].entries()) {
     locale = nextLocale;

@@ -42,7 +42,7 @@ test('control panel and Campus Browser share one bounded design-token vocabulary
     assert.ok(tokensAt > 0 && tokensAt < surfaceAt, 'design tokens must load before surface CSS');
   }
   assert.deepEqual([...controlHtml.matchAll(/<link rel="stylesheet" href="([^"]+)"/gu)].map(match => match[1]),
-    ['design-tokens.css', 'styles.css', 'features/connection-overview/view.css', 'features/campus-data/view.css', 'components/card-board/card-board.css'],
+    ['design-tokens.css', 'styles.css', 'features/connection-overview/view.css', 'features/campus-data/view.css', 'components/card-board/card-board.css', 'components/workspace-glass.css'],
     'load tokens, shared shell, owned feature views and shared card-board in order');
   assert.ok(controlHtml.indexOf('styles.css') < controlHtml.indexOf('components/card-board/card-board.css'),
     'component CSS must be layered after the canonical shell surface');
@@ -108,4 +108,19 @@ test('connection-first shell preserves restrained brand controls and progressive
   assert.ok(browserHtml.indexOf('id="address"') < browserHtml.indexOf('id="routeBadge"'),
     'the route state belongs at the trailing edge of the address field');
   assert.match(browserHtml, /id="browserSettings"/u);
+});
+
+test('workspace glass is local, scoped, and has legible static accessibility fallbacks', () => {
+  const surface = 'components/workspace-glass.css';
+  const home = fs.readFileSync(path.join(renderer, 'campus-workspace.html'), 'utf8');
+  for (const html of [controlHtml, home]) {
+    assert.ok(html.includes('href="' + surface + '"'));
+    assert.match(html, /id="workspaceCrest"[^>]+src="\.\.\/assets\/logo\.svg"[^>]+hidden/u);
+  }
+  const css = fs.readFileSync(path.join(renderer, surface), 'utf8');
+  assert.match(css, /@supports \(backdrop-filter: blur/u);
+  for (const rule of ['prefers-reduced-motion: reduce', 'prefers-reduced-transparency: reduce',
+    'forced-colors: active', 'prefers-contrast: more']) assert.ok(css.includes(rule), rule);
+  assert.doesNotMatch(css, /url\(\s*['"]?https?:|animation:[^;}]*infinite|transition:\s*all\b/u);
+  assert.equal((controlCss + css).split('.workspace-launch:hover').length, 2, 'one shared launch rule');
 });
