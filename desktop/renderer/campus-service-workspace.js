@@ -84,12 +84,17 @@
     }
 
     const categoryIcons = new Map([
+      ['app-myportal', 'gateway'], ['app-library', 'tools'], ['app-sis', 'staff'],
+      ['app-hpc2', 'labs'], ['app-hpc-docs', 'documents'], ['app-eform', 'documents'],
+      ['app-teams', 'newcomer'], ['app-outlook', 'mail'], ['app-sfs', 'student-finance'],
+      ['svc-reimbursement', 'expenses'], ['svc-transcript', 'documents'], ['svc-travel', 'career'],
+      ['svc-enrollment-cert', 'staff'], ['svc-supervisor-change', 'newcomer'],
       ['academic', 'courses'], ['teach', 'courses'], ['life', 'campus-life'], ['ai', 'labs'],
       ['collab', 'tools'], ['research', 'research'],
     ]);
 
     function rowHtml(entry) {
-      const category = categoryIcons.get(entry.group || entry.groups?.[0]) || 'documents';
+      const category = categoryIcons.get(entry.id) || categoryIcons.get(entry.group || entry.groups?.[0]) || 'documents';
       const name = localized(entry, 'Name');
       const useCase = localized(entry, 'UseCase');
       return `<div class="orow" data-entry-id="${escapeHtml(entry.id)}">`

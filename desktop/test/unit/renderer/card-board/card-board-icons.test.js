@@ -25,3 +25,13 @@ test('personal collections and system widgets have separate bounded icons', () =
   assert.doesNotMatch(collection, /M3\.5 7\.5h6l1\.7 2H20\.5v9\.5h-17z/u,
     'personal categories must not look like folders (DESIGN.md §1.2)');
 });
+
+test('site icons use only local paths, including unknown and inherited keys', () => {
+  const fallback = icons.siteIcon({ category: 'custom' });
+  for (const category of ['__proto__', 'constructor', '<invalid>', 'missing']) {
+    assert.equal(icons.siteIcon({ category }), fallback);
+  }
+  assert.equal(icons.siteIcon({ category: 'learning' }), icons.siteIcon({ category: 'courses' }));
+  assert.match(icons.siteIcon({ category: 'mail' }), /<rect/u);
+  assert.notEqual(icons.siteIcon({ category: 'mail' }), fallback);
+});
