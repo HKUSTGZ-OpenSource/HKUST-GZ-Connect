@@ -179,6 +179,8 @@ async function main() {
     // Verify the computed blur and the reduced-transparency alternative.
     window.webContents.setZoomFactor(1);
     await waitFor(window, 'innerWidth >= 980', 'wide test viewport');
+    const stack = '#campusResources .cb-deck:not([data-stack-count="1"]) .cb-card.is-front';
+    await waitFor(window, `!!document.querySelector('${stack}')`, 'stacked personal categories');
     for (const value of ['reduce', 'no-preference']) {
       await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia',
         { features: [{ name: 'prefers-reduced-transparency', value }] });
@@ -187,15 +189,21 @@ async function main() {
         const crest = document.getElementById('workspaceCrest');
         const buttons = ['.workspace-launch', '.ws-tabs [aria-selected=true]', '#manageResources', '.module-refresh'];
         const materials = buttons.map(selector => getComputedStyle(document.querySelector(selector)).backdropFilter);
-        return { materials, blur: getComputedStyle(head).backdropFilter, mark: !crest.hidden && crest.naturalWidth > 0 };
+        const surfaces = ['${stack}', '.workspace-launch'].map(selector => {
+          const style = getComputedStyle(document.querySelector(selector));
+          return [style.backgroundImage, style.backdropFilter];
+        });
+        return { surfaces, materials, blur: getComputedStyle(head).backdropFilter, mark: !crest.hidden && crest.naturalWidth > 0 };
       })()`);
       assert.equal(surface.mark, true, 'bundled crest must be visible for the reviewed school');
       for (const material of surface.materials) {
         if (value === 'reduce') assert.equal(material, 'none');
         else assert.match(material, /blur\([1-9]/u, 'workspace controls need a real backdrop filter');
       }
-      if (value === 'reduce') assert.equal(surface.blur, 'none');
-      else assert.match(surface.blur, /blur\(20px\)/u);
+      if (value === 'reduce') {
+        assert.equal(surface.blur, 'none');
+        assert.deepEqual(surface.surfaces, [['none', 'none'], ['none', 'none']], 'solid stacked card and action');
+      } else assert.match(surface.blur, /blur\(20px\)/u);
     }
     for (const [name, value] of [['prefers-contrast', 'more'], ['forced-colors', 'active']]) {
       await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name, value }] });

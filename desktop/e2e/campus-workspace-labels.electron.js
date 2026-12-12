@@ -162,9 +162,14 @@ async function main() {
   }
   window.webContents.debugger.attach('1.3');
   await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', {
-    features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+    features: [{ name: 'prefers-reduced-motion', value: 'reduce' },
+      { name: 'prefers-reduced-transparency', value: 'reduce' }],
   });
   assert.equal(await run(`matchMedia('(prefers-reduced-motion: reduce)').matches`), true);
+  assert.equal(await run(`['.primary-navigation', '.primary-tabs .active', '#openManage'].every(selector => {
+    const style = getComputedStyle(document.querySelector(selector));
+    return style.backdropFilter === 'none' && style.backgroundImage === 'none';
+  })`), true, 'reduced transparency removes glass from browser home');
   for (const nextLocale of ['en', 'zh']) {
     locale = nextLocale; await repaint();
     for (const primary of ['workspace', 'catalog']) {
