@@ -99,7 +99,7 @@ zstd = { version = "0.14", optional = true }
 
 [dev-dependencies]
 # Ephemeral loopback HTTPS certificates; never linked into shipped binaries.
-rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "ring"] }
+rcgen = { version = "=0.14.12", default-features = false, features = ["crypto", "ring"] }
 
 [profile.release]
 lto = "thin"
