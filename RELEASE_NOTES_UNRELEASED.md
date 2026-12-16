@@ -144,6 +144,11 @@ This index also retains historical fixes from 2.0.5 and 2.0.6. Consult the tagge
 - On a matching physical campus link, use the reviewed DHCP resolver for the built-in VPN gateway only.
   Other networks retain system resolution; address and certificate checks remain enforced.
 
+## 待发布：课表跨周刷新 / Unreleased: timetable week rollover
+
+- 按校园时间（UTC+8）进入周一后，工作台读取本周课表时不再复用上周未完成的请求。上周的结果晚到也不会覆盖本周课表。
+- Starting at midnight on Monday in campus time (UTC+8), the workspace requests the new week's timetable separately. A late response from the previous week can no longer replace it.
+
 ## 门户读取 / Portal reads
 
 - 门户 API 跟随重定向进入已知学校登录页时，正确提示会话过期并清除课表缓存；用户自行完成

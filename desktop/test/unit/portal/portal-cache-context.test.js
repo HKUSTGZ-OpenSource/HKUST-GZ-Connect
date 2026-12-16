@@ -5,7 +5,7 @@ const { MyPortalDataRuntime } = require('../../../lib/browser/session/browser-se
 
 function deferred() { let resolve; const promise=new Promise(done=>{resolve=done;}); return {promise,resolve}; }
 function observe(promise) { return promise.then(value=>({value}),error=>({error})); }
-function fixture() {
+function fixture({ cacheMs } = {}) {
   const f={partition:'persist:fixture-one',portal:'https://myportal.hkust-gz.edu.cn/',
     now:Date.parse('2027-01-13T00:00:00Z'), waits:[], calls:[], hint:true};
   f.runtime=new MyPortalDataRuntime({
@@ -14,7 +14,7 @@ function fixture() {
       return {status:200,url};
     }})},
     getPartition:()=>f.partition,getPortalUrl:()=>f.portal,
-    getSessionUrlHint:()=>f.hint?f.portal:null,now:()=>f.now,
+    getSessionUrlHint:()=>f.hint?f.portal:null,now:()=>f.now,cacheMs,
     getSources:()=>({schedule:{read:async context=>{
       const number=f.calls.length+1, wait=f.waits.shift();
       const title=`${context.session.partition}:${number}`;
@@ -27,6 +27,78 @@ function fixture() {
   return f;
 }
 const title = snapshot => snapshot.modules.schedule.items[0].title;
+
+test('a pending Sunday snapshot cannot serve Monday, but Monday readers share one new request', async () => {
+  const f = fixture(), pending = deferred();
+  f.now = Date.parse('2026-12-20T15:59:59.999Z');
+  f.waits.push(pending.promise);
+  const sunday = observe(f.runtime.snapshot());
+  f.now++;
+  const monday = f.runtime.snapshot();
+  const shared = f.runtime.snapshot();
+  pending.resolve();
+  const [old, current, follower] = await Promise.all([sunday, monday, shared]);
+  assert.equal(old.error?.code, 'PORTAL_CONTEXT_CHANGED');
+  assert.equal(current.checkedAt, f.now);
+  assert.equal(follower, current);
+  assert.equal(await f.runtime.snapshot(), current);
+  assert.equal(title(await f.runtime.scheduleWeek({ date: '2026-12-27' })), title(current));
+  assert.equal(f.calls.length, 2);
+});
+
+test('completed snapshots and selected weeks agree at Monday midnight in UTC+08', async () => {
+  const f = fixture();
+  f.now = Date.parse('2026-12-20T15:59:59.999Z');
+  const sunday = await f.runtime.snapshot();
+  assert.equal(title(await f.runtime.scheduleWeek({ date: '2026-12-14' })), title(sunday));
+  f.now++;
+  const monday = await f.runtime.snapshot();
+  assert.notEqual(title(monday), title(sunday));
+  const week = await f.runtime.scheduleWeek({ date: '2026-12-21' });
+  assert.equal(week.scheduleWeek.start, f.now);
+  assert.equal(title(week), title(monday));
+  assert.equal(f.calls.length, 2);
+});
+
+test('clock rollback and disabled caching do not replay a future or expired week', async () => {
+  for (const cacheMs of [0, 86_400_000]) {
+    const f = fixture({ cacheMs });
+    const before = await f.runtime.snapshot();
+    const request = { date: '2027-02-03' };
+    const week = await f.runtime.scheduleWeek(request);
+    if (cacheMs) f.now--;
+    assert.notEqual(title(await f.runtime.scheduleWeek(request)), title(week));
+    assert.notEqual(title(await f.runtime.snapshot()), title(before));
+    assert.equal(f.calls.length, 4);
+  }
+});
+
+test('a clock rollback also retires a pending snapshot from the future', async () => {
+  const f = fixture(), pending = deferred();
+  f.waits.push(pending.promise);
+  const old = observe(f.runtime.snapshot());
+  f.now--;
+  const fresh = f.runtime.snapshot();
+  pending.resolve();
+  assert.equal((await old).error?.code, 'PORTAL_CONTEXT_CHANGED');
+  assert.equal((await fresh).checkedAt, f.now);
+  assert.equal(f.calls.length, 2);
+});
+
+test('an invalid clock fails before a portal read and a corrected clock can retry', async t => {
+  const f = fixture(), valid = f.now;
+  const partitions = t.mock.method(f.runtime.electronSession, 'fromPartition');
+  for (const time of [NaN, Infinity, 0, valid + 0.5]) {
+    f.now = time;
+    await assert.rejects(f.runtime.snapshot(), TypeError);
+    await assert.rejects(f.runtime.scheduleWeek({ date: '2027-01-13' }), TypeError);
+  }
+  assert.equal(partitions.mock.callCount(), 0);
+  assert.equal(f.calls.length, 0);
+  f.now = valid;
+  assert.equal((await f.runtime.snapshot()).checkedAt, valid);
+  assert.equal(f.calls.length, 1);
+});
 
 test('invalidation retires pending full snapshots instead of sharing or republishing them', async () => {
   const f=fixture(), pending=deferred(); f.waits.push(pending.promise);

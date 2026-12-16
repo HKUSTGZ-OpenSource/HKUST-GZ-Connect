@@ -18,7 +18,9 @@ const {
 
 const requestBoundaryGates = new WeakMap();
 const DAY_MS = 86_400_000;
+const WEEK_MS = 7 * DAY_MS;
 const CAMPUS_OFFSET_MS = 28_800_000;
+const CAMPUS_MONDAY = Date.UTC(1970, 0, 5) - CAMPUS_OFFSET_MS;
 
 // Constructor-time host configuration is bounded and writes the original Root
 // fields only. It never reads the credential service or creates native resources.
@@ -397,6 +399,12 @@ class BrowserRouteCommandOwner {
   }
 }
 
+// A fixed UTC+08 Monday anchor keeps week keys independent of the host's time
+// zone and daylight saving. Floor also handles dates before the anchor.
+function campusWeekStart(timestamp) {
+  return CAMPUS_MONDAY + Math.floor((timestamp - CAMPUS_MONDAY) / WEEK_MS) * WEEK_MS;
+}
+
 function calendarWeekQuery(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value) ||
       Object.keys(value).some(key => !['date', 'force'].includes(key)) ||
@@ -408,10 +416,9 @@ function calendarWeekQuery(value) {
   if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value.date) {
     throw new TypeError('calendar date is invalid');
   }
-  date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
-  const start = date.getTime() - CAMPUS_OFFSET_MS;
+  const start = campusWeekStart(date.getTime() - CAMPUS_OFFSET_MS);
   return Object.freeze({ date: value.date, force: value.force === true,
-    start, end: start + 7 * DAY_MS });
+    start, end: start + WEEK_MS });
 }
 
 const CAMPUS_REQUEST_FILTER = Object.freeze({
@@ -865,8 +872,6 @@ class BrowserRoutingActivationOwner {
 // Only bounded display projections cross IPC; credentials and raw responses
 // remain owned by Chromium's Session in Main.
 const CAMPUS_DATA_MODULES = Object.freeze(['schedule', 'loans', 'news']);
-const CAMPUS_DATA_DAILY_CACHE_MS = 24 * 60 * 60 * 1_000;
-const CAMPUS_DATA_MAX_CACHE_MS = 7 * CAMPUS_DATA_DAILY_CACHE_MS;
 const CAMPUS_DATA_STATES = Object.freeze([
   'not-authenticated', 'authenticating', 'loading', 'ready', 'empty', 'forbidden',
   'session-expired', 'source-unavailable', 'tunnel-required', 'failed',
@@ -1207,18 +1212,13 @@ const hkustMyPortalSources = Object.freeze({
   catalog: hkustPortalCatalogSource,
   schedule: Object.freeze({
     async read(context) {
-      // Calendar weeks belong to the campus, independent of the host timezone.
-      const campusOffsetMs = 8 * 60 * 60 * 1000;
-      const campusDay = new Date((context.scheduleWeekStart ?? context.checkedAt) + campusOffsetMs);
-      campusDay.setUTCHours(0, 0, 0, 0);
-      campusDay.setUTCDate(campusDay.getUTCDate() - ((campusDay.getUTCDay() + 6) % 7));
-      const start = new Date(campusDay.getTime() - campusOffsetMs);
+      const start = campusWeekStart(context.scheduleWeekStart ?? context.checkedAt);
       // myPortal requests personal categories for one campus day at a time.
       // Its separate seven-day -1000 request is not interchangeable with the
       // personal-event response. A broad personal-category request can return
       // an empty week even while a day in that week contains a course.
       const days = await Promise.all(Array.from({ length: 7 }, async (_, index) => {
-        const dayStart = new Date(start.getTime() + index * DAY_MS);
+        const dayStart = new Date(start + index * DAY_MS);
         const dayEnd = new Date(dayStart.getTime() + DAY_MS - 1_000);
         const payload = await fetchPortalJsonp(context,
           '/calendar/mgr/api/hkust/calendarList.rst', {
@@ -1257,19 +1257,20 @@ const hkustMyPortalSources = Object.freeze({
 class MyPortalDataRuntime {
   constructor({ electronSession, electronNet = null, getPartition, getPortalUrl, getSources = () => ({}),
     getSessionUrlHint = () => null, getProxyLogin = () => null, contextLease = null, now = Date.now,
-    cacheMs = CAMPUS_DATA_DAILY_CACHE_MS, timeoutMs = 8_000 } = {}) {
+    cacheMs = DAY_MS, timeoutMs = 8_000 } = {}) {
     if (!electronSession || typeof electronSession.fromPartition !== 'function' ||
         typeof getPartition !== 'function' || typeof getPortalUrl !== 'function' ||
         typeof getSources !== 'function' || typeof getSessionUrlHint !== 'function' ||
         typeof getProxyLogin !== 'function' || typeof now !== 'function') {
       throw new TypeError('myPortal data runtime dependencies are incomplete');
     }
-    if (!Number.isSafeInteger(cacheMs) || cacheMs < 0 || cacheMs > CAMPUS_DATA_MAX_CACHE_MS ||
+    if (!Number.isSafeInteger(cacheMs) || cacheMs < 0 || cacheMs > WEEK_MS ||
         !Number.isSafeInteger(timeoutMs) || timeoutMs < 500 || timeoutMs > 30_000) {
       throw new TypeError('myPortal data runtime timing is invalid');
     }
     Object.assign(this, { electronSession, electronNet, getPartition, getPortalUrl, getSources, getSessionUrlHint,
-      getProxyLogin, now, cacheMs, timeoutMs });
+      getProxyLogin, cacheMs, timeoutMs });
+    this.now = () => campusDataTimestamp(now(), 'checkedAt');
     this.cached = null;
     this.inflight = null;
     this.calendarCache = new Map();
@@ -1315,8 +1316,8 @@ class MyPortalDataRuntime {
     if (!current) throw Object.assign(new Error('portal data context changed'), { code: 'PORTAL_CONTEXT_CHANGED' });
   }
 
-  cacheFresh(value) {
-    const age = this.now() - value?.checkedAt;
+  cacheFresh(value, now = this.now()) {
+    const age = now - value?.checkedAt;
     return Number.isFinite(age) && age >= 0 && age < this.cacheMs;
   }
 
@@ -1344,11 +1345,10 @@ class MyPortalDataRuntime {
     return Object.freeze({ state: 'unknown', sessionUrl: portalUrl });
   }
 
-  async readNow({ moduleId = null, scheduleWeekStart = null } = {}) {
+  async readNow({ moduleId = null, scheduleWeekStart = null, checkedAt = this.now() } = {}) {
     if (moduleId !== null && !CAMPUS_DATA_MODULES.includes(moduleId)) {
       throw new TypeError('campus data module refresh is invalid');
     }
-    const checkedAt = this.now();
     const requestContext = this.captureContext();
     const { portalUrl, partition } = requestContext;
     if (portalUrl === null) {
@@ -1438,33 +1438,36 @@ class MyPortalDataRuntime {
   async snapshot({ force = false } = {}) {
     const context = this.captureContext();
     const now = this.now();
-    const weekKey = timestamp => calendarWeekQuery({ date: new Date(timestamp + 28_800_000).toISOString().slice(0, 10) }).start;
-    if (!force && this.cached && this.cacheFresh(this.cached) &&
-        weekKey(now) === weekKey(this.cached.checkedAt)) return this.cached;
-    if (!force && this.inflight) return this.inflight;
-    return this.readSnapshot(context);
+    const weekStart = campusWeekStart(now);
+    if (!force && this.cached && this.cacheFresh(this.cached, now) &&
+        this.cached.checkedAt >= weekStart) return this.cached;
+    // Share pending reads only within this week and never across a clock rollback.
+    if (!force && this.inflight && this.inflight.checkedAt >= weekStart &&
+        this.inflight.checkedAt <= now) return this.inflight.promise;
+    return this.readSnapshot(context, null, now);
   }
 
   async refreshSchedule() {
     const context = this.captureContext();
-    if (this.inflight) await this.inflight;
+    if (this.inflight) await this.inflight.promise;
     this.assertContext(context);
     return this.readSnapshot(context, 'schedule');
   }
 
-  async readSnapshot(context, moduleId = null) {
+  async readSnapshot(context, moduleId = null, checkedAt = this.now()) {
     this.assertContext(context);
     // A new source read supersedes prior week requests, including late denials.
     this.calendarEpoch++;
     context = this.captureContext();
     this.calendarCache.clear(); this.calendarInflight.clear();
-    const operation = this.readNow({ moduleId }).then(value => {
+    const operation = { checkedAt };
+    operation.promise = this.readNow({ moduleId, checkedAt }).then(value => {
       const accepted = this.acceptDataResult(context, value);
       if (accepted && this.inflight === operation) this.cached = value;
       return value;
     });
     this.inflight = operation;
-    try { return await operation; }
+    try { return await operation.promise; }
     finally { if (this.inflight === operation) this.inflight = null; }
   }
 
@@ -1489,12 +1492,12 @@ class MyPortalDataRuntime {
   }
 
   async readWeek(context, query) {
-    if (this.inflight) await this.inflight;
+    if (this.inflight) await this.inflight.promise;
     this.assertContext(context);
     if (!query.force && this.cached?.sessionState === 'authenticated' &&
         ['ready', 'empty'].includes(this.cached.modules.schedule.state) &&
         this.cacheFresh(this.cached) &&
-        calendarWeekQuery({ date: new Date(this.cached.checkedAt + 28_800_000).toISOString().slice(0, 10) }).start === query.start) {
+        campusWeekStart(this.cached.checkedAt) === query.start) {
       return Object.freeze({ ...this.cached, scheduleWeek: { start: query.start, end: query.end } });
     }
     const result = await this.readNow({ moduleId: 'schedule', scheduleWeekStart: query.start });
