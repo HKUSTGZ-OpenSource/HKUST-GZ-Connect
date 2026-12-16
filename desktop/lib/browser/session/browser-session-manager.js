@@ -9,18 +9,18 @@ const { buildDomainRoutePac, resolveDomainRouteForUrl } = require('../../routing
 const { isUnsafeBrowserTargetUrl } = require('../../routing/policy/host-safety');
 const { normalizeRuleHost } = require('../../routing/rules/routing-rule-store');
 const {
-  hkustPortalCatalogSource,
+  CAMPUS_OFFSET_MS,
+  DAY_MS,
+  WEEK_MS,
+  campusWeekStart,
+  hkustMyPortalSources,
   normalizePortalCatalog,
+  projectPortalList,
   portalCatalogState,
-  readPortalResponseWithinDeadline,
   portalSessionTransport,
 } = require('./myportal-catalog');
 
 const requestBoundaryGates = new WeakMap();
-const DAY_MS = 86_400_000;
-const WEEK_MS = 7 * DAY_MS;
-const CAMPUS_OFFSET_MS = 28_800_000;
-const CAMPUS_MONDAY = Date.UTC(1970, 0, 5) - CAMPUS_OFFSET_MS;
 
 // Constructor-time host configuration is bounded and writes the original Root
 // fields only. It never reads the credential service or creates native resources.
@@ -397,12 +397,6 @@ class BrowserRouteCommandOwner {
       throw error;
     }
   }
-}
-
-// A fixed UTC+08 Monday anchor keeps week keys independent of the host's time
-// zone and daylight saving. Floor also handles dates before the anchor.
-function campusWeekStart(timestamp) {
-  return CAMPUS_MONDAY + Math.floor((timestamp - CAMPUS_MONDAY) / WEEK_MS) * WEEK_MS;
 }
 
 function calendarWeekQuery(value) {
@@ -871,6 +865,8 @@ class BrowserRoutingActivationOwner {
 // Personal campus-data reads deliberately share the Campus Browser partition.
 // Only bounded display projections cross IPC; credentials and raw responses
 // remain owned by Chromium's Session in Main.
+const MAX_CAMPUS_URL_LENGTH = 2_048;
+const MAX_TIMESTAMP_MS = 8_640_000_000_000_000; // ECMAScript Date time-value limit.
 const CAMPUS_DATA_MODULES = Object.freeze(['schedule', 'loans', 'news']);
 const CAMPUS_DATA_STATES = Object.freeze([
   'not-authenticated', 'authenticating', 'loading', 'ready', 'empty', 'forbidden',
@@ -887,20 +883,20 @@ function campusDataText(value, name, { maxLength = 240, optional = false } = {})
   return result;
 }
 
-function campusDataUrl(value, name, { optional = false } = {}) {
+function parseCampusDataUrl(value, name, { optional = false } = {}) {
   if (optional && (value == null || value === '')) return null;
-  const text = campusDataText(value, name, { maxLength: 2048 });
+  const text = campusDataText(value, name, { maxLength: MAX_CAMPUS_URL_LENGTH });
   let parsed;
   try { parsed = new URL(text); } catch { throw new TypeError(`${name} is invalid`); }
   if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
     throw new TypeError(`${name} must be a credential-free HTTPS URL`);
   }
-  return parsed.href;
+  return parsed;
 }
 
 function campusDataTimestamp(value, name, { optional = false } = {}) {
   if (optional && value == null) return null;
-  if (!Number.isSafeInteger(value) || value <= 0 || !Number.isFinite(new Date(value).getTime())) {
+  if (!Number.isSafeInteger(value) || value <= 0 || value > MAX_TIMESTAMP_MS) {
     throw new TypeError(`${name} must be a positive millisecond timestamp`);
   }
   return value;
@@ -910,10 +906,13 @@ function campusDataItem(value, moduleId, index) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new TypeError(`${moduleId}.items[${index}] must be an object`);
   }
+  const url = parseCampusDataUrl(value.url, `${moduleId} item URL`, { optional: true })?.href ?? null;
+  // Percent-encoding can expand a short Unicode input beyond the IPC limit.
+  if (url?.length > MAX_CAMPUS_URL_LENGTH) throw new TypeError('campus item URL is too long');
   const base = {
     id: campusDataText(value.id, `${moduleId} item id`, { maxLength: 96 }),
     title: campusDataText(value.title, `${moduleId} item title`),
-    url: campusDataUrl(value.url, `${moduleId} item URL`, { optional: true }),
+    url,
   };
   if (moduleId === 'schedule') {
     const startsAt = campusDataTimestamp(value.startsAt, 'schedule startsAt');
@@ -943,24 +942,25 @@ function campusDataItem(value, moduleId, index) {
 }
 
 function normalizeCampusDataModule(value, moduleId) {
+  const { state, items: sourceItems, stale } = value ?? {};
   if (!CAMPUS_DATA_MODULES.includes(moduleId) || !value || typeof value !== 'object' ||
-      Array.isArray(value) || !CAMPUS_DATA_STATES.includes(value.state) ||
-      !Array.isArray(value.items) || value.items.length > 64) {
+      Array.isArray(value) || !CAMPUS_DATA_STATES.includes(state)) {
     throw new TypeError(`${moduleId} campus data projection is invalid`);
   }
-  const items = value.items.map((item, index) => campusDataItem(item, moduleId, index));
-  if (value.state === 'ready' && items.length === 0) {
+  const items = projectPortalList(sourceItems, 64, `${moduleId} items are invalid`,
+    (item, index) => campusDataItem(item, moduleId, index));
+  if (state === 'ready' && items.length === 0) {
     throw new TypeError(`${moduleId}.ready must contain at least one item`);
   }
-  if (value.state !== 'ready' && items.length !== 0 && value.stale !== true) {
+  if (state !== 'ready' && items.length !== 0 && stale !== true) {
     throw new TypeError(`${moduleId} non-ready data must be explicitly stale`);
   }
   return Object.freeze({
-    state: value.state,
+    state,
     source: campusDataText(value.source || 'none', `${moduleId}.source`, { maxLength: 80 }),
     fetchedAt: campusDataTimestamp(value.fetchedAt, `${moduleId}.fetchedAt`, { optional: true }),
-    stale: value.stale === true,
-    items: Object.freeze(items),
+    stale: stale === true,
+    items,
   });
 }
 
@@ -976,12 +976,13 @@ function campusDataSnapshot(sessionState, checkedAt, portalUrl, modules, catalog
     schemaVersion: 1,
     checkedAt: campusDataTimestamp(checkedAt, 'checkedAt'),
     // Only explicit null represents a Profile with no configured portal.
-    portalUrl: portalUrl === null ? null : campusDataUrl(portalUrl, 'portalUrl'),
+    portalUrl: portalUrl === null ? null : parseCampusDataUrl(portalUrl, 'portalUrl').href,
     sessionState,
-    catalog: normalizePortalCatalog(catalog),
-    modules: Object.freeze(Object.fromEntries(CAMPUS_DATA_MODULES.map((moduleId) => [
-      moduleId, normalizeCampusDataModule(modules[moduleId], moduleId),
-    ]))),
+    // Only normalized, deeply frozen results from the source boundary or a
+    // prior authenticated snapshot reach this private assembly step. Never
+    // treat a source's own Object.freeze as validation.
+    catalog,
+    modules: Object.freeze(modules),
   });
 }
 
@@ -1001,8 +1002,35 @@ function campusDataSignedOutModules(checkedAt) {
   };
 }
 
+function portalFailureState(error) {
+  switch (error?.code) {
+    case 'PORTAL_SESSION_EXPIRED': return 'session-expired';
+    case 'PORTAL_FORBIDDEN': return 'forbidden';
+    case 'PORTAL_TUNNEL_REQUIRED': return 'tunnel-required';
+    default: return 'failed';
+  }
+}
+
+async function readCampusModule(id, source, context) {
+  if (typeof source?.read !== 'function') {
+    return campusDataModuleState('source-unavailable', id, 'official-api-not-configured', context.checkedAt);
+  }
+  try {
+    const data = await source.read(Object.freeze({ ...context, moduleId: id }));
+    return normalizeCampusDataModule(data, id);
+  } catch (error) {
+    return campusDataModuleState(portalFailureState(error), id, 'official-api', context.checkedAt);
+  }
+}
+
+async function readCampusCatalog(source, context) {
+  if (typeof source?.read !== 'function') return portalCatalogState('source-unavailable', context.checkedAt);
+  try { return normalizePortalCatalog(await source.read(context)); }
+  catch (error) { return portalCatalogState(portalFailureState(error), context.checkedAt); }
+}
+
 function myPortalRoot(value) {
-  const parsed = new URL(campusDataUrl(value, 'portal URL'));
+  const parsed = parseCampusDataUrl(value, 'portal URL');
   parsed.pathname = '/';
   parsed.search = '';
   parsed.hash = '';
@@ -1020,104 +1048,6 @@ function myPortalLoginRedirect(response, portalUrl) {
   } catch { return true; }
 }
 
-const HKUST_PORTAL_ORIGIN = 'https://myportal.hkust-gz.edu.cn';
-const MAX_PORTAL_RESPONSE_BYTES = 512 * 1024;
-
-function portalSourceError(code, message) {
-  const error = new Error(message);
-  error.code = code;
-  return error;
-}
-
-function parsePortalJsonp(value) {
-  const text = String(value || '').trim();
-  if (!text || Buffer.byteLength(text, 'utf8') > MAX_PORTAL_RESPONSE_BYTES) {
-    throw portalSourceError('PORTAL_RESPONSE_INVALID', 'portal response is empty or oversized');
-  }
-  if (text.startsWith('{') || text.startsWith('[')) return JSON.parse(text);
-  const open = text.indexOf('(');
-  const close = text.lastIndexOf(')');
-  const callback = open > 0 ? text.slice(0, open).trim() : '';
-  if (!/^[A-Za-z_$][A-Za-z0-9_$.]{0,95}$/u.test(callback) || close <= open) {
-    throw portalSourceError('PORTAL_RESPONSE_INVALID', 'portal JSONP wrapper is invalid');
-  }
-  return JSON.parse(text.slice(open + 1, close));
-}
-
-function portalItems(payload) {
-  if (Array.isArray(payload)) return payload;
-  const preferred = [
-    payload?.data?.list, payload?.data?.rows, payload?.data?.items,
-    payload?.data?.events, payload?.data, payload?.list, payload?.rows,
-    payload?.items, payload?.events,
-  ];
-  for (const value of preferred) {
-    if (Array.isArray(value)) return value;
-  }
-  const total = payload?.data?.total ?? payload?.data?.count ?? payload?.total ?? payload?.count;
-  if (Number(total) === 0) return [];
-  throw portalSourceError('PORTAL_RESPONSE_INVALID', 'portal response has no bounded item list');
-}
-
-function portalScheduleItems(payload) {
-  const roots = portalItems(payload);
-  const nested = roots.flatMap((item) => [
-    item?.list, item?.items, item?.events, item?.schedules, item?.calendarList,
-  ].filter(Array.isArray).flat());
-  if (nested.length) return nested;
-  const direct = roots.filter((item) => portalScheduleField(item,
-    ['title', 'subject', 'name', 'summary', 'eventTitle', 'eventName']));
-  if (direct.length) return direct;
-  if (roots.every((item) => typeof item?.day === 'string' &&
-      typeof item?.isHoliday === 'boolean' && Number.isFinite(item?.teachingWeek))) return [];
-  throw portalSourceError('PORTAL_RESPONSE_INVALID', 'calendar response has no event projection');
-}
-
-function portalField(item, names) {
-  for (const name of names) {
-    const value = item?.[name];
-    if (value !== undefined && value !== null && String(value).trim() !== '') return value;
-  }
-  return null;
-}
-
-function portalScheduleField(item, names) {
-  return portalField(item, names) || portalField(item?.schedule, names);
-}
-
-function portalTimestamp(value, localOffset = null) {
-  if (Number.isFinite(value)) {
-    const number = Number(value);
-    return number > 10_000_000_000 ? Math.trunc(number) : Math.trunc(number * 1000);
-  }
-  const source = String(value || '').trim();
-  if (!source) return null;
-  const calendar = /^(\d{4})-(\d{2})-(\d{2})(?:T|\s|$)/u.exec(source);
-  if (calendar) {
-    const [, year, month, day] = calendar.map(Number);
-    const date = new Date(0);
-    date.setUTCFullYear(year, month - 1, day);
-    if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 ||
-        date.getUTCDate() !== day) return null;
-  }
-  let normalized = source.replace(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})/u, '$1T$2');
-  if (localOffset && /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?)?$/u.test(normalized)) {
-    if (normalized.length === 10) normalized += 'T00:00:00';
-    normalized += localOffset;
-  }
-  const parsed = Date.parse(normalized);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
-}
-
-function portalItemUrl(value, portalUrl) {
-  if (value == null || value === '') return null;
-  try {
-    const parsed = new URL(String(value), portalUrl);
-    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return null;
-    return parsed.href;
-  } catch { return null; }
-}
-
 function portalSessionHint(value, portalUrl) {
   if (typeof value !== 'string' || !value || value.length > 2_048) return null;
   try {
@@ -1128,131 +1058,6 @@ function portalSessionHint(value, portalUrl) {
     return hint.href;
   } catch { return null; }
 }
-
-async function fetchPortalJsonp(context, pathname, query, callback) {
-  const target = new URL(pathname, context.portalUrl);
-  for (const [name, value] of Object.entries(query)) target.searchParams.set(name, String(value));
-  target.searchParams.set('callback', callback);
-  return readPortalResponseWithinDeadline(context, target, async response => {
-    if (response.status === 401) throw portalSourceError('PORTAL_SESSION_EXPIRED', 'portal session expired');
-    if (response.status === 403) throw portalSourceError('PORTAL_FORBIDDEN', 'portal source is forbidden');
-    if (response.status === 0 || (response.status >= 300 && response.status < 400)) {
-      throw portalSourceError('PORTAL_SESSION_EXPIRED', 'portal source redirected outside the portal');
-    }
-    if (response.status < 200 || response.status >= 300) {
-      throw portalSourceError('PORTAL_RESPONSE_INVALID', 'portal source returned an unsupported status');
-    }
-    const length = Number(response.headers?.get?.('content-length') || 0);
-    if (length > MAX_PORTAL_RESPONSE_BYTES) {
-      throw portalSourceError('PORTAL_RESPONSE_INVALID', 'portal response is oversized');
-    }
-    const text = await response.text();
-    if (Buffer.byteLength(text, 'utf8') > MAX_PORTAL_RESPONSE_BYTES) {
-      throw portalSourceError('PORTAL_RESPONSE_INVALID', 'portal response is oversized');
-    }
-    return parsePortalJsonp(text);
-  });
-}
-
-function scheduleProjection(payload, context) {
-  const items = portalScheduleItems(payload);
-  if (!items.length) {
-    return { state: 'empty', source: 'myportal-calendar', fetchedAt: context.checkedAt,
-      stale: false, items: [] };
-  }
-  const projected = items.slice(0, 64).map((item, index) => {
-    const title = portalScheduleField(item,
-      ['title', 'subject', 'name', 'summary', 'eventTitle', 'eventName']);
-    const startsAt = portalTimestamp(portalScheduleField(item,
-      ['startsAt', 'startTime', 'startDate', 'beginTime', 'beginDate', 'fromDate']), '+08:00');
-    const endsAt = portalTimestamp(portalScheduleField(item,
-      ['endsAt', 'endTime', 'endDate', 'finishTime', 'finishDate', 'toDate']), '+08:00');
-    if (!title || !startsAt || !endsAt || endsAt <= startsAt) {
-      throw portalSourceError('PORTAL_RESPONSE_INVALID', 'calendar item schema is unsupported');
-    }
-    return {
-      id: String(portalScheduleField(item, ['id', 'eventId', 'calendarId', 'scheduleId']) || `schedule-${index + 1}`),
-      title: String(title), startsAt, endsAt,
-      location: portalScheduleField(item, ['location', 'place', 'room', 'address']),
-      kind: String(portalScheduleField(item, ['kind', 'type', 'categoryName', 'source']) ||
-        portalField(item?.schedule?.cateGory, ['name', 'shortName']) || 'event'),
-      url: portalItemUrl(portalScheduleField(item,
-        ['url', 'link', 'linkUrl', 'detailUrl']), context.portalUrl),
-    };
-  });
-  return { state: 'ready', source: 'myportal-calendar', fetchedAt: context.checkedAt,
-    stale: false, items: projected };
-}
-
-function newsProjection(payload, context) {
-  const items = portalItems(payload);
-  if (!items.length) {
-    return { state: 'empty', source: 'myportal-news', fetchedAt: context.checkedAt,
-      stale: false, items: [] };
-  }
-  const projected = items.slice(0, 3).map((item, index) => {
-    const title = portalField(item, ['title', 'subject', 'name']);
-    const publishedAt = portalTimestamp(portalField(item,
-      ['publishedAt', 'publishTime', 'publishDate', 'releaseTime', 'date', 'createTime']));
-    if (!title || !publishedAt) {
-      throw portalSourceError('PORTAL_RESPONSE_INVALID', 'news item schema is unsupported');
-    }
-    return {
-      id: String(portalField(item, ['id', 'articleId', 'infoId']) || `news-${index + 1}`),
-      title: String(title), publishedAt, unread: false,
-      url: portalItemUrl(portalField(item,
-        ['linkUrl', 'articleUrl', 'mobileArticleUrl', 'url', 'link']), context.portalUrl),
-    };
-  });
-  return { state: 'ready', source: 'myportal-news', fetchedAt: context.checkedAt,
-    stale: false, items: projected };
-}
-
-const hkustMyPortalSources = Object.freeze({
-  catalog: hkustPortalCatalogSource,
-  schedule: Object.freeze({
-    async read(context) {
-      const start = campusWeekStart(context.scheduleWeekStart ?? context.checkedAt);
-      // myPortal requests personal categories for one campus day at a time.
-      // Its separate seven-day -1000 request is not interchangeable with the
-      // personal-event response. A broad personal-category request can return
-      // an empty week even while a day in that week contains a course.
-      const days = await Promise.all(Array.from({ length: 7 }, async (_, index) => {
-        const dayStart = new Date(start + index * DAY_MS);
-        const dayEnd = new Date(dayStart.getTime() + DAY_MS - 1_000);
-        const payload = await fetchPortalJsonp(context,
-          '/calendar/mgr/api/hkust/calendarList.rst', {
-            _p: 'YXM9MiZ0PTUmZD05NyZwPTEmZj0yMiZtPU4m',
-            queryType: 2,
-            categoryIds: '-3,-2,1,-4',
-            fromDate: dayStart.toISOString(),
-            endDate: dayEnd.toISOString(),
-            type: 0,
-            t: context.checkedAt,
-          }, 'hkustgzConnectSchedule');
-        return scheduleProjection(payload, context);
-      }));
-      const seen = new Set();
-      const items = days.flatMap(day => day.items).filter(item => {
-        const key = JSON.stringify([item.id, item.startsAt, item.endsAt]);
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      }).sort((left, right) => left.startsAt - right.startsAt).slice(0, 64);
-      return { state: items.length ? 'ready' : 'empty', source: 'myportal-calendar',
-        fetchedAt: context.checkedAt, stale: false, items };
-    },
-  }),
-  news: Object.freeze({
-    async read(context) {
-      const payload = await fetchPortalJsonp(context,
-        '/sopplus/_web/customized/getHkustArticleList.jsp', {
-          _p: 'YXQ9NSZwPTEmbT1OJg__', page: 1, pageSize: 3, wybs: 'news',
-        }, 'hkustgzConnectNews');
-      return newsProjection(payload, context);
-    },
-  }),
-});
 
 class MyPortalDataRuntime {
   constructor({ electronSession, electronNet = null, getPartition, getPortalUrl, getSources = () => ({}),
@@ -1356,7 +1161,7 @@ class MyPortalDataRuntime {
         campusDataStateModules('source-unavailable', 'official-api-not-configured', checkedAt),
         portalCatalogState('source-unavailable', checkedAt, 'official-api-not-configured'));
     }
-    const cachedBase = this.cached;
+    const cachedBase = moduleId && this.cached?.sessionState === 'authenticated' ? this.cached : null;
     const proxyLogin = this.getProxyLogin();
     const answerProxyLogin = (info, callback) => {
       this.assertContext(requestContext);
@@ -1393,46 +1198,17 @@ class MyPortalDataRuntime {
       session: targetSession, portalUrl, sessionUrl: probe.sessionUrl,
       checkedAt, timeoutMs: this.timeoutMs, scheduleWeekStart,
     });
-    const errorState = (error) => error?.code === 'PORTAL_SESSION_EXPIRED' ? 'session-expired'
-      : error?.code === 'PORTAL_FORBIDDEN' ? 'forbidden'
-        : error?.code === 'PORTAL_TUNNEL_REQUIRED' ? 'tunnel-required' : 'failed';
-    const requestedModules = moduleId ? [moduleId] : CAMPUS_DATA_MODULES;
-    const baseModules = moduleId && cachedBase?.sessionState === 'authenticated'
-      ? { ...cachedBase.modules }
-      : campusDataStateModules('source-unavailable', 'official-api-not-configured', checkedAt);
-    const entriesPromise = Promise.all(requestedModules.map(async (requestedModuleId) => {
-      const source = sources[requestedModuleId];
-      if (!source || typeof source.read !== 'function') {
-        return [requestedModuleId, campusDataModuleState('source-unavailable', requestedModuleId,
-          'official-api-not-configured', checkedAt)];
-      }
-      try {
-        return [requestedModuleId, normalizeCampusDataModule(
-          await source.read(Object.freeze({ ...context, moduleId: requestedModuleId })),
-          requestedModuleId,
-        )];
-      } catch (error) {
-        return [requestedModuleId, campusDataModuleState(
-          errorState(error), requestedModuleId, 'official-api', checkedAt,
-        )];
-      }
+    const entriesPromise = Promise.all(CAMPUS_DATA_MODULES.map(async id => {
+      const requested = !moduleId || id === moduleId;
+      if (!requested && cachedBase) return [id, cachedBase.modules[id]];
+      return [id, await readCampusModule(id, requested ? sources[id] : null, context)];
     }));
-    const catalogPromise = (async () => {
-      if (moduleId) {
-        return cachedBase?.sessionState === 'authenticated'
-          ? cachedBase.catalog : portalCatalogState('source-unavailable', checkedAt);
-      }
-      if (!sources.catalog || typeof sources.catalog.read !== 'function') {
-        return portalCatalogState('source-unavailable', checkedAt);
-      }
-      try { return normalizePortalCatalog(await sources.catalog.read(context)); }
-      catch (error) { return portalCatalogState(errorState(error), checkedAt); }
-    })();
+    const catalogPromise = moduleId
+      ? cachedBase?.catalog ?? portalCatalogState('source-unavailable', checkedAt)
+      : readCampusCatalog(sources.catalog, context);
     const [entries, catalog] = await Promise.all([entriesPromise, catalogPromise]);
     this.assertContext(requestContext);
-    return campusDataSnapshot(
-      sessionState, checkedAt, portalUrl, { ...baseModules, ...Object.fromEntries(entries) }, catalog,
-    );
+    return campusDataSnapshot(sessionState, checkedAt, portalUrl, Object.fromEntries(entries), catalog);
   }
 
   async snapshot({ force = false } = {}) {
@@ -1494,15 +1270,16 @@ class MyPortalDataRuntime {
   async readWeek(context, query) {
     if (this.inflight) await this.inflight.promise;
     this.assertContext(context);
+    const scheduleWeek = Object.freeze({ start: query.start, end: query.end });
     if (!query.force && this.cached?.sessionState === 'authenticated' &&
         ['ready', 'empty'].includes(this.cached.modules.schedule.state) &&
         this.cacheFresh(this.cached) &&
         campusWeekStart(this.cached.checkedAt) === query.start) {
-      return Object.freeze({ ...this.cached, scheduleWeek: { start: query.start, end: query.end } });
+      return Object.freeze({ ...this.cached, scheduleWeek });
     }
     const result = await this.readNow({ moduleId: 'schedule', scheduleWeekStart: query.start });
     this.assertContext(context);
-    return Object.freeze({ ...result, scheduleWeek: { start: query.start, end: query.end } });
+    return Object.freeze({ ...result, scheduleWeek });
   }
 
   acceptDataResult(context, value) {
