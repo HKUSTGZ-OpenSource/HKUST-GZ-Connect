@@ -229,11 +229,9 @@ function assertSettingsPersistenceAvailable() {
 function routingSettings() { return persistenceRuntime.routingSettings(); }
 function saveSettings(settings) { return persistenceRuntime.saveSettingsWithGuard(settings); }
 function savePassword(pw, username) { return persistenceRuntime.saveCredential(pw, username); }
-function hasStoredCredential() { return vpnCredentialAccess.hasStored(); }
 function hasCredentialForCurrentSession() { return vpnCredentialAccess.hasCredentialForCurrentSession(); }
 function socksPort() { return Number(loadSettingsOrReport().port) || 1080; }
 function clearActiveProxyCredential(expectedGeneration = null) { return proxyAccess.clearActive(expectedGeneration); }
-const clearActiveEngineControl = (expectedGeneration = null) => engineControlRegistry.clear(expectedGeneration);
 const requestActiveEngineControlShutdown = () => engineControlRegistry.shutdown();
 function loadStableProxyCredential() { return proxyAccess.loadStable(); }
 function removeExternalProxySidecar() { return proxyAccess.removeSidecar(); }

@@ -4,7 +4,6 @@ const CARD_BOARD_SCHEMA_VERSION = 1;
 const MAX_CARD_BOARD_PLACEMENTS = 96;
 const MAX_CARD_BOARD_DECKS = 32;
 const MAX_DECK_PLACEMENTS = 16;
-const MAX_CARD_REF_ID_LENGTH = 80;
 
 const BOARD_IDS = Object.freeze(['browser-catalog', 'browser-personal', 'connect']);
 const CARD_KINDS = Object.freeze(['official-category', 'user-collection', 'system-widget']);
@@ -34,9 +33,8 @@ function plainObject(value, name) {
 
 function exactKeys(value, keys, name) {
   const source = plainObject(value, name);
-  const actual = Object.keys(source).sort();
-  const expected = [...keys].sort();
-  if (actual.length !== expected.length || actual.some((key, index) => key !== expected[index])) {
+  const actual = Object.keys(source);
+  if (actual.length !== keys.length || actual.some((key) => !keys.includes(key))) {
     throw new TypeError(`${name} has an invalid schema`);
   }
   return source;
@@ -49,10 +47,13 @@ function safeInteger(value, name, { minimum = 0, maximum = Number.MAX_SAFE_INTEG
   return value;
 }
 
+function isCardRefId(value) {
+  return typeof value === 'string' && CARD_REF_ID.test(value);
+}
+
 function validateCardRef(input) {
   const value = exactKeys(input, ['kind', 'id'], 'card reference');
-  if (!CARD_KIND_SET.has(value.kind) || typeof value.id !== 'string' ||
-      value.id.length > MAX_CARD_REF_ID_LENGTH || !CARD_REF_ID.test(value.id)) {
+  if (!CARD_KIND_SET.has(value.kind) || !isCardRefId(value.id)) {
     throw new TypeError('card reference is invalid');
   }
   if (value.kind === 'system-widget' && !SYSTEM_WIDGET_SET.has(value.id)) {
@@ -81,16 +82,18 @@ function cardBoardSupportsCard(boardId, input) {
   return boardId === 'connect';
 }
 
+function validPlacementFields(value) {
+  return typeof value.placementId === 'string' && PLACEMENT_ID.test(value.placementId) &&
+    BOARD_SET.has(value.boardId) && SIZE_SET.has(value.size) &&
+    typeof value.hidden === 'boolean' &&
+    (value.deckId === null || (typeof value.deckId === 'string' && DECK_ID.test(value.deckId)));
+}
+
 function validatePlacement(input) {
   const value = exactKeys(input, [
     'placementId', 'boardId', 'card', 'deckId', 'order', 'size', 'hidden',
   ], 'card placement');
-  if (typeof value.placementId !== 'string' || !PLACEMENT_ID.test(value.placementId) ||
-      !BOARD_SET.has(value.boardId) || !SIZE_SET.has(value.size) ||
-      typeof value.hidden !== 'boolean' ||
-      (value.deckId !== null && (typeof value.deckId !== 'string' || !DECK_ID.test(value.deckId)))) {
-    throw new TypeError('card placement is invalid');
-  }
+  if (!validPlacementFields(value)) throw new TypeError('card placement is invalid');
   const card = validateCardRef(value.card);
   if (!cardBoardSupportsCard(value.boardId, card)) {
     throw new TypeError('card placement board is invalid');
@@ -109,19 +112,20 @@ function validatePlacement(input) {
   });
 }
 
+function validDeckFields(value) {
+  return typeof value.deckId === 'string' && DECK_ID.test(value.deckId) &&
+    BOARD_SET.has(value.boardId) && Array.isArray(value.placementIds) &&
+    value.placementIds.length >= 2 && value.placementIds.length <= MAX_DECK_PLACEMENTS &&
+    new Set(value.placementIds).size === value.placementIds.length &&
+    value.placementIds.every((id) => typeof id === 'string' && PLACEMENT_ID.test(id)) &&
+    typeof value.activePlacementId === 'string' && value.placementIds.includes(value.activePlacementId);
+}
+
 function validateDeck(input) {
   const value = exactKeys(input, [
     'deckId', 'boardId', 'placementIds', 'activePlacementId', 'order',
   ], 'card deck');
-  if (typeof value.deckId !== 'string' || !DECK_ID.test(value.deckId) ||
-      !BOARD_SET.has(value.boardId) || !Array.isArray(value.placementIds) ||
-      value.placementIds.length < 2 || value.placementIds.length > MAX_DECK_PLACEMENTS ||
-      new Set(value.placementIds).size !== value.placementIds.length ||
-      value.placementIds.some((id) => typeof id !== 'string' || !PLACEMENT_ID.test(id)) ||
-      typeof value.activePlacementId !== 'string' ||
-      !value.placementIds.includes(value.activePlacementId)) {
-    throw new TypeError('card deck is invalid');
-  }
+  if (!validDeckFields(value)) throw new TypeError('card deck is invalid');
   return Object.freeze({
     deckId: value.deckId,
     boardId: value.boardId,
@@ -129,6 +133,14 @@ function validateDeck(input) {
     activePlacementId: value.activePlacementId,
     order: safeInteger(value.order, 'card deck order', { maximum: MAX_CARD_BOARD_PLACEMENTS }),
   });
+}
+
+function boardUnits({ placements, decks }, boardId) {
+  return [
+    ...placements.filter((placement) => placement.boardId === boardId && placement.deckId === null),
+    ...decks.filter((deck) => deck.boardId === boardId),
+  ].sort((left, right) => left.order - right.order ||
+    (left.placementId || left.deckId).localeCompare(right.placementId || right.deckId));
 }
 
 function validateCanonicalLayout(placements, decks) {
@@ -153,10 +165,7 @@ function validateCanonicalLayout(placements, decks) {
     }
   }
   for (const boardId of BOARD_IDS) {
-    const units = [
-      ...placements.filter((placement) => placement.boardId === boardId && placement.deckId === null),
-      ...decks.filter((deck) => deck.boardId === boardId),
-    ].sort((left, right) => left.order - right.order);
+    const units = boardUnits({ placements, decks }, boardId);
     if (units.some((unit, index) => unit.order !== index)) {
       throw new TypeError('card board order is not canonical');
     }
@@ -222,18 +231,20 @@ function emptyCardBoardLayoutDocument() {
 module.exports = {
   BOARD_IDS,
   CARD_BOARD_SCHEMA_VERSION,
-  CARD_KINDS,
   MAX_CARD_BOARD_DECKS,
   MAX_CARD_BOARD_PLACEMENTS,
-  MAX_DECKS: MAX_CARD_BOARD_DECKS,
   MAX_DECK_PLACEMENTS,
-  MAX_PLACEMENTS: MAX_CARD_BOARD_PLACEMENTS,
   SIZE_PRESETS,
   SYSTEM_WIDGET_IDS,
+  boardUnits,
   cardBoardSupportsCard,
   cardRefIdentity,
   emptyCardBoardLayoutDocument,
-  parseCardBoardLayoutDocument: validateCardBoardLayoutDocument,
+  exactKeys,
+  isCardRefId,
+  plainObject,
+  validDeckFields,
+  validPlacementFields,
   validateCardBoardLayoutDocument,
   validateCardRef,
 };

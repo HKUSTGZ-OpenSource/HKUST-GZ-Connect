@@ -119,3 +119,59 @@ test('deleting a user collection retires every placement but preserves other car
     cardRefIdentity(card) === 'official-category:courses'
   )));
 });
+
+test('reconciliation repairs stale decks before appending defaults and leaves the input untouched', () => {
+  const original = structuredClone(createDefaultCardBoardLayout(authority({
+    officialCategoryIds: ['gateway', 'courses', 'research', 'tools'],
+  })));
+  const [gateway, courses, research, , study, expenses] = original.placements;
+  const deck = (deckId, members, order) => ({
+    deckId, order, boardId: members[0].boardId,
+    placementIds: members.map(({ placementId }) => placementId),
+    activePlacementId: members[0].placementId,
+  });
+  const catalog = deck('deck_catalog_1234', [gateway, courses, research], 9);
+  const personal = deck('deck_personal_123', [study, expenses], 100);
+  original.decks.push(catalog, personal, { ...catalog, order: 0 }, null);
+  original.placements.push({ ...courses, placementId: 'placement_duplicate_123' }, null);
+  const before = structuredClone(original);
+  const current = authority({
+    officialCategoryIds: ['courses', 'research', 'tools', 'labs'],
+    userCollectionIds: ['study', 'expenses', 'work'],
+    includeUngroupedFavorites: false,
+  });
+  const repaired = reconcileCardBoardLayout(original, current);
+  assert.deepEqual(original, before);
+  assert.deepEqual(repaired.decks, [
+    { ...personal, order: 0 },
+    { ...catalog, placementIds: [courses.placementId, research.placementId],
+      activePlacementId: courses.placementId, order: 1 },
+  ]);
+  assert.deepEqual(repaired.placements.filter(({ card }) => ['labs', 'work'].includes(card.id))
+    .map(({ card, order }) => [card.id, order]), [['labs', 2], ['work', 1]]);
+  assert.deepEqual(reconcileCardBoardLayout(repaired, current, {
+    randomBytes: () => assert.fail('unchanged defaults must retain their identities'),
+  }), repaired);
+});
+
+test('new default IDs retry collisions, clear entropy and preserve existing placements', () => {
+  const previous = authority({
+    officialCategoryIds: ['courses'], userCollectionIds: [],
+    includeUngroupedFavorites: false, connectWidgetIds: [],
+  });
+  const saved = createDefaultCardBoardLayout(previous, { randomBytes: (size) => Buffer.alloc(size, 1) });
+  const current = { ...previous, officialCategoryIds: ['courses', 'research'] };
+  const buffers = [];
+  const next = reconcileCardBoardLayout(saved, current, { randomBytes: (size) => {
+    const buffer = Buffer.alloc(size, buffers.length + 1);
+    buffers.push(buffer);
+    return buffer;
+  } });
+  assert.equal(buffers.length, 2);
+  assert.ok(buffers.every((buffer) => buffer.every((byte) => byte === 0)));
+  assert.deepEqual(next.placements[0], saved.placements[0]);
+  assert.notEqual(next.placements[1].placementId, next.placements[0].placementId);
+  assert.throws(() => reconcileCardBoardLayout(saved, current, {
+    randomBytes: (size) => Buffer.alloc(size, 1),
+  }), /identity is unavailable/u);
+});
