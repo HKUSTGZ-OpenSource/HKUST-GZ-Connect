@@ -7,16 +7,18 @@ const {
   MAX_CARD_BOARD_PLACEMENTS,
   MAX_DECK_PLACEMENTS,
   SIZE_PRESETS,
+  boardUnits,
   cardBoardSupportsCard,
   cardRefIdentity,
+  exactKeys,
+  plainObject,
   validateCardBoardLayoutDocument,
   validateCardRef,
 } = require('../schema/card-board-contract');
 const {
-  authorityResolvesCard,
   createDefaultCardBoardLayout,
-  defaultBoardForCard,
-  defaultSizeForCard,
+  entropyId,
+  indexCardBoardAuthority,
   normalizeCardBoardAuthority,
   reconcileCardBoardLayout,
 } = require('./card-board-migration');
@@ -24,24 +26,6 @@ const {
 const MAX_CARD_BOARD_OPERATIONS = 128;
 const BOARD_SET = new Set(BOARD_IDS);
 const SIZE_SET = new Set(SIZE_PRESETS);
-
-function plainObject(value, name) {
-  if (!value || typeof value !== 'object' || Array.isArray(value) ||
-      ![Object.prototype, null].includes(Object.getPrototypeOf(value))) {
-    throw new TypeError(`${name} is invalid`);
-  }
-  return value;
-}
-
-function exactKeys(value, keys, name) {
-  const source = plainObject(value, name);
-  const actual = Object.keys(source).sort();
-  const expected = [...keys].sort();
-  if (actual.length !== expected.length || actual.some((key, index) => key !== expected[index])) {
-    throw new TypeError(`${name} has an invalid schema`);
-  }
-  return source;
-}
 
 function indexValue(value) {
   if (!Number.isSafeInteger(value) || value < 0 || value > MAX_CARD_BOARD_PLACEMENTS) {
@@ -129,21 +113,6 @@ function validateOperation(input) {
   }
 }
 
-function cloneDocument(document) {
-  return {
-    schemaVersion: 1,
-    revision: document.revision,
-    placements: document.placements.map((placement) => ({
-      ...placement,
-      card: { ...placement.card },
-    })),
-    decks: document.decks.map((deck) => ({
-      ...deck,
-      placementIds: [...deck.placementIds],
-    })),
-  };
-}
-
 function placementById(state, placementId) {
   const placement = state.placements.find((candidate) => candidate.placementId === placementId);
   if (!placement) throw new Error('card board placement is unavailable');
@@ -156,40 +125,21 @@ function deckById(state, deckId) {
   return deck;
 }
 
-function unitKey(type, value) {
-  return `${type}:${type === 'placement' ? value.placementId : value.deckId}`;
-}
-
-function boardUnits(state, boardId) {
-  return [
-    ...state.placements.filter((placement) => placement.boardId === boardId && placement.deckId === null)
-      .map((placement) => ({ type: 'placement', value: placement })),
-    ...state.decks.filter((deck) => deck.boardId === boardId)
-      .map((deck) => ({ type: 'deck', value: deck })),
-  ].sort((left, right) => left.value.order - right.value.order ||
-    unitKey(left.type, left.value).localeCompare(unitKey(right.type, right.value)));
-}
-
-function assignBoardUnits(state, boardId, units) {
+function assignBoardUnits(units) {
   const unique = new Set();
   units.forEach((unit, order) => {
-    const key = unitKey(unit.type, unit.value);
+    const key = unit.placementId || unit.deckId;
     if (unique.has(key)) throw new Error('card board unit order is duplicated');
     unique.add(key);
-    unit.value.order = order;
+    unit.order = order;
   });
-}
-
-function clampIndex(index, length) {
-  return Math.min(index, length);
 }
 
 function placeTopLevel(state, placement, index) {
   placement.deckId = null;
-  const units = boardUnits(state, placement.boardId)
-    .filter((unit) => !(unit.type === 'placement' && unit.value.placementId === placement.placementId));
-  units.splice(clampIndex(index, units.length), 0, { type: 'placement', value: placement });
-  assignBoardUnits(state, placement.boardId, units);
+  const units = boardUnits(state, placement.boardId).filter((unit) => unit !== placement);
+  units.splice(index, 0, placement);
+  assignBoardUnits(units);
 }
 
 function reorderDeckMembers(state, deck) {
@@ -206,10 +156,9 @@ function reorderDeckMembers(state, deck) {
 function detachPlacement(state, placement) {
   const boardId = placement.boardId;
   if (placement.deckId === null) {
-    const units = boardUnits(state, boardId).filter((unit) =>
-      !(unit.type === 'placement' && unit.value.placementId === placement.placementId));
+    const units = boardUnits(state, boardId).filter((unit) => unit !== placement);
     placement.order = 0;
-    assignBoardUnits(state, boardId, units);
+    assignBoardUnits(units);
     return;
   }
   const deck = deckById(state, placement.deckId);
@@ -224,40 +173,23 @@ function detachPlacement(state, placement) {
   const remaining = placementById(state, deck.placementIds[0]);
   remaining.deckId = null;
   state.decks = state.decks.filter(({ deckId }) => deckId !== deck.deckId);
-  const units = boardUnits(state, boardId)
-    .filter((unit) => !(unit.type === 'placement' && unit.value.placementId === placement.placementId));
-  const remainingUnit = units.findIndex((unit) =>
-    unit.type === 'placement' && unit.value.placementId === remaining.placementId);
-  if (remainingUnit !== -1) units.splice(remainingUnit, 1);
-  units.splice(clampIndex(deckOrder, units.length), 0, { type: 'placement', value: remaining });
-  assignBoardUnits(state, boardId, units);
+  const units = boardUnits(state, boardId).filter((unit) => unit !== placement && unit !== remaining);
+  units.splice(deckOrder, 0, remaining);
+  assignBoardUnits(units);
 }
 
 function removePlacement(state, placement) {
   detachPlacement(state, placement);
   state.placements = state.placements.filter(({ placementId }) =>
     placementId !== placement.placementId);
-  const units = boardUnits(state, placement.boardId);
-  assignBoardUnits(state, placement.boardId, units);
+  assignBoardUnits(boardUnits(state, placement.boardId));
 }
 
 function newIdentity(prefix, state, randomBytes) {
-  const occupied = new Set([
+  return entropyId(prefix, randomBytes, new Set([
     ...state.placements.map(({ placementId }) => placementId),
     ...state.decks.map(({ deckId }) => deckId),
-  ]);
-  for (let attempt = 0; attempt < 32; attempt += 1) {
-    let entropy = randomBytes(12);
-    if (!Buffer.isBuffer(entropy) || entropy.length !== 12) {
-      entropy?.fill?.(0);
-      throw new Error('card board entropy is invalid');
-    }
-    let id;
-    try { id = `${prefix}_${entropy.toString('hex')}`; }
-    finally { entropy.fill(0); entropy = null; }
-    if (!occupied.has(id)) return id;
-  }
-  throw new Error(`card board ${prefix} identity is unavailable`);
+  ]));
 }
 
 function ensureUniqueCard(state, boardId, card) {
@@ -269,7 +201,7 @@ function ensureUniqueCard(state, boardId, card) {
 }
 
 function insertPlacement(state, boardId, card, index, size, randomBytes) {
-  if (!authorityResolvesCard(card, state.authority) || !cardBoardSupportsCard(boardId, card)) {
+  if (!state.resolveCardRef(card) || !cardBoardSupportsCard(boardId, card)) {
     throw new Error('card board card is unavailable on this board');
   }
   ensureUniqueCard(state, boardId, card);
@@ -313,8 +245,7 @@ function applyOperation(state, operation, randomBytes) {
         throw new Error('only visible top-level cards can create a deck');
       }
       const selected = new Set(operation.placementIds);
-      const units = boardUnits(state, operation.boardId).filter((unit) =>
-        unit.type !== 'placement' || !selected.has(unit.value.placementId));
+      const units = boardUnits(state, operation.boardId).filter((unit) => !selected.has(unit.placementId));
       const deck = {
         deckId: newIdentity('deck', state, randomBytes),
         boardId: operation.boardId,
@@ -324,8 +255,8 @@ function applyOperation(state, operation, randomBytes) {
       };
       state.decks.push(deck);
       reorderDeckMembers(state, deck);
-      units.splice(clampIndex(operation.index, units.length), 0, { type: 'deck', value: deck });
-      assignBoardUnits(state, operation.boardId, units);
+      units.splice(operation.index, 0, deck);
+      assignBoardUnits(units);
       break;
     }
     case 'move-into-deck': {
@@ -336,7 +267,7 @@ function applyOperation(state, operation, randomBytes) {
       }
       if (placement.deckId === target.deckId) {
         const members = target.placementIds.filter((id) => id !== placement.placementId);
-        members.splice(clampIndex(operation.index, members.length), 0, placement.placementId);
+        members.splice(operation.index, 0, placement.placementId);
         target.placementIds = members;
         reorderDeckMembers(state, target);
         break;
@@ -345,11 +276,8 @@ function applyOperation(state, operation, randomBytes) {
         throw new Error('card board deck placement limit reached');
       }
       detachPlacement(state, placement);
-      const targetAfterDetach = deckById(state, operation.deckId);
-      targetAfterDetach.placementIds.splice(
-        clampIndex(operation.index, targetAfterDetach.placementIds.length), 0, placement.placementId,
-      );
-      reorderDeckMembers(state, targetAfterDetach);
+      target.placementIds.splice(operation.index, 0, placement.placementId);
+      reorderDeckMembers(state, target);
       break;
     }
     case 'remove-from-deck': {
@@ -389,18 +317,14 @@ function applyOperation(state, operation, randomBytes) {
     }
     case 'restore-default-placement': {
       const placement = placementById(state, operation.placementId);
-      const defaultBoard = defaultBoardForCard(placement.card);
-      if (placement.boardId !== defaultBoard) {
+      const defaults = state.defaults.get(cardRefIdentity(placement.card));
+      if (placement.boardId !== defaults?.boardId) {
         throw new Error('only a default placement can be restored');
       }
       detachPlacement(state, placement);
       placement.hidden = false;
-      placement.size = defaultSizeForCard(placement.card);
-      const defaults = state.defaultCards.filter(({ boardId }) => boardId === defaultBoard)
-        .map(({ card }) => cardRefIdentity(card));
-      const defaultIndex = defaults.indexOf(cardRefIdentity(placement.card));
-      placeTopLevel(state, placement, defaultIndex === -1
-        ? boardUnits(state, defaultBoard).length : defaultIndex);
+      placement.size = defaults.size;
+      placeTopLevel(state, placement, defaults.order);
       break;
     }
     default:
@@ -408,46 +332,35 @@ function applyOperation(state, operation, randomBytes) {
   }
 }
 
-function defaultCardsForAuthority(authority) {
-  return [
-    ...authority.officialCategoryIds.map((id) => ({
-      boardId: 'browser-catalog', card: { kind: 'official-category', id },
-    })),
-    ...authority.userCollectionIds.map((id) => ({
-      boardId: 'browser-personal', card: { kind: 'user-collection', id },
-    })),
-    ...(authority.includeUngroupedFavorites ? [{
-      boardId: 'browser-personal',
-      card: { kind: 'system-widget', id: 'ungrouped-favorites' },
-    }] : []),
-    ...authority.connectWidgetIds.map((id) => ({
-      boardId: 'connect', card: { kind: 'system-widget', id },
-    })),
-  ];
+function assertOperationBatch(operations, randomBytes) {
+  if (!Array.isArray(operations) || !operations.length ||
+      operations.length > MAX_CARD_BOARD_OPERATIONS || typeof randomBytes !== 'function') {
+    throw new TypeError('card board operation batch is invalid');
+  }
 }
 
 function applyCardBoardOperations(document, operations, authorityInput, {
   randomBytes = crypto.randomBytes,
 } = {}) {
-  if (!Array.isArray(operations) || !operations.length ||
-      operations.length > MAX_CARD_BOARD_OPERATIONS || typeof randomBytes !== 'function') {
-    throw new TypeError('card board operation batch is invalid');
-  }
+  assertOperationBatch(operations, randomBytes);
   const authority = normalizeCardBoardAuthority(authorityInput);
   const source = reconcileCardBoardLayout(document, authority, { randomBytes });
-  const state = cloneDocument(source);
-  state.authority = authority;
-  state.defaultCards = defaultCardsForAuthority(authority);
-  for (const input of operations) {
-    const operation = validateOperation(input);
-    applyOperation(state, operation, randomBytes);
-  }
+  return applyToReconciledLayout(source, operations, authority, randomBytes);
+}
+
+function applyToReconciledLayout(source, operations, authority, randomBytes) {
+  const state = {
+    placements: source.placements.map((placement) => ({ ...placement })),
+    decks: source.decks.map((deck) => ({ ...deck, placementIds: [...deck.placementIds] })),
+    ...indexCardBoardAuthority(authority),
+  };
+  for (const input of operations) applyOperation(state, validateOperation(input), randomBytes);
   return validateCardBoardLayoutDocument({
-    schemaVersion: 1,
+    schemaVersion: source.schemaVersion,
     revision: source.revision,
     placements: state.placements,
     decks: state.decks,
-  }, { resolveCardRef: (card) => authorityResolvesCard(card, authority) });
+  }, { resolveCardRef: state.resolveCardRef });
 }
 
 function revisionConflict(expected, actual) {
@@ -462,6 +375,11 @@ function sameDocument(left, right) {
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
+function nextRevision({ revision }) {
+  if (revision === Number.MAX_SAFE_INTEGER) throw new Error('card board revision is exhausted');
+  return revision + 1;
+}
+
 class CardBoardRuntime {
   constructor({ store, randomBytes = crypto.randomBytes } = {}) {
     if (!store || typeof store.read !== 'function' || typeof store.replace !== 'function' ||
@@ -474,73 +392,56 @@ class CardBoardRuntime {
   }
 
   snapshot(authority) {
-    return this.#singleFlight(() => this.#load(authority));
+    return this.#singleFlight(() => this.#load(normalizeCardBoardAuthority(authority)));
   }
 
-  commit(input, authority) {
+  commit(input, authorityInput) {
     return this.#singleFlight(() => {
       const payload = exactKeys(input, ['baseRevision', 'operations'], 'card board commit');
-      if (!Number.isSafeInteger(payload.baseRevision) || payload.baseRevision < 0) {
-        throw new TypeError('card board base revision is invalid');
-      }
-      const loaded = this.#load(authority);
-      const current = loaded.document;
-      if (payload.baseRevision !== current.revision) {
-        throw revisionConflict(payload.baseRevision, current.revision);
-      }
-      const candidate = applyCardBoardOperations(current, payload.operations, authority, {
-        randomBytes: this.randomBytes,
-      });
+      const { current, authority } = this.#prepareMutation(payload.baseRevision, authorityInput);
+      assertOperationBatch(payload.operations, this.randomBytes);
+      const candidate = applyToReconciledLayout(current, payload.operations, authority, this.randomBytes);
       if (sameDocument(candidate, current)) return Object.freeze({ document: current, changed: false });
-      if (current.revision === Number.MAX_SAFE_INTEGER) throw new Error('card board revision is exhausted');
-      const next = validateCardBoardLayoutDocument({
-        ...candidate,
-        revision: current.revision + 1,
-      }, { resolveCardRef: (card) => authorityResolvesCard(card, authority) });
-      this.store.replace(next);
-      return Object.freeze({ document: next, changed: true });
+      return this.#replace(Object.freeze({ ...candidate, revision: nextRevision(current) }));
     });
   }
 
-  reset(input, authority) {
+  reset(input, authorityInput) {
     return this.#singleFlight(() => {
       const payload = exactKeys(input, ['baseRevision'], 'card board reset');
-      if (!Number.isSafeInteger(payload.baseRevision) || payload.baseRevision < 0) {
-        throw new TypeError('card board base revision is invalid');
-      }
-      const current = this.#load(authority).document;
-      if (payload.baseRevision !== current.revision) {
-        throw revisionConflict(payload.baseRevision, current.revision);
-      }
-      if (current.revision === Number.MAX_SAFE_INTEGER) throw new Error('card board revision is exhausted');
-      const next = createDefaultCardBoardLayout(authority, {
+      const { current, authority } = this.#prepareMutation(payload.baseRevision, authorityInput);
+      return this.#replace(createDefaultCardBoardLayout(authority, {
         randomBytes: this.randomBytes,
-        revision: current.revision + 1,
-      });
-      this.store.replace(next);
-      return Object.freeze({ document: next, changed: true });
+        revision: nextRevision(current),
+      }));
     });
+  }
+
+  #prepareMutation(baseRevision, authorityInput) {
+    if (!Number.isSafeInteger(baseRevision) || baseRevision < 0) {
+      throw new TypeError('card board base revision is invalid');
+    }
+    const authority = normalizeCardBoardAuthority(authorityInput);
+    const current = this.#load(authority).document;
+    if (baseRevision !== current.revision) throw revisionConflict(baseRevision, current.revision);
+    return { current, authority };
   }
 
   #load(authority) {
-    normalizeCardBoardAuthority(authority);
     const stored = this.store.read();
     if (stored === null) {
-      const initial = createDefaultCardBoardLayout(authority, { randomBytes: this.randomBytes });
-      this.store.replace(initial);
-      return Object.freeze({ document: initial, changed: true });
+      return this.#replace(createDefaultCardBoardLayout(authority, { randomBytes: this.randomBytes }));
     }
     const reconciled = reconcileCardBoardLayout(stored, authority, { randomBytes: this.randomBytes });
     if (sameDocument(reconciled, stored)) {
-      return Object.freeze({ document: stored, changed: false });
+      return Object.freeze({ document: reconciled, changed: false });
     }
-    if (stored.revision === Number.MAX_SAFE_INTEGER) throw new Error('card board revision is exhausted');
-    const next = validateCardBoardLayoutDocument({
-      ...reconciled,
-      revision: stored.revision + 1,
-    }, { resolveCardRef: (card) => authorityResolvesCard(card, authority) });
-    this.store.replace(next);
-    return Object.freeze({ document: next, changed: true });
+    return this.#replace(Object.freeze({ ...reconciled, revision: nextRevision(stored) }));
+  }
+
+  #replace(document) {
+    this.store.replace(document);
+    return Object.freeze({ document, changed: true });
   }
 
   #singleFlight(callback) {
