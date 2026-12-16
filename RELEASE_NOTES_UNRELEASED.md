@@ -2,8 +2,8 @@
 
 - Status: Current release-history index
 - Owner: Project maintainers
-- Last verified: 2026-12-12
-- Applies to: 2.0.5 through 2.1.0
+- Last verified: 2026-12-16
+- Applies to: 2.0.5 through 2.1.0 and pending changes
 
 ## 2.1.0
 
@@ -13,6 +13,15 @@
 
 The [2.1.0 notes](RELEASE_NOTES_2.1.0.md) cover the new workspace and the combined candidate changes.
 This index also retains historical fixes from 2.0.5 and 2.0.6. Consult the tagged release for installer evidence.
+
+## 待发布：登录与连接操作 / Unreleased: sign-in and connection
+
+- 登录页在小窗口中更紧凑。在账号框按回车可转到密码框，提交时漏填的输入框会自动获得焦点。
+- 连接卡显示开关的操作名称，并可直接查找校园服务。断开后不再保留旧的校园 IP 和延迟趋势。
+- 工作台搜索结果会标出匹配文字。用上下方向键可在搜索框和结果间移动，按 Esc 清除搜索。收藏弹窗打开时，Esc 只关闭弹窗。
+- The sign-in form fits smaller windows. Press Enter in the account field to move to the password. Submitting an incomplete form focuses the missing field.
+- The connection card labels the switch and offers a direct shortcut to campus search. Disconnecting clears the previous campus IP and latency history.
+- Workspace search highlights matching text. Use the up and down arrow keys to move between the field and results, and Escape to clear the search. Escape in the favorites dialog closes only that dialog.
 
 ## 收藏分类 / Favorite categories
 

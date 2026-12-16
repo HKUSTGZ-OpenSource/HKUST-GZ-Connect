@@ -56,3 +56,15 @@ test('highlighting escapes source text before adding bounded mark elements', () 
     .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;'));
   assert.equal(markup, '&lt;<mark>HPC2</mark> &amp; login&gt;');
 });
+
+test('multi-word scored terms preserve source spacing, case and escaped markup', () => {
+  const escape = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  for (const [name, query, expected] of [
+    ['Test Site 1', 'test site 1', '<mark>Test Site 1</mark>'],
+    ['<Enrollment   Certificate> & links', 'Enrollment Certificate', '&lt;<mark>Enrollment   Certificate</mark>&gt; &amp; links'],
+    ['🧑‍💻 HPC2 登录节点', '我想HPC2 登录', '🧑‍💻 <mark>HPC2 登录</mark>节点'],
+  ]) {
+    const { term } = presenter.scoreEntry({ name }, query);
+    assert.equal(presenter.highlight(name, term, escape), expected);
+  }
+});

@@ -170,8 +170,8 @@ $('lgBtn').addEventListener('click', async () => {
     return;
   }
   const u = $('lgUser').value.trim(), p = $('lgPass').value;
-  if (!u) { $('lgErr').textContent = t('login.needAccount'); return; }
-  if (!p) { $('lgErr').textContent = t('login.needPassword'); return; }
+  if (!u) { $('lgErr').textContent = t('login.needAccount'); $('lgUser').focus(); return; }
+  if (!p) { $('lgErr').textContent = t('login.needPassword'); $('lgPass').focus(); return; }
   let saved;
   try {
     saved = await window.api.save({ username: u, password: p, expectedProfileId });
@@ -197,7 +197,14 @@ $('lgBtn').addEventListener('click', async () => {
     $('lgErr').textContent = error?.message || t('login.connectFailed');
   }
 });
-$('lgPass').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('lgBtn').click(); });
+for (const field of [$('lgUser'), $('lgPass')]) {
+  field.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || event.isComposing || event.repeat) return;
+    event.preventDefault();
+    if (field === $('lgUser')) $('lgPass').focus();
+    else $('lgBtn').click();
+  });
+}
 
 // nav + power
 document.querySelectorAll('.nav').forEach((n) => n.addEventListener('click', () => setPage(n.dataset.page)));
@@ -375,7 +382,7 @@ serviceWorkspace = window.campusServiceWorkspace.create({
   onFavoriteEntry: (entry) => favoriteDialogFeature.open(entry),
   onCreateCategory: () => groupDialogFeature.open(),
   onToggleOrganize: () => window.campusCategoryStacks.toggleEdit(),
-  focusPersonalCard: (groupId) => window.campusCategoryStacks.focusCard('user-collection', groupId),
+  focusPersonalCard: window.campusCategoryStacks.focusCard,
 });
 serviceWorkspace.start();
 campusDataFeature = rendererFeatures.mount('campus-data', {
@@ -419,7 +426,7 @@ connectionOverviewFeature = rendererFeatures.mount('connection-overview', {
   },
 });
 usabilityFeature = window.usabilityController.create({ window, document, translate: (key) => t(key), openPage: setPage, clearResourceFilter: () => {
-  if (window.campusCategoryStacks.isEditing()) { window.campusCategoryStacks.cancelEdit(); return; }
-  serviceWorkspace?.clearSearch();
+  if (serviceWorkspace?.isSearching()) serviceWorkspace.clearSearch();
+  else if (window.campusCategoryStacks.isEditing()) window.campusCategoryStacks.cancelEdit();
 }, openResourceManager: () => { setPage('browser'); serviceWorkspace?.setTab('personal', { focus: false }); window.campusCategoryStacks.toggleEdit(); }, openCampusWorkspace: () => window.api.openCampusBrowser() }); usabilityFeature.start();
 init();

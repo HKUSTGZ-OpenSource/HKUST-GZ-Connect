@@ -97,10 +97,35 @@ body:has([data-workspace-surface].active) .titlebar span { color: #40516a; lette
 }
 .ws-search input:focus-visible { outline: 2px solid var(--ws-blue); outline-offset: 3px; border-radius: 4px; }
 .ws-search input::placeholder { color: var(--ws-secondary); }
-.ws-search kbd {
+.ws-search kbd, [data-workspace-surface="control"] .search-heading kbd {
   flex: none; padding: 2px 5px; border: 1px solid #d8dde4;
   border-radius: 5px; color: var(--ws-secondary); font: inherit; font-size: 11px;
 }
+
+/* Search results share the service icons, type and keyboard targets of the catalog. */
+[data-workspace-surface="control"] .search-heading {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px;
+}
+[data-workspace-surface="control"] .search-meta { min-width: 0; overflow-wrap: anywhere; color: var(--ws-secondary); font-size: 13px; }
+[data-workspace-surface="control"] .search-heading .soft-button {
+  display: inline-flex; align-items: center; flex: none; gap: 8px; padding: 6px 10px; font-size: 12px;
+}
+[data-workspace-surface="control"] #searchResults:not(:empty) {
+  padding: 6px; border-radius: var(--radius-card); border: 1px solid var(--ws-line);
+  background: var(--ws-glass); box-shadow: var(--ws-depth); backdrop-filter: var(--ws-blur);
+}
+[data-workspace-surface="control"] .srow { grid-template-columns: minmax(0, 1fr) fit-content(25%) auto auto; gap: 10px; }
+[data-workspace-surface="control"] button.srow {
+  grid-template-columns: auto minmax(0, 1fr) auto; width: 100%; text-align: left;
+  font: inherit; border: 0; background: transparent;
+}
+[data-workspace-surface="control"] .srow:is(:hover,:focus-within) { background: var(--ws-soft); }
+[data-workspace-surface="control"] .srow .orow-name { overflow-wrap: anywhere; }
+[data-workspace-surface="control"] .srow mark { background: #ffefbc; color: inherit; border-radius: 3px; }
+[data-workspace-surface="control"] .srow-region {
+  padding: 3px 8px; border-radius: 7px; color: var(--ws-navy); background: #eaf1fc; font-size: 11px;
+}
+[data-workspace-surface="control"] .srow-aud { color: var(--ws-secondary); font-size: 12px; overflow-wrap: anywhere; }
 
 /* Keep labels and symbols sharp. Each toolbar has one gold action. */
 [data-workspace-surface] :is(.workspace-launch,.secondary-create,.pbtn,.soft-button,.chip,
@@ -314,12 +339,15 @@ body[data-workspace-surface] .workspace-panel { background: none; border: 0; pad
   [data-workspace-surface] .ws-title { grid-column: 1 / -1; }
 }
 @media (max-width: 759px) {
+  [data-workspace-surface="control"] .srow { grid-template-columns: minmax(0, 1fr) auto auto; }
+  [data-workspace-surface="control"] .srow-aud { display: none; }
   [data-workspace-surface] .primary-navigation { align-items: center; padding-bottom: 14px; gap: 8px; }
   [data-workspace-surface] .primary-tabs button { padding: 5px 10px; }
   [data-workspace-surface] .primary-navigation .ws-crest { height: 36px; width: 26px; }
   [data-workspace-surface] .primary-actions { flex-wrap: wrap; }
 }
 @media (max-width: 619px) {
+  [data-workspace-surface="control"] .srow-region { max-width: 78px; text-align: center; }
   .page[data-workspace-surface="control"] { padding: 17px 12px 24px; gap: 14px; }
   [data-workspace-surface] .ws-header { grid-template-columns: minmax(0,1fr); gap: 10px; }
   [data-workspace-surface] .official-main-card .official-main-card-body { padding-inline: 8px; }

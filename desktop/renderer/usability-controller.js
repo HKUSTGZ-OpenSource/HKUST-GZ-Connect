@@ -44,12 +44,15 @@
     }
 
     function start() {
+      document.getElementById('findCampusService').addEventListener('click', focusResourceSearch);
       document.getElementById('openCampusWorkspace').addEventListener('click', () => {
         Promise.resolve(openCampusWorkspace()).then((result) => {
           if (!result?.ok) toast(result?.error || translate('quick.browserOpenFailed'), 'error');
         }).catch(() => toast(translate('quick.browserOpenFailed'), 'error'));
       });
       document.addEventListener('keydown', (event) => {
+        if (event.defaultPrevented || event.isComposing ||
+            document.querySelector('dialog[open], [aria-modal="true"]:not([hidden]):not(dialog)')) return;
         const command = event.metaKey || event.ctrlKey;
         if (command && PAGE_SHORTCUTS[event.key] && !event.altKey) {
           event.preventDefault();
@@ -57,7 +60,8 @@
         } else if (command && event.key.toLowerCase() === 'k' && !event.altKey) {
           event.preventDefault();
           focusResourceSearch();
-        } else if (event.key === 'Escape' && !document.getElementById('dash').hidden) {
+        } else if (event.key === 'Escape' && !document.getElementById('dash').hidden &&
+            document.querySelector('.page[data-page="browser"].active')) {
           clearResourceFilter();
         }
       });
