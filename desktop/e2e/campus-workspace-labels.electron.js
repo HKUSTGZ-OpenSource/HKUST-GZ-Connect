@@ -23,18 +23,30 @@ async function main() {
     { id: 'synthetic-tool', name: 'Synthetic Tool', category: 'tools', route: 'direct', favorite: true, builtin: true, keywords: [], lastOpenedAt: 2 },
     { id: 'synthetic-lab', name: 'Synthetic Lab', category: 'labs', route: 'campus', favorite: false, builtin: true, keywords: [], lastOpenedAt: null },
   ];
+  let displayed = resources;
+  let holdFavorite = false, finishFavorite;
   const controller = new CampusWorkspaceController({
     workspaceFile: path.join(__dirname, '../renderer/campus-workspace.html'),
     workspacePreload: path.join(__dirname, '../lib/browser/workspace/campus-workspace-preload.js'),
     getProfilePresentation: () => ({ schoolName: 'Synthetic School', unverified: !reviewed,
       bundledAssetKey: 'hkustgz-logo' }),
-    getResources: () => resources,
+    getResources: () => displayed,
     getGroups: () => [
       { id: 'group_abcdefghijkl', name: 'Synthetic category', resourceIds: ['synthetic-course'] },
       { id: 'group_mnopqrstuvwx', name: 'Empty category', resourceIds: [] },
     ],
     getLocale: () => locale,
-    onCommand: async command => { commands.push(command); return { ok: true }; },
+    onCommand: async command => {
+      commands.push(command);
+      if (command.command === 'toggle-favorite') {
+        if (holdFavorite && command.resourceId === 'synthetic-course') {
+          return new Promise(resolve => { finishFavorite = resolve; });
+        }
+        const site = resources.find(({ id }) => id === command.resourceId);
+        site.favorite = !site.favorite;
+      }
+      return { ok: true };
+    },
   });
   const window = new BrowserWindow({ width: 1040, height: 740, show: true, webPreferences: {
     session: browserSession, preload: controller.workspacePreload,
@@ -189,9 +201,107 @@ async function main() {
       assert.equal(await run(`!!document.querySelector('#${host} .cb-overlay[open]')`), true, stage);
       await key('Escape');
     }
+    stage = `reduced-motion-search-${locale}`;
+    assert.equal(controller.focus(window.webContents, 'search', 'synthetic'), true);
+    // A matching personal category takes priority over site results.
+    await wait();
+    assert.equal(await run("document.getElementById('searchScreen').hidden"), true);
+    assert.equal(controller.focus(window.webContents, 'search', 'synthetic co'), true);
+    await wait();
+    assert.equal(await run("document.getElementById('searchPager').getAttribute('aria-label')"),
+      locale === 'en' ? 'Search result pages' : '搜索结果页码');
+    assert.equal(await run("getComputedStyle(document.querySelector('#searchGrid .resource-item')).animationName"), 'none');
+    assert.equal(await run("document.activeElement.closest('[data-resource-id]')?.dataset.resourceId"), 'synthetic-course');
+    await key('Return');
+    await key('Tab');
+    assert.equal(await run("document.activeElement.matches('#searchGrid .resource-star')"), true);
+    await key('Return');
+    assert.equal(await run("document.activeElement.matches('#searchGrid .resource-star')"), true,
+      'favorite mutation keeps keyboard focus on the same star after refresh');
+    assert.equal(await run("document.activeElement.classList.contains('active')"), resources[0].favorite);
+    await key('Escape');
+    assert.equal(await run('document.activeElement.id'), 'primaryWorkspace');
   }
+  stage = 'search reorder, removal, and modal ownership';
+  displayed = resources.map(site => ({ ...site, keywords: ['sample'] }));
+  await repaint();
+  assert.equal(controller.focus(window.webContents, 'search', 'sample'), true);
+  await wait();
+  const focused = "document.activeElement.closest('[data-resource-id]')?.dataset.resourceId";
+  assert.equal(await run(focused), 'synthetic-course');
+  holdFavorite = true;
+  await key('Tab');
+  await key('Return');
+  await key('Return');
+  await repaint();
+  await key('Space');
+  assert.equal(commands.length, 5, 'a pending favorite cannot be toggled twice, even across a refresh');
+  assert.equal(await run("document.activeElement.getAttribute('aria-disabled')"), 'true');
+  finishFavorite({ ok: false, error: 'Synthetic rejection' });
+  await wait();
+  assert.equal(await run("document.activeElement.hasAttribute('aria-disabled')"), false);
+  await key('Space');
+  assert.equal(commands.length, 6, 'a failed request permits retry by keyboard');
+  await key('Tab');
+  assert.equal(await run(focused), 'synthetic-tool');
+  finishFavorite({ ok: true });
+  holdFavorite = false;
+  await wait();
+  assert.equal(await run(focused), 'synthetic-tool', 'completing the save must not steal focus');
+  await key('Up');
+  displayed.reverse();
+  await repaint();
+  assert.equal(await run(focused), 'synthetic-course');
+  assert.equal(await run("document.activeElement === document.querySelectorAll('#searchGrid .resource-open')[2]"), true);
+  displayed.pop();
+  await repaint();
+  assert.equal(await run('document.activeElement.id'), 'clearWorkspaceSearch');
+  await key('Down');
+  assert.equal(await run(focused), 'synthetic-lab');
+  await run("document.getElementById('groupDialog').showModal()");
+  await key('Escape');
+  assert.equal(await run("document.getElementById('groupDialog').open"), false);
+  assert.equal(await run("document.getElementById('searchScreen').hidden"), false);
+  displayed = resources;
+  await repaint();
+  assert.equal(await run('document.activeElement.id'), 'clearWorkspaceFilter');
+  await key('Escape');
+  await run("document.getElementById('primaryCatalog').click()"); await wait();
   await run(`document.querySelector('#workspaceCatalogBoardHost .resource-favorite').click()`); await wait();
-  assert.deepEqual(commands.map(({ command }) => command), ['toggle-favorite']);
+  assert.deepEqual(commands.map(({ command }) => command), [
+    'open-resource', 'toggle-favorite', 'open-resource', 'toggle-favorite',
+    'toggle-favorite', 'toggle-favorite', 'toggle-favorite',
+  ]);
+  assert.ok(commands.slice(0, 6).every(({ resourceId }) => resourceId === 'synthetic-course'));
+
+  stage = 'one pending favorite across search, recent and cards';
+  const before = commands.length;
+  const click = async selector => {
+    await run(`document.querySelector('${selector}').click()`);
+    await wait();
+    return commands.length - before;
+  };
+  const courseCard = '#workspaceCatalogBoardHost [data-card-resource-id="synthetic-course"] .resource-favorite';
+  holdFavorite = true;
+  assert.equal(controller.focus(window.webContents, 'search', 'synthetic co'), true);
+  await wait();
+  const calls = [await click('#searchGrid .resource-star')];
+  await repaint();
+  calls.push(await click('#searchGrid .resource-star'));
+  await key('Escape');
+  await click('#primaryRecent');
+  calls.push(await click('#serviceViewGrid [data-resource-id="synthetic-course"] .resource-star'));
+  await click('#primaryCatalog');
+  calls.push(await click(courseCard));
+  assert.deepEqual(calls, [1, 1, 1, 1], 'the same favorite stays pending across workspace views');
+  assert.equal(await click('#workspaceCatalogBoardHost [data-card-resource-id="synthetic-tool"] .resource-favorite'), 2);
+  assert.equal(commands.at(-1).resourceId, 'synthetic-tool', 'another site can save independently');
+  assert.equal(await click(courseCard), 2, 'another save cannot release the pending site');
+  finishFavorite({ ok: false, error: 'Synthetic rejection' });
+  holdFavorite = false;
+  await wait();
+  assert.equal(await click(courseCard), 3, 'a different view can retry a failed favorite');
+  assert.equal(commands.at(-1).resourceId, 'synthetic-course');
   assert.deepEqual(errors, []);
   if (output) fs.writeFileSync(path.join(output, 'receipt.json'), JSON.stringify({ evidence, commands, errors }, null, 2));
   window.webContents.debugger.detach();

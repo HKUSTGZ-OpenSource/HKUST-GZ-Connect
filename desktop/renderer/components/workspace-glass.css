@@ -308,7 +308,7 @@ body[data-workspace-surface] .workspace-panel { background: none; border: 0; pad
 [data-workspace-surface] .week-navigation { margin-block: 12px; }
 [data-workspace-surface] .week-navigation input { background: var(--ws-soft); border-radius: 10px; padding-inline: 10px; }
 [data-workspace-surface] :is(.orow-sub,.module-hint,.resource-route) { color: var(--ws-secondary); }
-[data-workspace-surface] :is(.cb-card-more,.cb-empty-action,.cb-show-all,.resource-favorite,.workspace-launch,.pbtn,.secondary-create,.soft-button,.resource-star,.chip):focus-visible {
+[data-workspace-surface] :is(.cb-card-more,.cb-empty-action,.cb-show-all,.resource-favorite,.workspace-launch,.pbtn,.secondary-create,.soft-button,.resource-open,.resource-star,.pager-button,.chip):focus-visible {
   outline: 2px solid var(--ws-blue); outline-offset: 1px;
 }
 @media (min-width: 980px) {

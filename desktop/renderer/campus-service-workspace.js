@@ -1,15 +1,16 @@
 (function initializeCampusServiceWorkspace(root, factory) {
   const api = factory(
     typeof module !== 'undefined' && module.exports ? require('./campus-search-presenter') : root.campusSearchPresenter,
+    typeof module !== 'undefined' && module.exports ? require('./campus-workspace-model') : root.campusWorkspaceModel,
     typeof module !== 'undefined' && module.exports ? require('./components/card-board/card-board-motion') : root.cardBoardMotion,
     typeof module !== 'undefined' && module.exports ? require('./components/card-board/card-board-icons') : root.cardBoardIcons,
   );
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.campusServiceWorkspace = api;
-})(typeof self !== 'undefined' ? self : globalThis, function campusServiceWorkspaceFactory(searchPresenter, motion, icons) {
+})(typeof self !== 'undefined' ? self : globalThis, function campusServiceWorkspaceFactory(searchPresenter, workspaceModel, motion, icons) {
   'use strict';
 
-  if (!searchPresenter?.scoreEntry || !searchPresenter?.highlight) {
+  if (!searchPresenter?.scoreEntry || !searchPresenter?.highlight || !workspaceModel?.searchNavigation) {
     throw new TypeError('campus service workspace search dependencies are required');
   }
 
@@ -396,19 +397,13 @@
     }
 
     function onSearchKey(event) {
-      if (!searching || event.defaultPrevented || event.isComposing || event.ctrlKey ||
-          event.metaKey || event.altKey || event.shiftKey) return;
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        clearSearch();
-        return;
-      }
-      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-      const stops = [input, ...$('searchResults').querySelectorAll('.orow-open, button.srow')];
-      const index = stops.indexOf(event.target);
-      if (index < 0 || stops.length === 1) return;
+      if (!searching) return;
+      const action = workspaceModel.searchNavigation(event, () =>
+        [input, ...$('searchResults').querySelectorAll('.orow-open, button.srow')]);
+      if (!action) return;
       event.preventDefault();
-      stops[index + (event.key === 'ArrowDown' ? 1 : -1)]?.focus();
+      if (action.clear) clearSearch();
+      else action.next?.focus();
     }
 
     function activateResult(target) {

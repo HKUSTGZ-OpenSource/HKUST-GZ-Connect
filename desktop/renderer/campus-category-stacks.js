@@ -4,8 +4,8 @@
 // Campus Workspace page ("我的分类") and the pinned copy on the Connection
 // page. Official catalog cards live in the Campus Browser window; the main
 // window shows the Official Service Desk instead (DESIGN.md §3–§9).
-(function initializeCampusCategoryBoard(globalScope, cardBoardController, cardBoardModel) {
-  if (!cardBoardController?.create || !cardBoardModel) {
+(function initializeCampusCategoryBoard(globalScope, cardBoardController, cardBoardModel, workspaceModel) {
+  if (!cardBoardController?.create || !cardBoardModel || !workspaceModel) {
     throw new TypeError('campus category board dependencies are required');
   }
 
@@ -16,21 +16,8 @@
   let connectController = null;
   let started = false;
 
-  function personalCategoryProjection(resources, groups, translate) {
-    const favorites = (Array.isArray(resources) ? resources : []).filter(({ favorite }) => favorite === true);
-    const byId = new Map(favorites.map((resource) => [resource.id, resource]));
-    const assigned = new Set();
-    const projected = (Array.isArray(groups) ? groups : []).map((group) => {
-      const items = (Array.isArray(group.resourceIds) ? group.resourceIds : [])
-        .map((id) => byId.get(id)).filter(Boolean);
-      items.forEach(({ id }) => assigned.add(id));
-      return { id: group.id, name: group.name, kind: 'user-collection', items };
-    }).filter(({ id, name }) => typeof id === 'string' && typeof name === 'string' && name.trim());
-    const ungrouped = favorites.filter(({ id }) => !assigned.has(id));
-    if (ungrouped.length) {
-      projected.unshift({ id: 'ungrouped-favorites', name: translate('browser.ungrouped'), kind: 'system-widget', items: ungrouped });
-    }
-    return projected;
+  function personalCategoryProjection(resources, groups, translate = String) {
+    return workspaceModel.personalCategories(resources, groups, translate('browser.ungrouped'));
   }
 
   function categoryTranslationKey(labelKey) {
@@ -40,25 +27,10 @@
 
   // The pinned Connection copy can reference official categories, so its data
   // still projects the reviewed catalog alongside the personal collections.
-  function officialCategoryProjection(resources, translate, workspaceModel) {
+  function officialCategoryProjection(resources, translate) {
     const reviewed = (Array.isArray(resources) ? resources : []).filter(({ reviewed }) => reviewed === true);
-    const gateways = reviewed.filter(({ category }) => category === 'gateway');
-    const projection = workspaceModel.catalogProjection(reviewed);
-    const categories = projection.categories.map((category) => ({
-      id: category.id,
-      name: translate(categoryTranslationKey(category.labelKey)),
-      kind: 'official-category',
-      items: workspaceModel.catalogProjection(reviewed, category.id).items,
-    }));
-    if (gateways.length) {
-      categories.unshift({
-        id: 'gateway',
-        name: translate('browser.gatewayCategory'),
-        kind: 'official-category',
-        items: gateways,
-      });
-    }
-    return categories;
+    return workspaceModel.officialCategories(reviewed, (id, labelKey) =>
+      translate(id === 'gateway' ? 'browser.gatewayCategory' : categoryTranslationKey(labelKey)));
   }
 
   function syncManageButton(editing) {
@@ -156,13 +128,9 @@
     if (!current || !started) return;
     ensureControllers();
     const { resources, groups, translate } = current;
-    personalController.setData({ categories: personalCategoryProjection(resources, groups, translate) });
-    const official = officialCategoryProjection(
-      resources, translate, current.workspaceModel || globalScope?.campusWorkspaceModel,
-    );
-    connectController?.setData({
-      categories: [...official, ...personalCategoryProjection(resources, groups, translate)],
-    });
+    const personal = personalCategoryProjection(resources, groups, translate);
+    personalController.setData({ categories: personal });
+    connectController?.setData({ categories: [...officialCategoryProjection(resources, translate), ...personal] });
   }
 
   function render(options = {}) {
@@ -199,4 +167,5 @@
   if (globalScope) globalScope.campusCategoryStacks = api;
 })(typeof window !== 'undefined' ? window : null,
   typeof module !== 'undefined' && module.exports ? require('./components/card-board/card-board-controller') : globalThis.cardBoardController,
-  typeof module !== 'undefined' && module.exports ? require('./components/card-board/card-board-model') : globalThis.cardBoardModel);
+  typeof module !== 'undefined' && module.exports ? require('./components/card-board/card-board-model') : globalThis.cardBoardModel,
+  typeof module !== 'undefined' && module.exports ? require('./campus-workspace-model') : globalThis.campusWorkspaceModel);

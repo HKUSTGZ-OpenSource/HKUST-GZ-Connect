@@ -32,14 +32,28 @@ test('a custom Profile with no reviewed catalogue retains personal categories', 
 });
 
 test('the official projection still feeds the pinned Connection copy', () => {
-  const workspaceModel = require('../../../renderer/campus-workspace-model');
   const resources = [
     { id: 'portal', name: 'Portal', reviewed: true, category: 'gateway', favorite: false },
     { id: 'sis', name: 'SIS', reviewed: true, category: 'courses', favorite: false },
   ];
-  const official = categoryStacks.officialCategoryProjection(resources, (key) => key, workspaceModel);
+  const official = categoryStacks.officialCategoryProjection(resources, String);
   assert.deepEqual(official.map(({ id }) => id), ['gateway', 'courses']);
   assert.deepEqual(official.map(({ kind }) => kind), ['official-category', 'official-category']);
+});
+
+test('pinned categories classify each reviewed site once, independent of category count', () => {
+  const model = require('../../../renderer/campus-workspace-model');
+  let reads = 0;
+  const resources = model.TASK_CATEGORIES.flatMap(({ id }) => ['a', 'b'].map(suffix => Object.freeze({
+    id: id + suffix, reviewed: true, builtin: false, get category() { reads += 1; return id; },
+  })));
+  const unreviewed = { id: 'unreviewed', reviewed: false, builtin: true,
+    get category() { throw new Error('unreviewed site reached the pinned catalog'); } };
+  const categories = categoryStacks.officialCategoryProjection([...resources, unreviewed], String);
+  assert.deepEqual(categories.map(({ id }) => id), model.TASK_CATEGORIES.map(({ id }) => id));
+  assert.deepEqual(categories.flatMap(({ items }) => items.map(({ id }) => id)), resources.map(({ id }) => id));
+  assert.equal(categories[3].name, 'resources.categoryStudentFinance');
+  assert.equal(reads, resources.length);
 });
 
 test('the main window owns the personal deck board plus the pinned connect copy only', () => {

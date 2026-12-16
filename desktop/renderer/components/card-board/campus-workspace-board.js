@@ -37,46 +37,6 @@
       });
     }
 
-    function officialCategories() {
-      const state = getState();
-      if (!state) return [];
-      const reviewed = state.resources.filter(({ builtin }) => builtin === true);
-      const categories = workspaceModel.catalogProjection(reviewed).categories.map(({ id }) => ({
-        id,
-        name: categoryLabel(id),
-        kind: 'official-category',
-        items: workspaceModel.catalogProjection(reviewed, id).items,
-      }));
-      const gateways = reviewed.filter(({ category }) => category === 'gateway');
-      if (gateways.length) {
-        categories.unshift({ id: 'gateway', name: getText().starter, kind: 'official-category', items: gateways });
-      }
-      return categories;
-    }
-
-    function personalCategories() {
-      const state = getState();
-      if (!state) return [];
-      const favorites = state.resources.filter(({ favorite }) => favorite);
-      const resourceById = new Map(favorites.map((resource) => [resource.id, resource]));
-      const assigned = new Set();
-      const categories = state.groups.map((group) => {
-        const items = group.resourceIds.map((id) => resourceById.get(id)).filter(Boolean);
-        items.forEach(({ id }) => assigned.add(id));
-        return { id: group.id, name: group.name, kind: 'user-collection', items };
-      });
-      const ungrouped = favorites.filter(({ id }) => !assigned.has(id));
-      if (ungrouped.length) {
-        categories.unshift({
-          id: 'ungrouped-favorites',
-          name: getText().ungrouped,
-          kind: 'system-widget',
-          items: ungrouped,
-        });
-      }
-      return categories;
-    }
-
     function syncDocument(nextDocument) {
       if (!nextDocument) return;
       const safe = cardBoardModel.cloneDocument(nextDocument);
@@ -139,8 +99,12 @@
     function render(primaryView) {
       currentPrimaryView = primaryView;
       ensure();
-      catalogBoard.setData({ categories: officialCategories(), query: '' });
-      personalBoard.setData({ categories: personalCategories(), query: '' });
+      const state = getState();
+      const builtins = state?.resources.filter(({ builtin }) => builtin === true) || [];
+      const official = workspaceModel.officialCategories(builtins, categoryLabel);
+      const personal = workspaceModel.personalCategories(state?.resources, state?.groups, getText().ungrouped);
+      catalogBoard.setData({ categories: official, query: '' });
+      personalBoard.setData({ categories: personal, query: '' });
       const cardMode = primaryView !== 'recent';
       byId('workspaceCardBoard').hidden = !cardMode;
       byId('workspaceCardBoardCatalog').hidden = primaryView !== 'catalog';
