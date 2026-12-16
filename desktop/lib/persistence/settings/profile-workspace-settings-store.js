@@ -17,6 +17,8 @@ const {
   protectWindowsFileOwnerOnly,
   verifyWindowsFileOwnerOnly,
 } = require('../../platform/storage/windows-private-file');
+const { exactKeys, positive, sameDocument, sameReceipt } =
+  require('../schema/profile-workspace-documents');
 
 const SETTINGS_TRANSACTION_VERSION = 1;
 const MAX_SETTINGS_TARGET_BYTES = 512 * 1024;
@@ -28,31 +30,6 @@ const TARGET_IDS = Object.freeze([
   'localResources',
 ]);
 const DIGEST = /^[a-f0-9]{64}$/u;
-
-function plainObject(value, name) {
-  if (!value || typeof value !== 'object' || Array.isArray(value) ||
-      Object.getPrototypeOf(value) !== Object.prototype) {
-    throw new TypeError(`${name} must be a plain object`);
-  }
-  return value;
-}
-
-function exactKeys(value, keys, name) {
-  const source = plainObject(value, name);
-  const actual = Object.keys(source).sort();
-  const expected = [...keys].sort();
-  if (actual.length !== expected.length || actual.some((key, index) => key !== expected[index])) {
-    throw new TypeError(`${name} has an invalid schema`);
-  }
-  return source;
-}
-
-function positive(value, name) {
-  if (!Number.isSafeInteger(value) || value <= 0) {
-    throw new TypeError(`${name} must be a positive safe integer`);
-  }
-  return value;
-}
 
 function receipt(value) {
   if (!Buffer.isBuffer(value) || value.length < 1 || value.length > MAX_SETTINGS_TARGET_BYTES) {
@@ -73,10 +50,6 @@ function validateReceipt(value, name) {
     throw new TypeError(`${name} is invalid`);
   }
   return Object.freeze({ present: true, bytes: source.bytes, sha256: source.sha256 });
-}
-
-function sameReceipt(left, right) {
-  return left.present === right.present && left.bytes === right.bytes && left.sha256 === right.sha256;
 }
 
 function validateBinding(value) {
@@ -117,10 +90,6 @@ function bindingFromAuthority(authority) {
     gatewayOrigin: authority.profile.gateway.origin.origin,
     protocolFamily: authority.profile.gateway.protocolFamily,
   });
-}
-
-function sameDocument(left, right) {
-  return JSON.stringify(left) === JSON.stringify(right);
 }
 
 function serializedDocuments(bundle) {

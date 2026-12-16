@@ -19,36 +19,12 @@ const {
   protectWindowsFileOwnerOnly,
   verifyWindowsFileOwnerOnly,
 } = require('../../../platform/storage/windows-private-file');
+const { exactKeys, positive, sameDocument } = require('../../schema/profile-workspace-documents');
 
 const RETIREMENT_INTENT_VERSION = 1;
 const MAX_ROLLBACK_BLOB_BYTES = 64 * 1024;
 const MAX_ROLLBACK_DOCUMENT_BYTES = 64 * 1024;
 const DIGEST = /^[a-f0-9]{64}$/u;
-
-function plainObject(value, name) {
-  if (!value || typeof value !== 'object' || Array.isArray(value) ||
-      Object.getPrototypeOf(value) !== Object.prototype) {
-    throw new TypeError(`${name} must be a plain object`);
-  }
-  return value;
-}
-
-function exactKeys(value, keys, name) {
-  const source = plainObject(value, name);
-  const actual = Object.keys(source).sort();
-  const expected = [...keys].sort();
-  if (actual.length !== expected.length || actual.some((key, index) => key !== expected[index])) {
-    throw new TypeError(`${name} has an invalid schema`);
-  }
-  return source;
-}
-
-function positive(value, name) {
-  if (!Number.isSafeInteger(value) || value <= 0) {
-    throw new TypeError(`${name} must be a positive safe integer`);
-  }
-  return value;
-}
 
 function validateBinding(value) {
   const source = exactKeys(value, [
@@ -82,10 +58,6 @@ function bindingFromState(state) {
     gatewayOrigin: state.gatewayOrigin,
     protocolFamily: state.protocolFamily,
   };
-}
-
-function sameDocument(left, right) {
-  return JSON.stringify(left) === JSON.stringify(right);
 }
 
 function stateDigest(state) {

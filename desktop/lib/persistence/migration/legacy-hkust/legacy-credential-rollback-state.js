@@ -6,6 +6,7 @@ const {
   validateProfileId,
   validateProtocolFamily,
 } = require('../../../profiles/schema/school-profile-schema');
+const { exactKeys, positive } = require('../../schema/profile-workspace-documents');
 
 const LEGACY_CREDENTIAL_ROLLBACK_VERSION = 1;
 const LEGACY_CREDENTIAL_FORMAT = 'safe_storage_password_v1';
@@ -18,31 +19,6 @@ const RETIREMENT_REASONS = Object.freeze([
 ]);
 const DIGEST = /^[a-f0-9]{64}$/u;
 const MAX_LEGACY_CREDENTIAL_BYTES = 64 * 1024;
-
-function plainObject(value, name) {
-  if (!value || typeof value !== 'object' || Array.isArray(value) ||
-      Object.getPrototypeOf(value) !== Object.prototype) {
-    throw new TypeError(`${name} must be a plain object`);
-  }
-  return value;
-}
-
-function exactKeys(value, keys, name) {
-  const source = plainObject(value, name);
-  const actual = Object.keys(source).sort();
-  const expected = [...keys].sort();
-  if (actual.length !== expected.length || actual.some((key, index) => key !== expected[index])) {
-    throw new TypeError(`${name} has an invalid schema`);
-  }
-  return source;
-}
-
-function positive(value, name) {
-  if (!Number.isSafeInteger(value) || value <= 0) {
-    throw new TypeError(`${name} must be a positive safe integer`);
-  }
-  return value;
-}
 
 function validateLegacyCredentialRollbackState(value) {
   const source = exactKeys(value, [

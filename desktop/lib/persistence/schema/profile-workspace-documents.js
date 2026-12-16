@@ -27,12 +27,14 @@ function plainObject(value, name) {
   return value;
 }
 
-function exactKeys(value, keys, name) {
+// Object.keys returns distinct enumerable string keys. Check the count before
+// testing membership in the small, fixed schemas, without sorting untrusted keys.
+function exactKeys(value, keys, name, mismatch = 'has an invalid schema') {
   const source = plainObject(value, name);
-  const actual = Object.keys(source).sort();
-  const expected = [...keys].sort();
-  if (actual.length !== expected.length || actual.some((key, index) => key !== expected[index])) {
-    throw new TypeError(`${name} has an invalid schema`);
+  const actual = Object.keys(source);
+  const expected = [...keys];
+  if (actual.length !== expected.length || actual.some((key) => !expected.includes(key))) {
+    throw new TypeError(`${name} ${mismatch}`);
   }
   return source;
 }
@@ -42,6 +44,15 @@ function positive(value, name) {
     throw new TypeError(`${name} must be a positive safe integer`);
   }
   return value;
+}
+
+function sameReceipt(left, right) {
+  return left.present === right.present && left.bytes === right.bytes && left.sha256 === right.sha256;
+}
+
+// Bindings and state documents have already been projected into canonical field order.
+function sameDocument(left, right) {
+  return JSON.stringify(left) === JSON.stringify(right);
 }
 
 function boolean(value, name) {
@@ -201,6 +212,11 @@ function validateLocalResourcesDocument(value) {
 
 module.exports = {
   PROFILE_WORKSPACE_DOCUMENT_VERSION,
+  exactKeys,
+  plainObject,
+  positive,
+  sameDocument,
+  sameReceipt,
   validateGlobalSettingsDocument,
   validateGlobalUpdateStateDocument,
   validateLocalResourcesDocument,
