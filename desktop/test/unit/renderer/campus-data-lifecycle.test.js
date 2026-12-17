@@ -349,3 +349,45 @@ test('a cached empty catalog on the weekly response cannot clear newer entries',
     assert.deepEqual(h.published, [ready.catalog]);
   } finally { h.feature.dispose(); }
 });
+
+test('a schedule breakpoint paints once outside ResizeObserver and never after disposal', () => {
+  const h = harness(), body = h.nodes.get('scheduleBody'), frames = new Map();
+  let next = 0;
+  h.win.requestAnimationFrame = fn => { frames.set(++next, fn); return next; };
+  h.win.cancelAnimationFrame = id => frames.delete(id);
+  h.feature.start();
+  const resize = width => {
+    body.clientWidth = width;
+    h.observers[0].callback([{ contentRect: { width } }]);
+  };
+  resize(800); resize(900);
+  assert.equal(body.shell.dataset.weekSize, 'mini');
+  assert.equal(frames.size, 1);
+  frames.get(next)(); frames.clear();
+  assert.equal(body.shell.dataset.weekSize, 'full');
+  assert.equal(body.shell.dataset.state, 'loading');
+  assert.match(body.innerHTML, /workspace.scheduleLoadingWeek/);
+  resize(400);
+  const queued = frames.get(next);
+  h.feature.dispose();
+  assert.equal(frames.size, 0);
+  queued();
+  assert.equal(body.innerHTML, '');
+});
+
+test('a queued schedule resize uses the current loading state after clearing a ready week', async () => {
+  const h = harness(), body = h.nodes.get('scheduleBody');
+  let frame;
+  h.win.requestAnimationFrame = fn => { frame = fn; return 1; };
+  try {
+    h.feature.start();
+    h.load.resolve(value()); await h.feature.load();
+    assert.equal(body.shell.dataset.state, 'ready');
+    body.clientWidth = 800;
+    h.observers[0].callback([{ contentRect: { width: body.clientWidth } }]);
+    h.feature.clearDisplay(true);
+    frame();
+    assert.equal(body.shell.dataset.state, 'loading');
+    assert.match(body.innerHTML, /workspace.scheduleLoadingWeek/);
+  } finally { h.feature.dispose(); }
+});

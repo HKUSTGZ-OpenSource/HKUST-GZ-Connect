@@ -2,8 +2,8 @@
 
 - Status: Current release-history index
 - Owner: Project maintainers
-- Last verified: 2026-12-12
-- Applies to: 2.0.5 through 2.1.0
+- Last verified: 2026-12-17
+- Applies to: 2.0.5 through 2.1.0 and pending changes
 
 ## 2.1.0
 
@@ -13,6 +13,24 @@
 
 The [2.1.0 notes](RELEASE_NOTES_2.1.0.md) cover the new workspace and the combined candidate changes.
 This index also retains historical fixes from 2.0.5 and 2.0.6. Consult the tagged release for installer evidence.
+
+## 待发布：登录与连接操作 / Unreleased: sign-in and connection
+
+- 登录页在小窗口中更紧凑。在账号框按回车可转到密码框，提交时漏填的输入框会自动获得焦点。
+- 连接卡显示开关的操作名称，并可直接查找校园服务。断开后不再保留旧的校园 IP 和延迟趋势。
+- 工作台搜索结果会标出匹配文字。用上下方向键可在搜索框和结果间移动，按 Esc 清除搜索。收藏弹窗打开时，Esc 只关闭弹窗。
+- 在浏览器主页搜索校园服务时，焦点会落到首条结果。用上下方向键移动，按 Esc 返回原来的工作台标签。切换收藏、刷新数据或调整窗口大小后，只要服务仍在结果中，焦点就会留在原处。左右方向键不会翻动后台的“最近使用”列表。
+- 浏览器主页保存收藏时，在搜索结果、最近使用或分类卡片中重复点击同一网站的星标，只会提交一次。其他网站仍可独立收藏。
+- The sign-in form fits smaller windows. Press Enter in the account field to move to the password. Submitting an incomplete form focuses the missing field.
+- The connection card labels the switch and offers a direct shortcut to campus search. Disconnecting clears the previous campus IP and latency history.
+- Workspace search highlights matching text. Use the up and down arrow keys to move between the field and results, and Escape to clear the search. Escape in the favorites dialog closes only that dialog.
+- On the browser home page, campus search focuses the first result. Use the up and down arrow keys to move and Escape to return to the previous workspace tab. Toggling a favorite, refreshing results or resizing the window keeps focus on the same service while it is available. Left and right arrows leave the hidden Recently Used list on its original page.
+- While a favorite is being saved on the browser home page, clicking the same site’s star in search results, Recently Used or a category card submits only one change. You can still save other sites.
+
+## 待发布的工作台改进 / Unreleased workspace improvements
+
+- 调整窗口大小或收到相同的工作台数据时，已展开的分类列表会保留阅读位置和键盘焦点。“最近使用”重新排序后，焦点会跟随仍在列表中的网站和对应按钮。迟到的布局读取结果不会覆盖更新的排列。
+- Resizing or receiving unchanged workspace data keeps the expanded category open and preserves its scroll position and keyboard focus. When Recently Used reorders, focus follows the same site and button while available. Late layout reads no longer overwrite newer arrangements.
 
 ## 收藏分类 / Favorite categories
 

@@ -72,6 +72,18 @@
       : [{ type: 'move-placement', placementId: sourcePlacementId, boardId: source.boardId, index }];
   }
 
+  // Keep the latest resource objects for actions. Only fields consumed by the
+  // card and its detail view can require repainting (recency belongs to Recent).
+  function sameCard(card, previous) {
+    return card.name === previous.name && card.items.length === previous.items.length &&
+      card.items.every((item, i) => {
+        const old = previous.items[i];
+        return old.id === item.id && old.name === item.name && old.category === item.category &&
+          old.favorite === item.favorite && old.route === item.route && old.url === item.url &&
+          old.reviewed === item.reviewed && old.builtin === item.builtin;
+      });
+  }
+
   function create(options = {}) {
     const {
       container,
@@ -81,6 +93,7 @@
       manageButton = null,
       toolbar = null,
       adapter: requestedAdapter = null,
+      layout = {}, // One read per host, shared by its two projections.
       autoPlace = boardId !== 'connect',
       autoStack = false,
       pager = null,
@@ -102,6 +115,7 @@
     }
 
     let categories = [];
+    let scope, language;
     let cardsByKey = new Map();
     let documentState = model.defaultDocument();
     let draftDocument = null;
@@ -110,7 +124,7 @@
     let history = [];
     let historyIndex = -1;
     let editing = false;
-    let resetRequested = false;
+    let saving = false;
     let frontByDeck = {};
     // Service-style personal cards follow the official desk's viewport breakpoint.
     // Only the projection changes: resizing never rewrites a saved deck or ordering.
@@ -144,8 +158,7 @@
       return autoStack ? model.autoStackBoard(reconciled, boardId) : reconciled;
     }
 
-    function visibleUnits() {
-      const current = reconcile(liveDocument());
+    function visibleUnits(current = reconcile(liveDocument())) {
       const units = model.boardUnits(current, boardId).map((unit) => ({
         ...unit,
         placements: unit.placements.filter((placement) => cardsByKey.has(model.cardKey(placement.card))),
@@ -159,6 +172,9 @@
     // Positions every card inside its fixed slot. This is the only place that
     // writes geometry, and it never runs during a draw animation.
     function layoutBoard() {
+      const grid = container.querySelector('[data-card-board]');
+      if (grid) grid.dataset.boardColumns = String(columns);
+      container.style.setProperty('--cb-columns', String(columns));
       for (const slot of container.querySelectorAll('.cb-deck')) {
         const cards = [...slot.querySelectorAll(':scope > .cb-card')];
         if (!cards.length) continue;
@@ -241,13 +257,29 @@
       }));
     }
 
+    function restoreAction(placementId, previous) {
+      const card = [...container.querySelectorAll('[data-card-placement-id]')]
+        .find(element => element.dataset.cardPlacementId === placementId);
+      if (!card) return;
+      const { resourceAction, cardAction, cardEditAction } = previous.dataset;
+      const site = previous.closest('[data-card-resource-id]')?.dataset.cardResourceId;
+      const action = [...card.querySelectorAll('button')].find(button =>
+        !button.closest('[inert]') && (
+          (resourceAction && button.dataset.resourceAction === resourceAction &&
+            button.closest('[data-card-resource-id]')?.dataset.cardResourceId === site) ||
+          (cardAction && button.dataset.cardAction === cardAction) ||
+          (cardEditAction && button.dataset.cardEditAction === cardEditAction)));
+      (action || (editing ? card : card.querySelector('[data-card-action="draw"]')))?.focus({ preventScroll: true });
+    }
+
     function render({ preserveFocus = true, animate = false } = {}) {
       if (destroyed) return;
       const previousRects = animate ? motion.placementRects(container) : null;
-      const focusedPlacementId = preserveFocus
-        ? container.ownerDocument.activeElement?.closest?.('[data-card-placement-id]')?.dataset.cardPlacementId : null;
+      const focused = container.ownerDocument.activeElement;
+      const focusedPlacementId = preserveFocus && container.contains?.(focused)
+        ? focused?.closest('[data-card-placement-id]')?.dataset.cardPlacementId : null;
       const current = reconcile(liveDocument());
-      const allUnits = visibleUnits();
+      const allUnits = visibleUnits(current);
       const boundedPageSize = Number.isSafeInteger(pageSize) && pageSize > 0 ? pageSize : 0;
       if (boundedPageSize) {
         page = Math.min(page, Math.max(0, Math.ceil(allUnits.length / boundedPageSize) - 1));
@@ -283,7 +315,6 @@
         closeOverlay();
         container.innerHTML = markup;
       }
-      container.style.setProperty('--cb-columns', String(columns));
       renderPager(allUnits);
       layoutBoard();
       renderToolbar();
@@ -291,12 +322,7 @@
         manageButton.textContent = editing ? strings().done : strings().edit;
         manageButton.setAttribute('aria-pressed', String(editing));
       }
-      if (focusedPlacementId) {
-        const focusedCard = [...container.querySelectorAll('[data-card-placement-id]')]
-          .find((card) => card.dataset.cardPlacementId === focusedPlacementId);
-        const focusTarget = editing ? focusedCard : focusedCard?.querySelector('[data-card-action="draw"]');
-        focusTarget?.focus({ preventScroll: true });
-      }
+      if (focusedPlacementId) restoreAction(focusedPlacementId, focused);
       motion.animateFrom(container, previousRects);
     }
 
@@ -362,6 +388,7 @@
       const target = cards[index];
       const oldFront = cards[count - 1];
       const finish = () => {
+        if (destroyed || !slot.isConnected) return;
         slot.classList.remove('cb-drawing');
         render({ preserveFocus: false });
         if (focus) {
@@ -406,7 +433,7 @@
       }
     }
 
-    function openOverlay(placementId) {
+    function openOverlay(placementId, trigger) {
       const card = cardForPlacement(placementId);
       if (!card) return;
       closeOverlay();
@@ -419,10 +446,18 @@
         + `<div class="cb-overlay-body"><div class="cb-site-list">${view.renderSiteRows(card.items || [], {
           escapeHtml, translate, strings: labels, previewLimit: (card.items || []).length || 1,
         })}</div></div>`;
-      dialog.querySelector('.cb-overlay-close').addEventListener('click', () => closeOverlay());
-      dialog.addEventListener('click', (event) => {
-        if (event.target === dialog) closeOverlay();
-      });
+      // A responsive reflow can replace the launcher while this modal stays open.
+      dialog.dataset.overlayPlacement = placementId;
+      const restoreLauncher = () => {
+        const doc = container.ownerDocument;
+        if (!trigger.isConnected && (doc.activeElement === doc.body || dialog.contains(doc.activeElement))) {
+          restoreAction(placementId, trigger);
+        }
+      };
+      const dismiss = () => { closeOverlay(); restoreLauncher(); };
+      dialog.addEventListener('close', () => { if (overlay === dialog) restoreLauncher(); });
+      dialog.querySelector('.cb-overlay-close').addEventListener('click', dismiss);
+      dialog.addEventListener('click', event => { if (event.target === dialog) dismiss(); });
       container.appendChild(dialog);
       overlay = dialog;
       dialog.showModal();
@@ -437,12 +472,12 @@
       historyIndex = history.length - 1;
       draftDocument = history[historyIndex].document;
       operations = history[historyIndex].operations;
-      resetRequested = false;
       render();
       announceMessage(message);
     }
 
     function applyOperations(nextOperations) {
+      if (!editing || saving) return;
       const bounded = (Array.isArray(nextOperations) ? nextOperations : [nextOperations]).filter(Boolean);
       if (!bounded.length) return;
       const nextDocument = model.applyDraftOperations(draftDocument, bounded);
@@ -450,7 +485,8 @@
     }
 
     function enterEdit() {
-      if (editing) return;
+      if (editing || destroyed) return;
+      layout.pending = null;
       closeOverlay();
       editing = true;
       baseDocument = reconcile(documentState);
@@ -458,76 +494,72 @@
       operations = [];
       history = [{ document: model.cloneDocument(draftDocument), operations: [] }];
       historyIndex = 0;
-      resetRequested = false;
       onEditingChange?.(true);
       render({ preserveFocus: false });
       container.querySelector('[data-card-drag-handle]')?.focus();
     }
 
-    function cancelEdit() {
-      if (!editing) return;
+    function leaveEdit() {
       editing = false;
+      saving = false;
       draftDocument = null;
       baseDocument = null;
       history = [];
       historyIndex = -1;
       operations = [];
-      resetRequested = false;
       dragFeature?.cancel();
       onEditingChange?.(false);
+      if (manageButton) manageButton.disabled = false;
+    }
+
+    function cancelEdit() {
+      if (!editing) return;
+      leaveEdit();
       render({ preserveFocus: false });
       manageButton?.focus({ preventScroll: true });
+      void load({ ifNeeded: true });
     }
 
     async function finishEdit() {
       if (!editing) return true;
+      if (saving || destroyed) return false;
       const labels = strings();
-      if (!operations.length && !resetRequested) {
-        editing = false;
-        draftDocument = null;
-        baseDocument = null;
-        history = [];
-        historyIndex = -1;
-        onEditingChange?.(false);
-        render({ preserveFocus: false });
-        manageButton?.focus({ preventScroll: true });
+      if (!operations.length) {
+        cancelEdit();
         return true;
       }
+      saving = true;
+      const base = baseDocument;
       manageButton && (manageButton.disabled = true);
       toolbar?.querySelectorAll('button').forEach((button) => { button.disabled = true; });
       try {
         const result = hasExternalAdapter
-          ? (resetRequested
-            ? await adapter.reset({ baseRevision: baseDocument.revision })
-            : await adapter.commit({ baseRevision: baseDocument.revision, operations: [...operations] }))
-          : null;
+          ? await adapter.commit({ baseRevision: base.revision, operations: [...operations] }) : null;
+        if (destroyed || base !== baseDocument) return false;
         const committed = resultDocument(result) || {
           ...model.cloneDocument(draftDocument),
-          revision: baseDocument.revision + (operations.length || resetRequested ? 1 : 0),
+          revision: base.revision + 1,
         };
-        documentState = reconcile(committed);
-        editing = false;
-        draftDocument = null;
-        baseDocument = null;
-        operations = [];
-        history = [];
-        historyIndex = -1;
-        resetRequested = false;
-        onDocument?.(model.cloneDocument(documentState));
-        onEditingChange?.(false);
+        // Main can push this commit and even a newer one before its reply arrives.
+        const delivered = documentState.revision > base.revision && documentState.revision >= committed.revision;
+        if (!delivered) documentState = reconcile(committed);
+        leaveEdit();
+        layout.ready = true;
+        if (!delivered) onDocument?.(committed, boardId);
         render({ preserveFocus: false });
         announceMessage(labels.saved);
         toast?.(labels.saved, 'success');
         manageButton?.focus({ preventScroll: true });
         return true;
       } catch (error) {
+        if (destroyed || base !== baseDocument) return false;
+        saving = false;
         const message = error?.code === 'CARD_BOARD_REVISION_CONFLICT' ? labels.stale : labels.saveFailed;
         toast?.(message, 'error');
         announceMessage(message);
-        return false;
-      } finally {
         if (manageButton) manageButton.disabled = false;
         renderToolbar();
+        return false;
       }
     }
 
@@ -609,7 +641,7 @@
         return;
       }
       if ((cardAction === 'show-all' || cardAction === 'expand') && placementId) {
-        openOverlay(placementId);
+        openOverlay(placementId, event.target.closest('[data-card-action]'));
         return;
       }
       if (cardAction === 'add-site' && placementId) {
@@ -656,18 +688,13 @@
 
     async function handleToolbarClick(event) {
       const action = event.target.closest('[data-board-action]')?.dataset.boardAction;
-      if (!action || !editing) return;
-      if (action === 'undo' && historyIndex > 0) {
-        historyIndex -= 1;
+      if (!action || !editing || saving) return;
+      if (action === 'undo' || action === 'redo') {
+        const target = historyIndex + (action === 'undo' ? -1 : 1);
+        if (!history[target]) return;
+        historyIndex = target;
         draftDocument = model.cloneDocument(history[historyIndex].document);
         operations = [...history[historyIndex].operations];
-        resetRequested = false;
-        render();
-      } else if (action === 'redo' && historyIndex < history.length - 1) {
-        historyIndex += 1;
-        draftDocument = model.cloneDocument(history[historyIndex].document);
-        operations = [...history[historyIndex].operations];
-        resetRequested = false;
         render();
       } else if (action === 'reset') {
         const restore = draftDocument.placements
@@ -679,46 +706,75 @@
     }
 
     function setData(next = {}) {
-      // Data/context changes retire old detail actions; only geometry-only redraws preserve them.
-      closeOverlay();
-      categories = (Array.isArray(next.categories) ? next.categories : []).map((category) => ({
+      if (destroyed) return;
+      const incoming = (Array.isArray(next.categories) ? next.categories : []).map(category => ({
         ...category,
         kind: category.kind || 'official-category',
         items: Array.isArray(category.items) ? category.items : [],
       }));
-      cardsByKey = new Map(categories.map((category) => [`${category.kind}:${category.id}`, category]));
+      const lang = container.ownerDocument.documentElement.lang;
+      const sameScope = next.scope !== undefined && next.scope === scope;
+      const sameKeys = sameScope && incoming.length === categories.length &&
+        incoming.every((card, i) => card.kind === categories[i].kind && card.id === categories[i].id);
+      const unchanged = sameKeys && language === lang && incoming.every((card, i) => sameCard(card, categories[i]));
+      if (!sameKeys) {
+        layout.ready = false;
+        layout.pending = null;
+      }
+      if (scope !== undefined && next.scope !== undefined && !sameScope) {
+        if (editing) leaveEdit();
+        documentState = model.defaultDocument();
+        frontByDeck = {};
+        activePagerPlacementId = null;
+        page = 0;
+      }
+      scope = next.scope;
+      language = lang;
+      categories = incoming;
+      cardsByKey = new Map(categories.map(category => [model.cardKey(category), category]));
+      if (unchanged) return;
+      // Explicit replacement and any change to actionable details retire the old modal.
+      closeOverlay();
       documentState = reconcile(documentState);
       if (editing) {
         draftDocument = reconcile(draftDocument);
         history[historyIndex] = { document: model.cloneDocument(draftDocument), operations: [...operations] };
       }
-      render();
+      render({ preserveFocus: sameScope });
     }
 
     function setDocument(nextDocument) {
-      if (!nextDocument || editing) return false;
-      closeOverlay();
+      if (destroyed || !nextDocument) return false;
+      layout.pending = null;
+      layout.ready = true;
       documentState = reconcile(nextDocument);
+      // The editing draft and its original revision stay private until done.
+      if (editing) return false;
+      closeOverlay();
       render();
       return true;
     }
 
-    async function load() {
-      if (!hasExternalAdapter) return model.cloneDocument(documentState);
-      try {
-        const result = await adapter.get();
+    async function load({ ifNeeded = false } = {}) {
+      if (!hasExternalAdapter || destroyed || editing) return null;
+      if (layout.pending) return layout.pending;
+      if (ifNeeded && layout.ready) return null;
+      const request = read();
+      layout.pending = request;
+      try { return await request; }
+      finally { if (layout.pending === request) layout.pending = null; }
+
+      async function read() {
+        let result;
+        try { result = await adapter.get(); }
+        catch { return null; } // A later refresh can retry while local cards remain available.
+        if (destroyed || layout.pending !== request) return null;
         const loaded = resultDocument(result);
-        if (loaded && !editing) {
-          closeOverlay();
-          documentState = reconcile(loaded);
-          onDocument?.(model.cloneDocument(documentState));
-          render({ preserveFocus: false });
-        }
-      } catch {
-        // The memory document is already visible; persistence failures must not
-        // make campus resources unavailable.
+        if (!setDocument(loaded)) return null;
+        // Publish the authoritative layout, never this surface's automatic stacks.
+        onDocument?.(loaded, boardId);
+        return loaded;
       }
-      return model.cloneDocument(documentState);
     }
 
     container.addEventListener('click', handleClick);
@@ -775,13 +831,15 @@
       onChange: (next) => {
         const focused = container.ownerDocument.activeElement;
         const anchor = serviceLayout && next.columns !== columns
-          ? (container.contains(focused) ? focused?.closest('[data-card-placement-id]')?.dataset.cardPlacementId : null)
+          ? (overlay?.open && overlay.dataset.overlayPlacement)
+            || (container.contains(focused) ? focused?.closest('[data-card-placement-id]')?.dataset.cardPlacementId : null)
             || container.querySelector('.cb-card.is-front')?.dataset.cardPlacementId || activePagerPlacementId
           : null;
         columns = next.columns;
         if (anchor) revealPlacement(anchor);
-        if (next.measureOnly) layoutBoard();
-        else render({ animate: next.animate === true });
+        // Only the service deck changes card membership across columns.
+        if (serviceLayout && !next.measureOnly) render({ animate: next.animate === true });
+        else layoutBoard();
       },
     });
 
@@ -789,6 +847,7 @@
       cancelEdit,
       destroy() {
         destroyed = true;
+        layout.pending = null;
         closeOverlay();
         responsiveFeature?.destroy();
         dragFeature?.destroy();

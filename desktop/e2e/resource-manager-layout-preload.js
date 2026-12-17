@@ -2,6 +2,7 @@
 
 const { contextBridge } = require('electron');
 const fixtureLocale = process.env.HKUSTGZ_E2E_LOCALE === 'en' ? 'en' : 'zh';
+const signInFixture = location.search === '?fixture=sign-in';
 const authChallengeListeners = new Set();
 const statusListeners = new Set();
 let localeEvents = 0;
@@ -134,7 +135,7 @@ const state = {
     kind:'otp', maskedDestination:'s***@example.test', attemptsRemaining:3,
     expiresAtUnixMs:null, resendAvailable:true, resendAfterUnixMs:null,
   } : null,
-  loggedIn: true,
+  loggedIn: !signInFixture,
   settings: {
     port: 1080,
     strictProxyAuth: true,
@@ -269,6 +270,7 @@ let cardBoardDocument = cloneCardBoardDocument(initialCardBoardDocument);
 
 contextBridge.exposeInMainWorld('api', {
   getState: async () => state,
+  getLoginAccount: async () => null,
   getNetworkEnvironment: async () => state.networkEnvironment,
   getCampusData: async () => campusDataSnapshot(),
   refreshCampusData: async () => campusDataSnapshot(),
@@ -493,7 +495,8 @@ contextBridge.exposeInMainWorld('api', {
   respondAuthChallenge: async () => { authResponseCount += 1; return { ok: true }; },
   resendAuthChallenge: async () => ({ ok: true }),
   cancelAuthChallenge: async () => ({ ok: true }),
-  listSchoolProfiles: async () => ({ ok: true, activeProfileId: 'hkustgz', profiles: [] }),
+  listSchoolProfiles: async () => ({ ok: true, activeProfileId: 'hkustgz', customGatewayEnabled: signInFixture,
+    profiles: signInFixture ? [{ ...state.schoolProfile, active: true }] : [] }),
   probeCustomGateway: async () => ({ ok: false, error: 'not available in fixture' }),
   confirmCustomGateway: async () => ({ ok: false, error: 'not available in fixture' }),
   cancelCustomGateway: async () => false,

@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { create } = require('../../../renderer/campus-service-workspace');
 
-function harness() {
+function harness(overrides = {}) {
   const nodes = new Map();
   const doc = { documentElement: { lang: 'en' }, activeElement: null,
     defaultView: { matchMedia: () => ({ matches: true }) } };
@@ -35,6 +35,7 @@ function harness() {
     getServiceDesk: () => ({ applications: [], serviceItems: [], applicationGroups: [], serviceGroups: [] }),
     getPersonalCategories: () => [], openEntryUrl: noop, openDeepLink: noop, isEntryFavorite: () => false,
     onFavoriteEntry: noop, onCreateCategory: noop, onToggleOrganize: noop, focusPersonalCard: noop,
+    ...overrides,
   });
   const tabs = { official: $('serviceTabOfficial'), personal: $('serviceTabPersonal') };
   feature.start();
@@ -98,4 +99,92 @@ test('keyboard navigation exits search without changing mouse or explicit no-foc
   h.tabs.personal.focus();
   h.feature.setTab('official', { focus: false });
   assert.equal(h.doc.activeElement, h.tabs.personal);
+});
+
+test('service search supports arrow navigation, IME input and keyboard or pointer return', () => {
+  const h = harness();
+  const input = h.$('resourceSearch');
+  const results = h.$('searchResults');
+  const first = h.$('first-result'), second = h.$('second-result');
+  const rows = [first, second];
+  results.querySelectorAll = () => rows;
+  const press = (key, extra = {}) => {
+    const target = h.doc.activeElement;
+    let prevented = false;
+    (target === input ? input : results).handlers.get('keydown')({
+      target, key, ...extra, preventDefault() { prevented = true; },
+    });
+    return prevented;
+  };
+  input.focus();
+  assert.equal(press('ArrowDown'), false);
+  h.content.scrollTop = 23;
+  input.value = 'query';
+  input.handlers.get('input')();
+  assert.equal(press('ArrowDown', { isComposing: true }), false);
+  assert.equal(press('Escape', { isComposing: true }), false);
+  assert.equal(press('ArrowDown', { altKey: true }), false);
+  assert.equal(h.doc.activeElement, input);
+  assert.equal(press('ArrowDown'), true);
+  assert.equal(h.doc.activeElement, first);
+  assert.equal(press('ArrowDown'), true);
+  assert.equal(h.doc.activeElement, second);
+  assert.equal(press('ArrowUp'), true);
+  assert.equal(h.doc.activeElement, first);
+  assert.equal(press('ArrowUp'), true);
+  assert.equal(h.doc.activeElement, input);
+  press('ArrowDown');
+  assert.equal(press('Escape'), true);
+  assert.equal(h.doc.activeElement, input);
+  assert.equal(h.feature.isSearching(), false);
+  assert.equal(input.value, '');
+  assert.equal(h.content.scrollTop, 23);
+  input.value = 'again';
+  input.handlers.get('input')();
+  h.$('clearServiceSearch').focus();
+  h.$('clearServiceSearch').handlers.get('click')();
+  assert.equal(h.feature.isSearching(), false);
+  assert.equal(h.doc.activeElement, input);
+});
+
+test('Escape from a search input retains focus so a new query can be typed immediately', () => {
+  const h = harness();
+  const input = h.$('resourceSearch');
+  input.focus();
+  input.value = 'query';
+  input.handlers.get('input')();
+  input.handlers.get('keydown')({ key: 'Escape', target: input, preventDefault() {} });
+  assert.equal(input.value, '');
+  assert.equal(h.doc.activeElement, input);
+});
+
+test('category search focuses the projected card kind and falls back to search for hidden cards', () => {
+  const categories = [
+    { id: 'ungrouped-favorites', kind: 'system-widget', name: 'Uncategorized' },
+    { id: 'study', kind: 'user-collection', name: 'Study' },
+  ];
+  const calls = [];
+  const h = harness({
+    getPersonalCategories: () => categories,
+    focusPersonalCard(kind, id) {
+      calls.push([kind, id]);
+      if (id === 'study') return false;
+      h.$('card').focus();
+      return true;
+    },
+  });
+  h.feature.setTab('personal', { focus: false });
+  const input = h.$('resourceSearch');
+  for (const category of categories) {
+    input.value = category.name;
+    input.handlers.get('input')();
+    const target = h.$('category-result');
+    target.dataset.personalCategory = category.id;
+    target.closest = selector => selector === '.srow' ? target : null;
+    target.focus();
+    h.$('searchResults').handlers.get('click')({ target });
+    assert.equal(h.feature.isSearching(), false);
+    assert.equal(h.doc.activeElement, category.id === 'study' ? input : h.$('card'));
+  }
+  assert.deepEqual(calls, categories.map(({ kind, id }) => [kind, id]));
 });

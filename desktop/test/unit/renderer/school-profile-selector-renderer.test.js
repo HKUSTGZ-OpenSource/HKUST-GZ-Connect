@@ -131,6 +131,8 @@ test('selector lists active and candidate schools and switches only an inactive 
   assert.equal(select.children.length, 3);
   assert.equal(select.value, 'hkustgz');
   assert.equal(f.elements.get('switchSchoolProfile').disabled, true);
+  assert.equal(f.elements.get('switchSchoolProfile').hidden, true);
+  assert.match(select.children[0].textContent, /school.current/u);
   assert.equal(f.elements.get('lgBtn').disabled, false);
   assert.equal(f.document.title, 'HKUST(GZ) Connect');
   assert.equal(f.elements.get('brandLogo').hidden, false);
@@ -142,6 +144,7 @@ test('selector lists active and candidate schools and switches only an inactive 
   select.value = `custom-${'a'.repeat(32)}`;
   select.listeners.get('change')();
   assert.equal(f.elements.get('switchSchoolProfile').disabled, false);
+  assert.equal(f.elements.get('switchSchoolProfile').hidden, false);
   assert.equal(f.elements.get('lgUser').disabled, true);
   assert.equal(f.feature.credentialProfileId(), null);
   await f.feature.switchExisting();
