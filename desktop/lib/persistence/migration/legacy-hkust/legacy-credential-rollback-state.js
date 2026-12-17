@@ -1,12 +1,11 @@
 'use strict';
 
+const { validateOpaqueKey } = require('../../../profiles/schema/school-profile-schema');
 const {
-  normalizeGatewayOrigin,
-  validateOpaqueKey,
-  validateProfileId,
-  validateProtocolFamily,
-} = require('../../../profiles/schema/school-profile-schema');
-const { exactKeys, positive } = require('../../schema/profile-workspace-documents');
+  exactKeys,
+  normalizeCredentialBindingFields,
+  positive,
+} = require('../../schema/profile-workspace-documents');
 
 const LEGACY_CREDENTIAL_ROLLBACK_VERSION = 1;
 const LEGACY_CREDENTIAL_FORMAT = 'safe_storage_password_v1';
@@ -19,6 +18,17 @@ const RETIREMENT_REASONS = Object.freeze([
 ]);
 const DIGEST = /^[a-f0-9]{64}$/u;
 const MAX_LEGACY_CREDENTIAL_BYTES = 64 * 1024;
+
+function validateLegacyCredentialRollbackBinding(value) {
+  const source = exactKeys(value, [
+    'migrationId', 'profileId', 'profileCredentialBindingRevision', 'accountKey',
+    'accountCredentialRevision', 'gatewayOrigin', 'protocolFamily',
+  ], 'legacy rollback binding');
+  return Object.freeze({
+    migrationId: validateOpaqueKey(source.migrationId, 'migrationId'),
+    ...normalizeCredentialBindingFields(source),
+  });
+}
 
 function validateLegacyCredentialRollbackState(value) {
   const source = exactKeys(value, [
@@ -62,18 +72,7 @@ function validateLegacyCredentialRollbackState(value) {
     state: source.state,
     legacyFormat: LEGACY_CREDENTIAL_FORMAT,
     migrationId: validateOpaqueKey(source.migrationId, 'migrationId'),
-    profileId: validateProfileId(source.profileId),
-    profileCredentialBindingRevision: positive(
-      source.profileCredentialBindingRevision,
-      'profileCredentialBindingRevision',
-    ),
-    accountKey: validateOpaqueKey(source.accountKey, 'accountKey'),
-    accountCredentialRevision: positive(
-      source.accountCredentialRevision,
-      'accountCredentialRevision',
-    ),
-    gatewayOrigin: normalizeGatewayOrigin(source.gatewayOrigin).origin,
-    protocolFamily: validateProtocolFamily(source.protocolFamily),
+    ...normalizeCredentialBindingFields(source),
     sourceBytes: source.sourceBytes,
     sourceSha256: source.sourceSha256,
     createdAt,
@@ -128,5 +127,6 @@ module.exports = {
   RETIREMENT_REASONS,
   createLegacyCredentialRollbackState,
   retireLegacyCredentialRollbackState,
+  validateLegacyCredentialRollbackBinding,
   validateLegacyCredentialRollbackState,
 };

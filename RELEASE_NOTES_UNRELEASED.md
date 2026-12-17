@@ -5,6 +5,11 @@
 - Last verified: 2026-12-12
 - Applies to: 2.0.5 through 2.1.0
 
+## 待发布 · 凭据校验 / Unreleased · Credential validation
+
+- VPN 凭据和旧版回滚记录共用学校与账号绑定校验。单独加载凭据或迁移日志校验时，无需加载设置存储和 PAC 模块。存储格式、升级步骤和恢复规则保持不变。
+- VPN credentials and legacy rollback records share the same school and account binding checks. Loading credential or migration journal validators alone leaves settings storage and PAC unloaded. File formats, upgrade steps and recovery rules stay the same.
+
 ## 2.1.0
 
 [2.1.0 发布说明](RELEASE_NOTES_2.1.0.md)汇总了工作台改版和 [2.0.7 候选](RELEASE_NOTES_2.0.7.md)的修复。

@@ -2,12 +2,10 @@
 
 const util = require('node:util');
 const {
-  normalizeGatewayOrigin,
-  validateOpaqueKey,
-  validateProfileId,
-  validateProtocolFamily,
-} = require('../../profiles/schema/school-profile-schema');
-const { exactKeys, positive } = require('../schema/profile-workspace-documents');
+  exactKeys,
+  normalizeCredentialBindingFields,
+  positive,
+} = require('../schema/profile-workspace-documents');
 
 const VPN_CREDENTIAL_ENVELOPE_VERSION = 1;
 const MAX_ENCRYPTED_ENVELOPE_BYTES = 64 * 1024;
@@ -19,20 +17,7 @@ function normalizeBinding(value) {
     'profileId', 'profileCredentialBindingRevision', 'accountKey',
     'accountCredentialRevision', 'gatewayOrigin', 'protocolFamily',
   ], 'VPN credential binding');
-  return Object.freeze({
-    profileId: validateProfileId(source.profileId),
-    profileCredentialBindingRevision: positive(
-      source.profileCredentialBindingRevision,
-      'profileCredentialBindingRevision',
-    ),
-    accountKey: validateOpaqueKey(source.accountKey, 'accountKey'),
-    accountCredentialRevision: positive(
-      source.accountCredentialRevision,
-      'accountCredentialRevision',
-    ),
-    gatewayOrigin: normalizeGatewayOrigin(source.gatewayOrigin).origin,
-    protocolFamily: validateProtocolFamily(source.protocolFamily),
-  });
+  return Object.freeze(normalizeCredentialBindingFields(source));
 }
 
 function bindingProjection(value) {

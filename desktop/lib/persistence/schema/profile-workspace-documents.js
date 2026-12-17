@@ -2,20 +2,12 @@
 
 const net = require('node:net');
 const { validateCustomResourceDocument } = require('../../resources/schema/campus-resource-contract');
-const { normalizeRouteDomains } = require('../../routing/pac/pac');
 const {
   normalizeGatewayOrigin,
   validateOpaqueKey,
   validateProfileId,
   validateProtocolFamily,
 } = require('../../profiles/schema/school-profile-schema');
-const {
-  DEFAULT_BROWSER_NEW_TAB_URL,
-  PROXY_SECURITY_VERSION,
-  isValidPort,
-  normalizeBrowserNewTabUrl,
-  normalizeHiddenBuiltinResourceIds,
-} = require('../settings/settings-store');
 
 const PROFILE_WORKSPACE_DOCUMENT_VERSION = 1;
 
@@ -46,6 +38,25 @@ function positive(value, name) {
   return value;
 }
 
+// The VPN envelope and the rollback record each check their complete key set
+// before projecting the same six fields in canonical order.
+function normalizeCredentialBindingFields(source) {
+  return {
+    profileId: validateProfileId(source.profileId),
+    profileCredentialBindingRevision: positive(
+      source.profileCredentialBindingRevision,
+      'profileCredentialBindingRevision',
+    ),
+    accountKey: validateOpaqueKey(source.accountKey, 'accountKey'),
+    accountCredentialRevision: positive(
+      source.accountCredentialRevision,
+      'accountCredentialRevision',
+    ),
+    gatewayOrigin: normalizeGatewayOrigin(source.gatewayOrigin).origin,
+    protocolFamily: validateProtocolFamily(source.protocolFamily),
+  };
+}
+
 function sameReceipt(left, right) {
   return left.present === right.present && left.bytes === right.bytes && left.sha256 === right.sha256;
 }
@@ -67,7 +78,23 @@ function documentVersion(value, name) {
   return PROFILE_WORKSPACE_DOCUMENT_VERSION;
 }
 
+// Credential and migration checks need neither settings storage nor PAC.
+// Resolve each module once when a document first needs its rules.
+let settingsStore;
+let pac;
+
+function settingsRules() {
+  if (!settingsStore) settingsStore = require('../settings/settings-store');
+  return settingsStore;
+}
+
 function validateGlobalSettingsDocument(value) {
+  const {
+    DEFAULT_BROWSER_NEW_TAB_URL,
+    PROXY_SECURITY_VERSION,
+    isValidPort,
+    normalizeBrowserNewTabUrl,
+  } = settingsRules();
   const input = plainObject(value, 'global settings');
   const legacyKeys = [
     'schemaVersion', 'activeProfileKey', 'activeAccountKey', 'port', 'strictProxyAuth',
@@ -153,6 +180,7 @@ function validateProfileStateDocument(value) {
 }
 
 function validateWorkspaceSettingsDocument(value) {
+  if (!pac) pac = require('../../routing/pac/pac');
   const source = exactKeys(value, [
     'schemaVersion', 'autoReconnect', 'maxAttempts', 'autoConnect', 'routeDomains',
   ], 'workspace settings');
@@ -161,7 +189,7 @@ function validateWorkspaceSettingsDocument(value) {
       source.routeDomains.length > 64) {
     throw new TypeError('workspace settings contain an unsupported value');
   }
-  const routeDomains = normalizeRouteDomains(source.routeDomains, []);
+  const routeDomains = pac.normalizeRouteDomains(source.routeDomains, []);
   if (routeDomains.length !== source.routeDomains.length ||
       routeDomains.some((domain, index) => domain !== source.routeDomains[index])) {
     throw new TypeError('workspace route domains are not canonical');
@@ -176,6 +204,7 @@ function validateWorkspaceSettingsDocument(value) {
 }
 
 function validateLocalResourcesDocument(value) {
+  const { normalizeHiddenBuiltinResourceIds } = settingsRules();
   const input = plainObject(value, 'local resources');
   const legacy = Object.keys(input).sort().join(',') === 'resources,schemaVersion';
   const source = legacy
@@ -213,6 +242,7 @@ function validateLocalResourcesDocument(value) {
 module.exports = {
   PROFILE_WORKSPACE_DOCUMENT_VERSION,
   exactKeys,
+  normalizeCredentialBindingFields,
   plainObject,
   positive,
   sameDocument,

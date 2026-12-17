@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
 const test = require('node:test');
 const {
   exactKeys,
@@ -13,6 +14,19 @@ const {
 
 const PROFILE_KEY = `profile-${'11'.repeat(16)}`;
 const ACCOUNT_KEY = `account-${'22'.repeat(16)}`;
+
+test('credential and journal schemas load without initializing settings storage or PAC', () => {
+  // Probe a fresh module cache regardless of test discovery order.
+  execFileSync(process.execPath, [
+    '-r', require.resolve('../../../../lib/persistence/credentials/vpn-credential-envelope'),
+    '-r', require.resolve('../../../../lib/persistence/credentials/profile-workspace-credential-transaction'),
+    '-r', require.resolve('../../../../lib/persistence/migration/legacy-hkust/legacy-credential-rollback-state'),
+    '-r', require.resolve('../../../../lib/persistence/migration/legacy-hkust/profile-workspace-migration-journal'),
+    '-e', 'for (const file of process.argv.slice(1)) if (require.cache[file]) throw new Error(file);',
+    require.resolve('../../../../lib/persistence/settings/settings-store'),
+    require.resolve('../../../../lib/routing/pac/pac'),
+  ]);
+});
 
 test('runtime storage documents are exact canonical and immutable', () => {
   const global = validateGlobalSettingsDocument({
