@@ -1,8 +1,11 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { getEventListeners } = require('node:events');
+const net = require('node:net');
 const test = require('node:test');
-const { ConnectionTelemetryCoordinator } = require('../../../../lib/connection/telemetry/connection-telemetry-coordinator');
+const { runConcurrentHealthRound } = require('../../../../lib/connection/recovery/health-supervisor');
+const { ConnectionTelemetryCoordinator, tcpPing } = require('../../../../lib/connection/telemetry/connection-telemetry-coordinator');
 const CONTEXT_TOKEN = Object.freeze({});
 const TEST_HEALTH_TARGETS = Object.freeze([
   Object.freeze({ host: 'one.example.test', port: 443 }),
@@ -163,4 +166,111 @@ test('context invalidation during a health round cannot surface recovery or reco
   f.coordinator.probeFailures = 2;
   assert.equal((await f.coordinator.checkHealth(7)).kind, 'stale');
   assert.equal(f.calls.some(([name]) => name === 'recovering' || name === 'reconnect'), false);
+});
+
+test('stop closes pending SOCKS probes before a delayed greeting can trigger CONNECT', async () => {
+  const peers = [];
+  let lateWrites = 0;
+  const greeted = Promise.withResolvers();
+  const server = net.createServer((socket) => {
+    socket.on('error', (error) => assert.ok(['ECONNRESET', 'EPIPE'].includes(error.code)));
+    socket.once('data', () => {
+      peers.push(socket);
+      socket.on('data', () => {
+        lateWrites++;
+        socket.end(Buffer.from([5, 0, 0, 1, 127, 0, 0, 1, 0, 80]));
+      });
+      if (peers.length === TEST_HEALTH_TARGETS.length) greeted.resolve();
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { coordinator } = fixture({
+    getSocksPort: () => server.address().port,
+    runHealthRound: undefined,
+    probe: undefined,
+  });
+  try {
+    coordinator.start(1, CONTEXT_TOKEN);
+    const pending = coordinator.checkHealth(1);
+    await greeted.promise;
+    coordinator.stop();
+    for (const peer of peers) peer.write(Buffer.from([5, 0]));
+    assert.equal((await pending).kind, 'stale');
+  } finally {
+    coordinator.stop();
+    await new Promise((resolve) => server.close(resolve));
+  }
+  assert.equal(lateWrites, 0);
+});
+
+test('restarting telemetry after a round resolves retires its failure before accounting', async () => {
+  const { coordinator, calls } = fixture({
+    probe: async () => false,
+    runHealthRound(options) {
+      const round = runConcurrentHealthRound(options);
+      if (options.generation === 1) round.then(() => coordinator.start(2, {}));
+      return round;
+    },
+  });
+  coordinator.start(1, CONTEXT_TOKEN);
+  const result = await coordinator.checkHealth(1);
+  assert.equal(coordinator.probeFailures, 0);
+  assert.equal(result.kind, 'stale');
+  await coordinator.checkHealth(2);
+  await coordinator.checkHealth(2);
+  assert.deepEqual(calls, []);
+  await coordinator.checkHealth(2);
+  assert.deepEqual(calls.map(([name]) => name), ['recovering', 'reconnect']);
+  coordinator.stop();
+});
+
+test('latency sockets release each abort listener on completion and stop', async () => {
+  const server = net.createServer((socket) => socket.end());
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { coordinator } = fixture({
+    gatewayHost: '127.0.0.1',
+    gatewayPort: server.address().port,
+    ping: tcpPing,
+  });
+  const controller = new AbortController();
+  try {
+    const ping = () => tcpPing('127.0.0.1', server.address().port, controller.signal);
+    const completed = ping();
+    assert.equal(getEventListeners(controller.signal, 'abort').length, 1);
+    assert.equal(Number.isFinite(await completed), true);
+    assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
+    controller.abort();
+    assert.equal(await ping(), null);
+    coordinator.start(1, CONTEXT_TOKEN);
+    const pending = coordinator.service.options.collectLatency(1);
+    coordinator.stop();
+    assert.equal(await pending, null);
+  } finally {
+    coordinator.stop();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('a failing recovery notification cannot permanently block later health checks', async () => {
+  const { coordinator, setHealth } = fixture({
+    onRecovering: () => { throw new Error('shell unavailable'); },
+  });
+  coordinator.start(1, CONTEXT_TOKEN);
+  coordinator.probeFailures = 2;
+  setHealth({ kind: 'tunnel-failure', failedTargets: [] });
+  await assert.rejects(coordinator.checkHealth(1), /shell unavailable/u);
+  setHealth({ kind: 'healthy', failedTargets: [] });
+  assert.equal((await coordinator.checkHealth(1))?.kind, 'healthy');
+  coordinator.stop();
+});
+
+test('a recovery notification that retires the run cannot launch a reconnect', async () => {
+  const { coordinator, setHealth, calls } = fixture({
+    onRecovering: () => coordinator.stop(),
+  });
+  coordinator.start(1, CONTEXT_TOKEN);
+  coordinator.probeFailures = 2;
+  setHealth({ kind: 'tunnel-failure', failedTargets: [] });
+  await coordinator.checkHealth(1);
+  assert.deepEqual(calls, []);
 });
