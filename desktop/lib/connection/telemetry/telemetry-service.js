@@ -31,20 +31,20 @@ class TelemetryService {
     this.setTimeoutFn = setTimeoutFn;
     this.clearTimeoutFn = clearTimeoutFn;
     this.now = now;
-    this.timer = null;
     this.runId = 0;
+    this.resetRun();
+  }
+
+  resetRun() {
+    this.timerRecord = null;
     this.generation = null;
     this.busy = null;
     this.healthInFlight = null;
     this.lastAppsAt = -Infinity;
     this.lastLatencyAt = -Infinity;
     this.lastHealthAt = -Infinity;
-    this.snapshot = this.emptySnapshot();
     this.lastError = null;
-  }
-
-  emptySnapshot() {
-    return {
+    this.snapshot = {
       connCount: 0,
       apps: [],
       latencyMs: null,
@@ -61,20 +61,26 @@ class TelemetryService {
   start(generation) {
     this.stop();
     this.generation = generation;
-    const runId = this.runId;
-    this.launchPump(runId, generation);
+    this.launchPump(this.runId, generation);
   }
 
   launchPump(runId, generation) {
     Promise.resolve().then(() => this.pump(runId, generation)).catch((error) => {
-      this.reportError(error, generation);
+      this.reportError(error, runId, generation);
     });
   }
 
-  reportError(error, generation) {
-    this.lastError = error;
-    if (this.onError) {
-      try { this.onError(error, generation); } catch {}
+  reportError(error, runId, generation) {
+    try {
+      if (!this.current(runId, generation)) return;
+      this.lastError = error;
+      this.onError?.(error, generation);
+    } catch {}
+  }
+
+  emitSnapshot(generation) {
+    if (typeof this.emit === 'function') {
+      this.emit({ ...this.snapshot, apps: [...this.snapshot.apps] }, generation);
     }
   }
 
@@ -85,7 +91,9 @@ class TelemetryService {
     // Mark the attempt at launch so a slow probe cannot be duplicated by the
     // normal telemetry cadence. The probe owns its own bounded deadline.
     this.lastHealthAt = timestamp;
-    Promise.resolve().then(() => this.collectHealth(generation)).then((health) => {
+    Promise.resolve().then(async () => {
+      if (!this.current(runId, generation)) return;
+      const health = await this.collectHealth(generation);
       if (!this.current(runId, generation) || this.healthInFlight !== record) return;
       if (health && typeof health.kind === 'string') {
         this.snapshot.tunnelHealth = health.kind;
@@ -93,37 +101,44 @@ class TelemetryService {
           ? Math.min(8, health.failedTargets.length)
           : 0;
       }
-      if (typeof this.emit === 'function') {
-        this.emit({ ...this.snapshot, apps: [...this.snapshot.apps] }, generation);
-      }
-    }, (error) => {
-      if (this.current(runId, generation)) this.reportError(error, generation);
+      this.emitSnapshot(generation);
+    }).catch((error) => {
+      this.reportError(error, runId, generation);
     }).finally(() => {
       if (this.healthInFlight === record) this.healthInFlight = null;
     });
   }
 
-  schedule(runId, generation, visible) {
-    if (!this.current(runId, generation)) return;
-    if (this.timer) this.clearTimeoutFn(this.timer);
-    this.timer = this.setTimeoutFn(() => {
-      this.timer = null;
+  schedule(runId, generation) {
+    if (!this.current(runId, generation) || this.timerRecord) return;
+    // Visibility and timer hooks can synchronously retire this run.
+    const delay = this.isVisible() ? VISIBLE_PUMP_MS : HIDDEN_PUMP_MS;
+    if (runId !== this.runId) return;
+    const record = { timer: null };
+    record.timer = this.setTimeoutFn(() => {
+      if (this.timerRecord !== record) return;
+      this.timerRecord = null;
       this.launchPump(runId, generation);
-    }, visible ? VISIBLE_PUMP_MS : HIDDEN_PUMP_MS);
-    this.timer?.unref?.();
+    }, delay);
+    if (runId !== this.runId) {
+      this.clearTimeoutFn(record.timer);
+      return;
+    }
+    this.timerRecord = record;
+    record.timer?.unref?.();
   }
 
   async pump(runId, generation) {
     if (!this.current(runId, generation)) return;
-    const visible = Boolean(this.isVisible());
     if (this.busy) {
-      this.schedule(runId, generation, visible);
+      this.schedule(runId, generation);
       return;
     }
     const busyRecord = { runId, generation };
     this.busy = busyRecord;
-    const timestamp = this.now();
     try {
+      const visible = Boolean(this.isVisible());
+      const timestamp = this.now();
       // Process enumeration is a user-facing control-tower feature. Stop it
       // entirely while the window is hidden instead of polling from the tray.
       if (visible && typeof this.collectApps === 'function' &&
@@ -150,27 +165,20 @@ class TelemetryService {
         this.launchHealth(runId, generation, timestamp);
       }
 
-      if (this.current(runId, generation) && typeof this.emit === 'function') {
-        this.emit({ ...this.snapshot, apps: [...this.snapshot.apps] }, generation);
-      }
+      if (this.current(runId, generation)) this.emitSnapshot(generation);
     } finally {
-      if (this.busy === busyRecord) this.busy = null;
-      this.schedule(runId, generation, Boolean(this.isVisible()));
+      if (this.busy === busyRecord) {
+        this.busy = null;
+        this.schedule(runId, generation);
+      }
     }
   }
 
   stop() {
+    const record = this.timerRecord;
     this.runId += 1;
-    this.generation = null;
-    if (this.timer) this.clearTimeoutFn(this.timer);
-    this.timer = null;
-    this.busy = null;
-    this.healthInFlight = null;
-    this.lastAppsAt = -Infinity;
-    this.lastLatencyAt = -Infinity;
-    this.lastHealthAt = -Infinity;
-    this.snapshot = this.emptySnapshot();
-    this.lastError = null;
+    this.resetRun();
+    if (record) this.clearTimeoutFn(record.timer);
   }
 }
 

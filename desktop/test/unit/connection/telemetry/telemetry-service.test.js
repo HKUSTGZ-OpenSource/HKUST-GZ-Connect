@@ -145,3 +145,135 @@ test('collector failures are reported without becoming unhandled rejections', as
   assert.equal(timers.length, 1, 'a failed sample must retain the bounded retry schedule');
   service.stop();
 });
+
+test('an already queued timer from a previous run cannot orphan the replacement timer', async () => {
+  const pending = new Set();
+  const service = new TelemetryService({
+    setTimeoutFn: (callback) => { pending.add(callback); return callback; },
+    clearTimeoutFn: (callback) => pending.delete(callback),
+  });
+  service.start(1);
+  await flush();
+  const [retired] = pending;
+  service.start(1);
+  await flush();
+  assert.equal(pending.size, 1);
+  retired();
+  await flush();
+  assert.equal(pending.size, 1);
+  service.stop();
+  assert.equal(pending.size, 0);
+});
+
+test('restarting during the scheduling visibility check preserves the new run cadence', async () => {
+  const timers = new Set();
+  const emitted = [];
+  let checks = 0;
+  const service = new TelemetryService({
+    isVisible: () => {
+      if (++checks === 2) service.start(2);
+      return true;
+    },
+    emit: (_snapshot, generation) => emitted.push(generation),
+    setTimeoutFn: (callback) => { timers.add(callback); return callback; },
+    clearTimeoutFn: (callback) => timers.delete(callback),
+  });
+  service.start(1);
+  await flush();
+  assert.equal(timers.size, 1);
+  const [tick] = timers;
+  timers.delete(tick);
+  tick();
+  await flush();
+  assert.deepEqual(emitted, [1, 2, 2]);
+  assert.equal(timers.size, 1);
+  service.stop();
+  assert.equal(timers.size, 0);
+});
+
+test('stopping during scheduling leaves no timer behind', async () => {
+  for (const phase of ['visibility', 'allocation', 'unref']) {
+    const timers = new Set();
+    let checks = 0;
+    const service = new TelemetryService({
+      isVisible: () => {
+        if (++checks === 2 && phase === 'visibility') service.stop();
+        return true;
+      },
+      setTimeoutFn: () => {
+        const timer = { unref() { if (phase === 'unref') service.stop(); } };
+        timers.add(timer);
+        if (phase === 'allocation') service.stop();
+        return timer;
+      },
+      clearTimeoutFn: (timer) => timers.delete(timer),
+    });
+    service.start(1);
+    await flush();
+    assert.equal(service.generation, null, phase);
+    assert.equal(timers.size, 0, phase);
+  }
+});
+
+test('a retired collector failure cannot overwrite the new run or report its old error', async () => {
+  const old = Promise.withResolvers();
+  const next = Promise.withResolvers();
+  const reports = [];
+  const service = new TelemetryService({
+    collectApps: (generation) => generation === 1 ? old.promise : next.promise,
+    onError: (_error, generation) => reports.push(generation),
+    setTimeoutFn: () => ({}),
+    clearTimeoutFn: () => {},
+  });
+  service.start(1);
+  await flush();
+  service.start(2);
+  await flush();
+  const busy = service.busy;
+  old.reject(new Error('retired collector'));
+  await flush();
+  assert.ok(busy);
+  assert.equal(service.busy, busy);
+  assert.equal(service.lastError, null);
+  assert.deepEqual(reports, []);
+  next.resolve({ connCount: 2, apps: [] });
+  await flush();
+  assert.equal(service.snapshot.connCount, 2);
+  service.stop();
+});
+
+test('a run retired during emission cannot start its queued health collector', async () => {
+  const launched = [];
+  let restart = true;
+  const service = new TelemetryService({
+    collectHealth: (generation) => launched.push(generation),
+    emit: () => {
+      if (!restart) return;
+      restart = false;
+      service.start(1);
+    },
+    setTimeoutFn: () => ({}),
+    clearTimeoutFn: () => {},
+  });
+  service.start(1);
+  await flush();
+  assert.deepEqual(launched, [1]);
+  service.stop();
+});
+
+test('health emission errors are reported once and release the active collector', async () => {
+  const failure = new Error('synthetic unavailable renderer');
+  const reports = [];
+  const service = new TelemetryService({
+    collectHealth: async () => ({ kind: 'healthy', failedTargets: [] }),
+    emit: (snapshot) => { if (snapshot.tunnelHealth === 'healthy') throw failure; },
+    onError: (error, generation) => reports.push([error, generation]),
+    setTimeoutFn: () => ({}),
+    clearTimeoutFn: () => {},
+  });
+  service.start(1);
+  await flush();
+  assert.deepEqual(reports, [[failure, 1]]);
+  assert.equal(service.healthInFlight, null);
+  service.stop();
+});

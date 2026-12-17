@@ -2,8 +2,13 @@
 
 - Status: Current release-history index
 - Owner: Project maintainers
-- Last verified: 2026-12-12
-- Applies to: 2.0.5 through 2.1.0
+- Last verified: 2026-12-17
+- Applies to: 2.0.5 through 2.1.0 and pending changes
+
+## 待发布的连接检测修复 / Unreleased connection checks
+
+- 断开或重新连接时，客户端会取消上一轮未完成的延迟和隧道检测。迟到的结果不会再改变新连接的状态或提前触发自动重连。
+- Disconnecting or reconnecting cancels pending latency and tunnel checks. Late results from the previous connection can no longer change the new connection’s status or trigger an early reconnect.
 
 ## 2.1.0
 
