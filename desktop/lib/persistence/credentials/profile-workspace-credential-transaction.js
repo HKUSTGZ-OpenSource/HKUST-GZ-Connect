@@ -8,37 +8,14 @@ const {
   validateProfileId,
   validateProtocolFamily,
 } = require('../../profiles/schema/school-profile-schema');
+const { exactKeys, positive, sameDocument, sameReceipt } =
+  require('../schema/profile-workspace-documents');
 
 const CREDENTIAL_TRANSACTION_VERSION = 1;
 const MAX_CREDENTIAL_TRANSACTION_BYTES = 512 * 1024;
 const MAX_ACCOUNT_DOCUMENT_BYTES = 64 * 1024;
 const MAX_VPN_CREDENTIAL_BYTES = 64 * 1024;
 const DIGEST = /^[a-f0-9]{64}$/u;
-
-function plainObject(value, name) {
-  if (!value || typeof value !== 'object' || Array.isArray(value) ||
-      Object.getPrototypeOf(value) !== Object.prototype) {
-    throw new TypeError(`${name} must be a plain object`);
-  }
-  return value;
-}
-
-function exactKeys(value, keys, name) {
-  const source = plainObject(value, name);
-  const actual = Object.keys(source).sort();
-  const expected = [...keys].sort();
-  if (actual.length !== expected.length || actual.some((key, index) => key !== expected[index])) {
-    throw new TypeError(`${name} has an invalid schema`);
-  }
-  return source;
-}
-
-function positive(value, name) {
-  if (!Number.isSafeInteger(value) || value <= 0) {
-    throw new TypeError(`${name} must be a positive safe integer`);
-  }
-  return value;
-}
 
 function validateReceipt(value, name, { allowAbsent = false, maxBytes } = {}) {
   const source = exactKeys(value, ['present', 'bytes', 'sha256'], name);
@@ -64,10 +41,6 @@ function receipt(data, { allowAbsent = false, maxBytes } = {}) {
     bytes: data.length,
     sha256: crypto.createHash('sha256').update(data).digest('hex'),
   });
-}
-
-function sameReceipt(left, right) {
-  return left.present === right.present && left.bytes === right.bytes && left.sha256 === right.sha256;
 }
 
 function validateBinding(value) {
@@ -102,10 +75,6 @@ function bindingFromAuthority(authority) {
     gatewayOrigin: authority.profile.gateway.origin.origin,
     protocolFamily: authority.profile.gateway.protocolFamily,
   });
-}
-
-function sameDocument(left, right) {
-  return JSON.stringify(left) === JSON.stringify(right);
 }
 
 function encodedPayload(value, name, { allowAbsent = false, maxBytes }) {

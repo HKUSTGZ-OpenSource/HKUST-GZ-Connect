@@ -228,3 +228,13 @@ test('planner rejects malformed settings and unexpected payload fields without m
   assert.deepEqual(value.settingsBytes, settingsCopy);
   assert.deepEqual(value.legacyCredential, credentialCopy);
 });
+
+test('planner distinguishes malformed requests from unexpected copy payload fields', () => {
+  const request = { ...fixture(), now: () => 1_700_000_000_100, platform: 'darwin' };
+  assert.throws(() => createHkustMigrationDestinationPlan({ ...request, extra: true }), {
+    name: 'TypeError', message: 'HKUST destination plan request has an invalid payload schema',
+  });
+  assert.throws(() => createHkustMigrationDestinationPlan({ ...request, payloads: {} }), {
+    name: 'TypeError', message: 'legacy copy payload has an invalid payload schema',
+  });
+});

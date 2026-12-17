@@ -12,6 +12,7 @@ const {
   protectWindowsFileOwnerOnly,
   verifyWindowsFileOwnerOnly,
 } = require('../../platform/storage/windows-private-file');
+const { exactKeys, sameReceipt } = require('../schema/profile-workspace-documents');
 
 const MAX_DESTINATION_FILE_BYTES = 16 * 1024 * 1024;
 
@@ -70,15 +71,8 @@ function destinationPathMap(layout) {
 }
 
 function exactFilePlan(value) {
-  if (!value || typeof value !== 'object' || Array.isArray(value) ||
-      Object.getPrototypeOf(value) !== Object.prototype) {
-    throw new TypeError('destination file plan must be a plain object');
-  }
-  const keys = Object.keys(value).sort();
-  const expected = [...DESTINATION_RECEIPT_IDS].sort();
-  if (keys.length !== expected.length || keys.some((key, index) => key !== expected[index])) {
-    throw new TypeError('destination file plan does not match the journal schema');
-  }
+  exactKeys(value, DESTINATION_RECEIPT_IDS, 'destination file plan',
+    'does not match the journal schema');
   for (const id of DESTINATION_RECEIPT_IDS) {
     if (value[id] !== null && (!Buffer.isBuffer(value[id]) || value[id].length < 1 ||
         value[id].length > MAX_DESTINATION_FILE_BYTES)) {
@@ -106,10 +100,6 @@ function expectedReceipt(data) {
     bytes: data.length,
     sha256: crypto.createHash('sha256').update(data).digest('hex'),
   });
-}
-
-function sameReceipt(left, right) {
-  return left.present === right.present && left.bytes === right.bytes && left.sha256 === right.sha256;
 }
 
 function fsyncDirectory(directory, fileSystem, platform) {

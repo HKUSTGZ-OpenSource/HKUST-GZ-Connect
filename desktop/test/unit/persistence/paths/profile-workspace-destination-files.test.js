@@ -137,3 +137,16 @@ test('simulated Windows destination files are ACL-protected and verified', (t) =
   assert.equal(protectedPaths.some((file) => file.endsWith('.tmp')), true);
   assert.equal(verifiedPaths.includes(destinationPathMap(layout).globalSettings), true);
 });
+
+test('destination plan shape failures preserve the journal error and write no files', (t) => {
+  const { userData, layout, files } = fixture(t);
+  const { globalSettings, ...remaining } = files;
+  assert.throws(() => materializeDestinationFiles({ layout, files: Object.create(files) }), {
+    name: 'TypeError', message: 'destination file plan must be a plain object',
+  });
+  const renamed = { ...remaining, unexpected: globalSettings };
+  assert.throws(() => materializeDestinationFiles({ layout, files: renamed }), {
+    name: 'TypeError', message: 'destination file plan does not match the journal schema',
+  });
+  assert.deepEqual(fs.readdirSync(userData), []);
+});
