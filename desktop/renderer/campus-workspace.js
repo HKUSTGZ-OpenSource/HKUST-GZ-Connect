@@ -190,11 +190,6 @@ function resourceItem(resource, { showLastOpened = false } = {}) {
   return item;
 }
 
-function renderGrid(target, resources, options = {}) {
-  target.classList.add('resource-grid-enter');
-  target.replaceChildren(...resources.map((resource) => resourceItem(resource, options)));
-}
-
 function pageCapacity() {
   if (innerWidth >= 1100) return 12;
   if (innerWidth >= 760) return 8;
@@ -235,7 +230,7 @@ function renderPager(target, page, selectPage) {
   );
 }
 
-function renderHome() {
+function renderHome(focusFirst = false) {
   const primaryLabels = {
     workspace: text().primaryWorkspace,
     recent: text().primaryRecent,
@@ -265,39 +260,42 @@ function renderHome() {
   $('quickCreateGroup').hidden = true;
   $('serviceViewTitle').textContent = text().recent;
   $('serviceViewCount').textContent = String(recent.length);
-  const page = paged(recent, servicePage); servicePage = page.current;
-  renderGrid($('serviceViewGrid'), page.items, { showLastOpened: true });
-  renderPager($('servicePager'), page, (index) => {
-    servicePage = index; renderHome();
-  });
+  servicePage = renderGrid($('serviceViewGrid'), $('servicePager'), recent, servicePage, index => {
+    servicePage = index; renderHome(true);
+  }, focusFirst);
 }
 
 function renderSearch(focusFirst = false) {
-  const grid = $('searchGrid'), pager = $('searchPager');
-  const active = document.activeElement;
-  const previous = !focusFirst && active.closest('#searchGrid [data-resource-id]');
-  const pagerIndex = [...pager.children].indexOf(active);
   const results = model.searchResources(state.resources, navigation.query);
-  // A refresh may reorder results or change page capacity. Follow the site, not its old slot.
-  const selected = previous ? results.findIndex(item => item.id === previous.dataset.resourceId) : -1;
-  if (selected >= 0) searchPage = Math.floor(selected / pageCapacity());
-  const page = paged(results, searchPage); searchPage = page.current;
-  renderGrid(grid, page.items);
-  renderPager(pager, page, (index) => {
-    searchPage = index; renderSearch(true);
-  });
   $('searchTitle').textContent = text().searchResults.replace('{query}', () => navigation.query);
   $('workspaceEmpty').hidden = results.length > 0;
-  if (!focusFirst && !previous && pagerIndex < 0 && active !== $('clearWorkspaceFilter')) return;
-  if (!results.length) return $('clearWorkspaceFilter').focus();
-  if (previous) {
-    if (selected < 0) return $('clearWorkspaceSearch').focus();
-    const selector = active.matches('.resource-star') ? '.resource-star' : '.resource-open';
-    return grid.children[selected - page.start].querySelector(selector).focus();
+  searchPage = renderGrid($('searchGrid'), $('searchPager'), results, searchPage, index => {
+    searchPage = index; renderSearch(true);
+  }, focusFirst);
+}
+
+function renderGrid(grid, pager, results, current, selectPage, focusFirst) {
+  const recent = grid === $('serviceViewGrid');
+  const active = document.activeElement;
+  const previous = !focusFirst && grid.contains(active) && active.closest('[data-resource-id]');
+  const pagerIndex = [...pager.children].indexOf(active);
+  // Both grids follow the same site and action when items move between pages.
+  const selected = previous ? results.findIndex(item => item.id === previous.dataset.resourceId) : -1;
+  const page = paged(results, selected >= 0 ? Math.floor(selected / pageCapacity()) : current);
+  grid.classList.add('resource-grid-enter');
+  grid.replaceChildren(...page.items.map(resource => resourceItem(resource, { showLastOpened: recent })));
+  renderPager(pager, page, selectPage);
+  if (focusFirst || previous || pagerIndex >= 0 || (!recent && active === $('clearWorkspaceFilter'))) {
+    const button = pager.children[pagerIndex];
+    if (!results.length) $(recent ? 'primaryRecent' : 'clearWorkspaceFilter').focus();
+    else if (previous && selected < 0) $(recent ? 'primaryRecent' : 'clearWorkspaceSearch').focus();
+    else if (previous) {
+      const selector = active.matches('.resource-star') ? '.resource-star' : '.resource-open';
+      grid.children[selected - page.start].querySelector(selector).focus();
+    } else if (!focusFirst && button && !button.disabled) button.focus();
+    else grid.querySelector('.resource-open').focus();
   }
-  const pageButton = pager.children[pagerIndex];
-  if (!focusFirst && pageButton && !pageButton.disabled) return pageButton.focus();
-  grid.querySelector('.resource-open').focus();
+  return page.current;
 }
 
 function syncText() {
@@ -395,7 +393,7 @@ document.addEventListener('keydown', (event) => {
     else action.next?.focus();
     return;
   }
-  if (event.target instanceof Element && event.target.closest('input, select, button, dialog')) return;
+  if (primaryView !== 'recent' || (event.target instanceof Element && event.target.closest('input, select, button, dialog'))) return;
   if (event.key === 'ArrowLeft' && servicePage > 0) {
     event.preventDefault(); servicePage -= 1; renderHome();
   } else if (event.key === 'ArrowRight') {
@@ -413,7 +411,8 @@ function scheduleLayoutRender() {
     const signature = String(pageCapacity());
     if (!state || signature === lastLayoutSignature) return;
     lastLayoutSignature = signature;
-    render();
+    if (navigation.query) renderSearch();
+    else if (primaryView === 'recent') renderHome();
   });
 }
 new ResizeObserver(scheduleLayoutRender).observe(document.querySelector('.workspace-shell'));
@@ -422,7 +421,7 @@ window.addEventListener('resize', scheduleLayoutRender);
 window.campusWorkspace?.onState((next) => {
   state = next;
   render();
-  if (!workspaceBoardFeature.isEditing()) void workspaceBoardFeature.reload();
+  void workspaceBoardFeature.reload({ ifNeeded: true });
 });
 window.campusWorkspace?.onFocus(({ target, query = '' }) => {
   if (target === 'search') {

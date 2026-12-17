@@ -55,7 +55,11 @@ async function main() {
   controller.attach(window.webContents);
   window.webContents.on('console-message', event => { if (event.level === 'error') errors.push(event.message); });
   const emptyLayout = { schemaVersion: 1, revision: 0, placements: [], decks: [] };
-  ipcMain.handle('get-card-board-layout', () => ({ document: emptyLayout }));
+  let layoutReads = 0;
+  ipcMain.handle('get-card-board-layout', () => {
+    layoutReads += 1;
+    return { document: emptyLayout };
+  });
   let stage = 'initial load';
   const run = async source => {
     try { return await window.webContents.executeJavaScript(source); }
@@ -65,9 +69,7 @@ async function main() {
   const repaint = async () => {
     controller.sendState(window.webContents);
     await wait();
-    // State delivery starts a layout reload that can retire an open overlay.
-    // Await the same owner before exercising the next keyboard interaction.
-    await run('workspaceBoardFeature.reload()');
+    await run('workspaceBoardFeature.reload({ ifNeeded: true })');
   };
   const key = async keyCode => {
     window.focus(); window.webContents.focus();
@@ -87,6 +89,7 @@ async function main() {
   })()`), true, 'browser home shares the workspace canvas without artwork');
   assert.equal(await run("document.getElementById('workspaceCrest')?.hidden"), true, 'custom profiles have no reviewed school mark');
   await repaint();
+  assert.equal(layoutReads, 1, 'both browser boards share the startup read');
   assert.equal(await run("document.getElementById('workspaceCrest').hidden"), true);
   reviewed = true;
   locale = 'en';
@@ -109,6 +112,73 @@ async function main() {
     })()`);
     assert.deepEqual(metrics, { glass: true, mark: true, fits: true, separate: true }, 'English navigation at ' + width);
   }
+  stage = 'refresh and resize with an expanded category';
+  assert.equal(await run('innerWidth'), 1040);
+  const reads = layoutReads;
+  await run(`const fixtureDetail = (() => {
+    const host = document.getElementById('workspacePersonalBoardHost');
+    const more = host.querySelector('.cb-card-more');
+    more.focus(); more.click();
+    const modal = host.querySelector('dialog[open]');
+    const star = modal.querySelector('.resource-favorite');
+    star.focus();
+    return { modal, star, grid: host.querySelector('[data-card-board]') };
+  })()`);
+  controller.sendState(window.webContents);
+  await wait();
+  assert.equal(layoutReads, reads, 'an unchanged workspace should not fetch the layout');
+  assert.equal(await run('fixtureDetail.grid.isConnected'), true);
+  window.setContentSize(660, 720);
+  await wait();
+  assert.equal(await run('innerWidth'), 660);
+  assert.equal(await run('fixtureDetail.modal.open && fixtureDetail.star === document.activeElement'), true);
+  await key('Escape');
+  assert.equal(await run("document.activeElement.matches('#workspacePersonalBoardHost .cb-card-more')"), true);
+  await run(`document.getElementById('primaryCatalog').click()`); await wait();
+  const catalogStar = '#workspaceCatalogBoardHost [data-card-resource-id="synthetic-course"] .resource-favorite';
+  await run(`document.querySelector('${catalogStar}').focus()`);
+  displayed = resources.map(site => ({ ...site, favorite: false }));
+  controller.sendState(window.webContents);
+  await wait();
+  assert.equal(await run(`document.activeElement.matches('${catalogStar}[aria-pressed="false"]')`), true);
+  await run(`document.getElementById('primaryRecent').click();
+    document.querySelector('#serviceViewGrid .resource-star').focus()`);
+  displayed = resources.map(site => ({ ...site, lastOpenedAt: site.lastOpenedAt && 5 - site.lastOpenedAt }));
+  controller.sendState(window.webContents);
+  await wait();
+  assert.equal(await run(`document.activeElement.matches('#serviceViewGrid [data-resource-id="synthetic-tool"] .resource-star')`), true);
+  await run(`document.getElementById('primaryCatalog').click();
+    document.querySelector('#workspaceCatalogBoardHost .cb-card-more').click()`);
+  assert.equal(await run("!!document.querySelector('.cb-overlay[open]')"), true);
+  displayed = resources.slice(1);
+  await repaint();
+  assert.equal(await run("!!document.querySelector('.cb-overlay[open]')"), false,
+    'a removed resource retires the old detail even when the layout revision is unchanged');
+  stage = 'only the category list scrolls, including at high zoom';
+  displayed = Array.from({ length: 30 }, (_, i) => ({ ...resources[0], id: 'course-' + i }));
+  await repaint();
+  await run("document.querySelector('#workspaceCatalogBoardHost .cb-card-more').click()");
+  for (const [width, height, zoom] of [[1040, 740, 1], [440, 740, 1.25], [660, 480, 1.25]]) {
+    window.setContentSize(width, height);
+    window.webContents.setZoomFactor(zoom); await wait();
+    const geometry = await run(`(() => {
+      const dialog = document.querySelector('.cb-overlay[open]');
+      const list = dialog.querySelector('.cb-overlay-body');
+      list.scrollTop = list.scrollHeight;
+      dialog.scrollTop = dialog.scrollHeight;
+      const bounds = dialog.getBoundingClientRect();
+      const pinned = ['.cb-overlay-title', '.cb-overlay-close'].every(selector => {
+        const rect = dialog.querySelector(selector).getBoundingClientRect();
+        return rect.top >= bounds.top && rect.left >= bounds.left && rect.right <= bounds.right && rect.bottom <= bounds.bottom;
+      });
+      return { width: innerWidth, outerScroll: dialog.scrollTop, listScroll: list.scrollTop, pinned };
+    })()`);
+    assert.ok(Math.abs(geometry.width - width / zoom) <= 1);
+    assert.equal(geometry.outerScroll, 0, 'the dialog itself should not scroll');
+    assert.ok(geometry.listScroll > 0 && geometry.pinned);
+  }
+  await key('Escape');
+  displayed = resources;
   reviewed = false;
   await wait();
   for (const [sequence, nextLocale] of ['zh', 'en', 'zh'].entries()) {

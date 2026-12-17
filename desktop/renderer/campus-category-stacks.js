@@ -10,7 +10,7 @@
   }
 
   let current = null;
-  let documentRef = null;
+  const layout = {};
   let documentNode = null;
   let personalController = null;
   let connectController = null;
@@ -52,11 +52,11 @@
     });
   }
 
-  function syncDocument(nextDocument) {
+  function syncDocument(nextDocument, source) {
     if (!nextDocument) return;
-    documentRef = cardBoardModel.cloneDocument(nextDocument);
-    personalController?.setDocument(documentRef);
-    connectController?.setDocument(documentRef);
+    const documentRef = cardBoardModel.cloneDocument(nextDocument);
+    if (source !== 'browser-personal') personalController?.setDocument(documentRef);
+    if (source !== 'connect') connectController?.setDocument(documentRef);
     const connectBoard = documentNode?.getElementById('connectCardBoard');
     if (connectBoard) {
       connectBoard.hidden = !documentRef.placements.some((placement) =>
@@ -78,6 +78,7 @@
       switchStyle: boardId === 'browser-personal' ? 'service' : 'draw',
       renameCards: boardId === 'browser-personal',
       adapter: adapterForMainWindow(),
+      layout,
       escapeHtml: current?.escapeHtml || ((value) => String(value)),
       translate: (key, vars) => current?.translate?.(key, vars) || key,
       onDocument: syncDocument,
@@ -119,18 +120,16 @@
     });
     const connectHost = documentNode.getElementById('connectCardBoardHost');
     if (connectHost) connectController = createController({ host: connectHost, boardId: 'connect', autoPlace: false });
-    Promise.all([personalController.load(), connectController?.load()])
-      .then((documents) => syncDocument(documents.find((document) => document?.schemaVersion === 1)))
-      .catch(() => {});
   }
 
   function performRender() {
-    if (!current || !started) return;
+    if (!current?.translate || !started) return;
     ensureControllers();
-    const { resources, groups, translate } = current;
+    const { resources, groups, translate, scope } = current;
     const personal = personalCategoryProjection(resources, groups, translate);
-    personalController.setData({ categories: personal });
-    connectController?.setData({ categories: [...officialCategoryProjection(resources, translate), ...personal] });
+    personalController.setData({ categories: personal, scope });
+    connectController?.setData({ categories: [...officialCategoryProjection(resources, translate), ...personal], scope });
+    void personalController.load({ ifNeeded: true });
   }
 
   function render(options = {}) {

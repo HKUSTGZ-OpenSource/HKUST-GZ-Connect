@@ -1,8 +1,8 @@
 (function initializeCampusWorkspaceCardBoard(root, factory) {
-  const api = factory(root?.cardBoardController, root?.cardBoardModel);
+  const api = factory(root?.cardBoardController);
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.campusWorkspaceCardBoard = api;
-})(typeof self !== 'undefined' ? self : globalThis, function campusWorkspaceCardBoardFactory(controller, cardBoardModel) {
+})(typeof self !== 'undefined' ? self : globalThis, function campusWorkspaceCardBoardFactory(controller) {
   'use strict';
 
   function create({
@@ -15,7 +15,7 @@
     mutate,
     command,
   } = {}) {
-    if (!window || !document || !workspaceModel || !controller || !cardBoardModel ||
+    if (!window || !document || !workspaceModel || !controller ||
         [getState, getText, categoryLabel, mutate, command].some((value) => typeof value !== 'function')) {
       throw new TypeError('Campus Workspace Card Board dependencies are incomplete');
     }
@@ -26,6 +26,8 @@
     let catalogBoard = null;
     let personalBoard = null;
     let currentPrimaryView = 'workspace';
+    let projected = null;
+    let scope = {};
 
     function adapter() {
       if (![window.campusWorkspace?.getLayout, window.campusWorkspace?.commitLayout, window.campusWorkspace?.resetLayout]
@@ -37,11 +39,9 @@
       });
     }
 
-    function syncDocument(nextDocument) {
-      if (!nextDocument) return;
-      const safe = cardBoardModel.cloneDocument(nextDocument);
-      catalogBoard?.setDocument(safe);
-      personalBoard?.setDocument(safe);
+    function syncDocument(nextDocument, source) {
+      if (source !== 'browser-catalog') catalogBoard.setDocument(nextDocument);
+      if (source !== 'browser-personal') personalBoard.setDocument(nextDocument);
     }
 
     function syncEditState(editing) {
@@ -55,6 +55,7 @@
       if (catalogBoard) return;
       const shared = {
         adapter: adapter(),
+        layout: {},
         escapeHtml,
         translate: (key) => {
           const text = getText();
@@ -96,15 +97,25 @@
       return primaryView === 'catalog' ? catalogBoard : personalBoard;
     }
 
+    function syncData() {
+      const state = getState();
+      if (!state || projected === state) return;
+      // A page belongs to its own Workspace. Also retire projections if the
+      // supplied profile presentation changes within this page.
+      if (projected && ['schoolName', 'unverified', 'bundledAssetKey', 'officialPortalResourceId']
+        .some(key => projected[key] !== state[key])) scope = {};
+      projected = state;
+      const builtins = state.resources.filter(({ builtin }) => builtin === true);
+      const official = workspaceModel.officialCategories(builtins, categoryLabel);
+      const personal = workspaceModel.personalCategories(state.resources, state.groups, getText().ungrouped);
+      catalogBoard.setData({ categories: official, scope });
+      personalBoard.setData({ categories: personal, scope });
+    }
+
     function render(primaryView) {
       currentPrimaryView = primaryView;
       ensure();
-      const state = getState();
-      const builtins = state?.resources.filter(({ builtin }) => builtin === true) || [];
-      const official = workspaceModel.officialCategories(builtins, categoryLabel);
-      const personal = workspaceModel.personalCategories(state?.resources, state?.groups, getText().ungrouped);
-      catalogBoard.setData({ categories: official, query: '' });
-      personalBoard.setData({ categories: personal, query: '' });
+      syncData();
       const cardMode = primaryView !== 'recent';
       byId('workspaceCardBoard').hidden = !cardMode;
       byId('workspaceCardBoardCatalog').hidden = primaryView !== 'catalog';
@@ -113,13 +124,11 @@
       return cardMode;
     }
 
-    async function reload() {
+    async function reload(options) {
       ensure();
+      syncData();
       if (catalogBoard.isEditing() || personalBoard.isEditing()) return null;
-      const documents = await Promise.all([catalogBoard.load(), personalBoard.load()]);
-      const nextDocument = documents.find((document) => document?.schemaVersion === 1) || null;
-      syncDocument(nextDocument);
-      return nextDocument;
+      return catalogBoard.load(options);
     }
 
     return Object.freeze({

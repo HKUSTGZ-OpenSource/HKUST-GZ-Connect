@@ -116,6 +116,7 @@ function renderTelemetry(tele) {
 function renderResources() {
   window.campusCategoryStacks.render({
     resources: campusResources, groups: resourceGroups, translate: t, escapeHtml: esc,
+    scope: `${serviceDeskProfileId || ''}/${st.loggedIn === true}`,
   });
   serviceWorkspace?.render();
 }
