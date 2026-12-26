@@ -2,8 +2,15 @@
 
 - Status: Current release-history index
 - Owner: Project maintainers
-- Last verified: 2026-12-12
-- Applies to: 2.0.5 through 2.1.0
+- Last verified: 2026-12-27
+- Applies to: 2.0.5 through 2.1.1
+
+## 2.1.1
+
+[2.1.1 发布说明](RELEASE_NOTES_2.1.1.md)汇总了独立 Rust 引擎的数据面收发与分帧热路径优化（#371）、多 IP 网关串行公平超时修复（#374）和 VPN DNS 缓存大小写归一化与防全清淘汰（#375）。
+安装包、签名和下载状态以 [GitHub Releases](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/releases) 为准。
+
+The [2.1.1 notes](RELEASE_NOTES_2.1.1.md) cover the Rust Engine data-plane and proxy relay optimizations (#371), sequential multi-IP gateway timeout fairness (#374), and VPN DNS cache normalization and earliest-expiry eviction (#375). Consult the tagged release for installer evidence.
 
 ## 2.1.0
 
