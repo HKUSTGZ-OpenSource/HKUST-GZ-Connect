@@ -392,6 +392,15 @@ impl GatewayConnectorGeneration {
     }
 
     pub fn connect_tcp(&self, timeout: Duration) -> Result<TcpStream> {
+        self.connect_tcp_with(timeout, |address, attempt_timeout| {
+            self.connect_address(address, attempt_timeout)
+        })
+    }
+
+    fn connect_tcp_with<F>(&self, timeout: Duration, mut dial: F) -> Result<TcpStream>
+    where
+        F: FnMut(SocketAddr, Duration) -> std::io::Result<TcpStream>,
+    {
         if timeout.is_zero() {
             return Err(configuration_error(
                 "Gateway connector timeout must be nonzero",
@@ -401,12 +410,17 @@ impl GatewayConnectorGeneration {
             .checked_add(timeout)
             .ok_or_else(|| configuration_error("Gateway connector timeout is too large"))?;
         let mut last_error = None;
-        for address in &self.addresses {
+        for (index, address) in self.addresses.iter().enumerate() {
             let remaining = deadline.saturating_duration_since(Instant::now());
             if remaining.is_zero() {
                 break;
             }
-            match self.connect_address(*address, remaining) {
+            // Remain strictly sequential (one gateway connection attempt at a
+            // time), but cap each candidate to its fair share of the remaining
+            // deadline so one black-holed peer cannot starve later reachable
+            // peers. Fast refusals leave their unused budget to later peers.
+            let attempt_timeout = per_peer_connect_timeout(remaining, self.addresses.len() - index);
+            match dial(*address, attempt_timeout) {
                 Ok(stream) => {
                     self.verify_connected_peer(&stream)?;
                     return Ok(stream);
@@ -454,6 +468,16 @@ impl GatewayConnectorGeneration {
             ));
         }
         Ok(())
+    }
+}
+
+fn per_peer_connect_timeout(remaining: Duration, remaining_peers: usize) -> Duration {
+    let peers = u32::try_from(remaining_peers.max(1)).unwrap_or(u32::MAX);
+    let share = remaining / peers;
+    if share.is_zero() {
+        remaining.min(Duration::from_millis(1))
+    } else {
+        share
     }
 }
 
@@ -811,5 +835,83 @@ mod tests {
         )
         .unwrap();
         assert!(connector.connect_tcp(Duration::ZERO).is_err());
+    }
+
+    #[test]
+    fn per_peer_connect_timeout_splits_budget_fairly_without_starving_later_peers() {
+        assert_eq!(
+            per_peer_connect_timeout(Duration::from_secs(15), 1),
+            Duration::from_secs(15)
+        );
+        assert_eq!(
+            per_peer_connect_timeout(Duration::from_secs(15), 2),
+            Duration::from_millis(7_500)
+        );
+        assert_eq!(
+            per_peer_connect_timeout(Duration::from_secs(15), 3),
+            Duration::from_secs(5)
+        );
+        assert_eq!(
+            per_peer_connect_timeout(Duration::from_nanos(1), 4),
+            Duration::from_nanos(1)
+        );
+    }
+
+    #[test]
+    fn multi_peer_connect_bounds_each_attempt_and_preserves_unused_budget() {
+        let first = public("8.8.8.8");
+        let second = public("1.1.1.1");
+        let connector = GatewayConnectorGeneration::from_resolved(
+            "school-a",
+            1,
+            1,
+            "https://vpn.example.edu",
+            false,
+            vec![first, second],
+        )
+        .unwrap();
+
+        // Fast refusal on peer 0 leaves nearly the entire budget for peer 1.
+        let mut fast_attempts = Vec::new();
+        let error = connector
+            .connect_tcp_with(Duration::from_secs(10), |peer, budget| {
+                fast_attempts.push((peer, budget));
+                Err(std::io::Error::from(std::io::ErrorKind::ConnectionRefused))
+            })
+            .unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::GatewayHttp);
+        assert_eq!(fast_attempts.len(), 2);
+        assert_eq!(fast_attempts[0].0, first);
+        assert_eq!(fast_attempts[1].0, second);
+        assert!(fast_attempts[0].1 <= Duration::from_secs(5));
+        assert!(fast_attempts[1].1 > Duration::from_secs(9));
+
+        // Even when peer 0 stalls for its whole share, peer 1 still runs with its share.
+        let mut stalled_attempts = Vec::new();
+        let error = connector
+            .connect_tcp_with(Duration::from_millis(80), |peer, budget| {
+                stalled_attempts.push((peer, budget));
+                if peer == first {
+                    std::thread::sleep(budget);
+                    Err(std::io::Error::from(std::io::ErrorKind::TimedOut))
+                } else {
+                    Err(std::io::Error::from(std::io::ErrorKind::ConnectionRefused))
+                }
+            })
+            .unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::GatewayHttp);
+        assert_eq!(stalled_attempts.len(), 2);
+        assert_eq!(stalled_attempts[1].0, second);
+        assert!(stalled_attempts[1].1 >= Duration::from_millis(15));
+
+        // Connected peer verification remains enforced on any returned socket.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let loopback = listener.local_addr().unwrap();
+        let out_of_set = connector
+            .connect_tcp_with(Duration::from_secs(1), |_peer, _budget| {
+                TcpStream::connect(loopback)
+            })
+            .unwrap_err();
+        assert_eq!(out_of_set.kind(), ErrorKind::GatewayProtocolInvalid);
     }
 }
