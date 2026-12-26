@@ -198,8 +198,15 @@ load from degrading into seconds of stalls, and each has a regression test:
 1. A record reaches the socket in **one** write. Emitting the header separately
    creates a small segment followed by a dependent read, which Nagle plus the
    peer's delayed ACK turns into a stall of tens of milliseconds per packet.
+   When multiple outbound packets are already queued in the single-consumer
+   netstack pipe, `send_bridge` coalesces those independent TLS records into
+   bounded `write_all` flushes without delaying single interactive packets.
 2. Every socket in the path sets `TCP_NODELAY` — the gateway connections and the
-   accepted loopback SOCKS clients.
+   accepted loopback SOCKS clients. On the receive path, `SpecialTls11Stream`
+   uses a bounded `Zeroizing` read buffer and in-place decryption into
+   `Ipv4StreamFramer`'s O(1)-cursor buffer, while the SOCKS5/Upgrade relay uses
+   64 KiB `copy_bidirectional_with_sizes` buffers aligned with the 256 KiB
+   userspace TCP window.
 3. Proxy name resolution is cached with a bounded TTL **and** collapsed per host
    while a query is in flight. A SOCKS5 client that resolves through the proxy
    sends the hostname on every CONNECT, so an uncached resolver multiplies one
