@@ -1,6 +1,7 @@
 use crate::{Error, Result};
 use std::net::Ipv4Addr;
-use zeroize::Zeroizing;
+use std::ops::Range;
+use zeroize::{Zeroize, Zeroizing};
 
 pub const IPV4_MIN_HEADER_LEN: usize = 20;
 
@@ -24,6 +25,8 @@ pub const DEFAULT_STACK_MTU: usize = 1400;
 pub const MIN_STACK_MTU: usize = 576;
 
 const MAX_BUFFERED_PACKET_BYTES: usize = 2 * u16::MAX as usize;
+const FRAMER_INITIAL_CAPACITY: usize = 4 * 1024;
+const FRAMER_COMPACT_THRESHOLD: usize = 4 * 1024;
 
 /// Environment override for the advertised MTU.
 ///
@@ -78,6 +81,101 @@ pub fn validate_ipv4_packet(packet: &[u8], expected_source: Option<Ipv4Addr>) ->
         ));
     }
     Ok(())
+}
+
+/// Bounded O(1)-cursor IPv4 packet framer for tunnel data-plane streams.
+///
+/// Advances an internal read cursor instead of draining from the front of the
+/// buffer on every packet, avoiding per-packet heap allocations and O(n)
+/// memmoves when multiple packets arrive in one TLS record.
+pub(crate) struct Ipv4StreamFramer {
+    buffered: Zeroizing<Vec<u8>>,
+    offset: usize,
+}
+
+impl Ipv4StreamFramer {
+    pub(crate) fn new() -> Self {
+        Self {
+            buffered: Zeroizing::new(Vec::with_capacity(FRAMER_INITIAL_CAPACITY)),
+            offset: 0,
+        }
+    }
+
+    pub(crate) fn unread_len(&self) -> usize {
+        self.buffered.len().saturating_sub(self.offset)
+    }
+
+    pub(crate) fn available_capacity(&self) -> usize {
+        MAX_BUFFERED_PACKET_BYTES.saturating_sub(self.unread_len())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn push(&mut self, chunk: &[u8]) -> Result<()> {
+        if chunk.len() > self.available_capacity() {
+            return Err(Error(
+                "buffered tunnel data exceeds the safety limit".into(),
+            ));
+        }
+        self.compact_before_append();
+        self.buffered.extend_from_slice(chunk);
+        Ok(())
+    }
+
+    pub(crate) fn compact_before_append(&mut self) {
+        if self.offset == 0 {
+            return;
+        }
+        let unread = self.unread_len();
+        if unread == 0 {
+            self.buffered.zeroize();
+            self.buffered.clear();
+            self.offset = 0;
+        } else if self.offset >= FRAMER_COMPACT_THRESHOLD
+            && self.offset.saturating_mul(2) >= self.buffered.len()
+        {
+            self.buffered.copy_within(self.offset.., 0);
+            self.buffered[unread..].zeroize();
+            self.buffered.truncate(unread);
+            self.offset = 0;
+        }
+    }
+
+    pub(crate) fn buffer_mut_for_append(&mut self) -> &mut Zeroizing<Vec<u8>> {
+        self.compact_before_append();
+        &mut self.buffered
+    }
+
+    pub(crate) fn next_packet_range(&mut self) -> Result<Option<Range<usize>>> {
+        let unread = &self.buffered[self.offset..];
+        if unread.len() < IPV4_MIN_HEADER_LEN {
+            return Ok(None);
+        }
+        if unread[0] >> 4 != 4 {
+            return Err(Error("tunnel stream does not begin with IPv4".into()));
+        }
+        let header_length = usize::from(unread[0] & 0x0f) * 4;
+        if header_length < IPV4_MIN_HEADER_LEN {
+            return Err(Error("tunnel stream has an invalid IPv4 header".into()));
+        }
+        let total_length = usize::from(u16::from_be_bytes([unread[2], unread[3]]));
+        if total_length < header_length || total_length > MAX_TUNNEL_PACKET_BYTES {
+            return Err(Error(
+                "tunnel stream declares an invalid IPv4 length".into(),
+            ));
+        }
+        if unread.len() < total_length {
+            return Ok(None);
+        }
+        let start = self.offset;
+        let end = start + total_length;
+        validate_ipv4_packet(&self.buffered[start..end], None)?;
+        self.offset = end;
+        Ok(Some(start..end))
+    }
+
+    pub(crate) fn slice(&self, range: Range<usize>) -> &[u8] {
+        &self.buffered[range]
+    }
 }
 
 pub fn push_and_extract_ipv4(
@@ -207,5 +305,58 @@ mod tests {
                 .as_slice(),
             second
         );
+    }
+
+    #[test]
+    fn framer_extracts_fragmented_coalesced_and_compacted_packets() {
+        let mut framer = Ipv4StreamFramer::new();
+        let large = packet(&[0xab; 1_380]);
+        let tail = packet(b"tail");
+
+        // Feed fragmented header, then rest + coalesced burst to push offset past compaction threshold.
+        framer.push(&large[..11]).unwrap();
+        assert!(framer.next_packet_range().unwrap().is_none());
+
+        let mut coalesced = large[11..].to_vec();
+        for _ in 0..4 {
+            coalesced.extend_from_slice(&large);
+        }
+        coalesced.extend_from_slice(&tail[..9]);
+        framer.push(&coalesced).unwrap();
+
+        for _ in 0..5 {
+            let range = framer.next_packet_range().unwrap().unwrap();
+            assert_eq!(framer.slice(range), large.as_slice());
+        }
+        assert!(framer.next_packet_range().unwrap().is_none());
+        assert!(framer.offset >= FRAMER_COMPACT_THRESHOLD);
+
+        // Next append compacts the consumed prefix while preserving the partial tail packet.
+        framer.push(&tail[9..]).unwrap();
+        assert_eq!(framer.offset, 0);
+        let range = framer.next_packet_range().unwrap().unwrap();
+        assert_eq!(framer.slice(range), tail.as_slice());
+        assert_eq!(framer.unread_len(), 0);
+    }
+
+    #[test]
+    fn framer_enforces_buffer_safety_limit_and_rejects_invalid_headers() {
+        let mut framer = Ipv4StreamFramer::new();
+        assert!(
+            framer
+                .push(&vec![0_u8; MAX_BUFFERED_PACKET_BYTES + 1])
+                .is_err()
+        );
+
+        let mut bad_version = packet(b"x");
+        bad_version[0] = 0x65;
+        framer.push(&bad_version).unwrap();
+        assert!(framer.next_packet_range().is_err());
+
+        let mut oversized_framer = Ipv4StreamFramer::new();
+        let mut oversized = packet(b"x");
+        oversized[2..4].copy_from_slice(&((MAX_TUNNEL_PACKET_BYTES + 1) as u16).to_be_bytes());
+        oversized_framer.push(&oversized).unwrap();
+        assert!(oversized_framer.next_packet_range().is_err());
     }
 }
