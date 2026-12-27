@@ -249,7 +249,7 @@ test('manifest assets are exact, hashed, read-only copies and match current sour
     key: 'hkustgz-engine-config',
     kind: 'engine-config',
     path: 'assets/profiles/hkustgz/engine-config.json',
-    sha256: 'ce049050e839305efbc9549d405e62c34ce98ceb425e3b027f21f2a55e8683d3',
+    sha256: 'bb0667d3144b06f83acb993d3c76550ca98e2539a54e6fd7de7e1ac1a500c606',
   });
   const first = registry.readAsset('hkustgz', 'hkustgz-engine-config', 'engine-config');
   assert.deepEqual(first, fs.readFileSync(path.join(desktopRoot, '..', 'independent', 'config', 'hkustgz.json')));

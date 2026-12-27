@@ -192,29 +192,12 @@ async fn run_engine<W: Write>(
         .as_ref()
         .filter(|_| !lifecycle_fixture_selected(arguments))
     {
-        let base_url = config["base_url"].as_str().ok_or_else(|| {
-            failure(
-                EngineErrorCode::ConfigurationInvalid,
-                StopReason::StartupFailed,
-                Error("engine Gateway connector origin is invalid".into()),
-            )
-        })?;
-        let private_allowed = config["gateway_connector"]["reviewed_private_gateway_allowed"]
-            .as_bool()
-            .ok_or_else(|| {
-                failure(
-                    EngineErrorCode::ConfigurationInvalid,
-                    StopReason::StartupFailed,
-                    Error("engine Gateway connector policy is invalid".into()),
-                )
-            })?;
         Some(Arc::new(
-            GatewayConnectorGeneration::resolve_system_for_underlay(
+            GatewayConnectorGeneration::resolve_system_from_config(
                 binding.profile_id(),
                 binding.profile_revision(),
                 arguments.generation,
-                base_url,
-                private_allowed,
+                &config,
                 &profile_dns_servers,
                 arguments
                     .source_interface

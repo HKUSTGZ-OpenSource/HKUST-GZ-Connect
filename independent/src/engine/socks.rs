@@ -38,6 +38,9 @@ const MAX_DOMAIN_BYTES: usize = 253;
 const MAX_UDP_DATAGRAM_BYTES: usize = 65_507;
 const MAX_UDP_PAYLOAD_BYTES: usize = MAX_UDP_DATAGRAM_BYTES - 10;
 const MAX_ACTIVE_CONNECTIONS: usize = 256;
+// Match the 256 KiB per-direction userspace TCP window instead of Tokio's 8 KiB
+// default so bulk and multiplexed flows do fewer async handoffs per window.
+const PROXY_COPY_BUFFER_BYTES: usize = 64 * 1024;
 // A client that opens a connection and then stalls must not hold a slot for the
 // lifetime of the tunnel. The greeting is pure loopback I/O and has to arrive
 // immediately; the request may additionally wait for gateway DNS.
@@ -208,7 +211,14 @@ impl SocksServer {
                 match self.netstack.connect_tcp(remote).await {
                     Ok(mut upstream) => {
                         send_connect_reply(&mut client, frontend, true).await?;
-                        match tokio::io::copy_bidirectional(&mut client, &mut upstream).await {
+                        match tokio::io::copy_bidirectional_with_sizes(
+                            &mut client,
+                            &mut upstream,
+                            PROXY_COPY_BUFFER_BYTES,
+                            PROXY_COPY_BUFFER_BYTES,
+                        )
+                        .await
+                        {
                             // Either side hanging up ends a proxied session normally.
                             Ok(_) => Ok(()),
                             Err(error) if peer_departed(&error) => Ok(()),
