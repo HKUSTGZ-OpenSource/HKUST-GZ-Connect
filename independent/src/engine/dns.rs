@@ -5,6 +5,7 @@ use crate::{Error, Result};
 use rand::Rng;
 use rand::rand_core::UnwrapErr;
 use rand::rngs::SysRng;
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::future::Future;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -100,6 +101,14 @@ pub fn select_vpn_dns_servers(
     Ok(Some(VpnDnsSelection { servers, source }))
 }
 
+fn normalized_cache_key(host: &str) -> Cow<'_, str> {
+    if host.bytes().any(|byte| byte.is_ascii_uppercase()) {
+        Cow::Owned(host.to_ascii_lowercase())
+    } else {
+        Cow::Borrowed(host)
+    }
+}
+
 #[derive(Default)]
 struct DnsCache {
     entries: Mutex<HashMap<String, (Ipv4Addr, Instant)>>,
@@ -107,25 +116,37 @@ struct DnsCache {
 
 impl DnsCache {
     fn get(&self, host: &str, now: Instant) -> Option<Ipv4Addr> {
+        let key = normalized_cache_key(host);
         let entries = self.entries.lock().ok()?;
         entries
-            .get(host)
+            .get(key.as_ref())
             .filter(|(_, expires_at)| now < *expires_at)
             .map(|(address, _)| *address)
     }
 
     fn insert(&self, host: &str, address: Ipv4Addr, ttl_seconds: u32, now: Instant) {
+        let key = normalized_cache_key(host);
         let ttl = Duration::from_secs(u64::from(ttl_seconds)).clamp(MIN_CACHE_TTL, MAX_CACHE_TTL);
+        let expires_at = now + ttl;
         let Ok(mut entries) = self.entries.lock() else {
             return;
         };
+        if let Some(existing) = entries.get_mut(key.as_ref()) {
+            *existing = (address, expires_at);
+            return;
+        }
         if entries.len() >= MAX_CACHE_ENTRIES {
-            entries.retain(|_, (_, expires_at)| now < *expires_at);
-            if entries.len() >= MAX_CACHE_ENTRIES {
-                entries.clear();
+            entries.retain(|_, (_, entry_expires_at)| now < *entry_expires_at);
+            if entries.len() >= MAX_CACHE_ENTRIES
+                && let Some(evict_key) = entries
+                    .iter()
+                    .min_by_key(|(_, (_, entry_expires_at))| *entry_expires_at)
+                    .map(|(entry_host, _)| entry_host.clone())
+            {
+                entries.remove(&evict_key);
             }
         }
-        entries.insert(host.to_owned(), (address, now + ttl));
+        entries.insert(key.into_owned(), (address, expires_at));
     }
 
     #[cfg(test)]
@@ -213,9 +234,13 @@ impl SingleFlight {
         F: Fn() -> Fut,
         Fut: Future<Output = Result<Ipv4Addr>>,
     {
-        match self.join(host) {
+        let key = normalized_cache_key(host);
+        match self.join(key.as_ref()) {
             Role::Leader => {
-                let slot = LeaderSlot { flight: self, host };
+                let slot = LeaderSlot {
+                    flight: self,
+                    host: key.as_ref(),
+                };
                 let outcome = query().await;
                 slot.publish(outcome.as_ref().map(|address| *address).map_err(|_| ()));
                 outcome
@@ -1144,5 +1169,92 @@ mod tests {
             cache.get(&format!("host{}.example", MAX_CACHE_ENTRIES + 39), now),
             Some(address)
         );
+    }
+
+    #[tokio::test]
+    async fn cache_and_single_flight_normalize_ascii_host_case() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let cache = DnsCache::default();
+        let now = Instant::now();
+        let address = Ipv4Addr::new(10, 9, 8, 7);
+        cache.insert("Portal.HKUST-GZ.Example", address, 60, now);
+        assert_eq!(cache.get("portal.hkust-gz.example", now), Some(address));
+        assert_eq!(cache.get("PORTAL.HKUST-GZ.EXAMPLE", now), Some(address));
+        assert_eq!(cache.len(), 1);
+
+        let flight = Arc::new(SingleFlight::default());
+        let gate = Arc::new(tokio::sync::Semaphore::new(0));
+        let queries = Arc::new(AtomicUsize::new(0));
+        let leader = tokio::spawn({
+            let (flight, gate, queries) = (flight.clone(), gate.clone(), queries.clone());
+            async move {
+                flight
+                    .run("GitHub.Example", || {
+                        let (gate, queries) = (gate.clone(), queries.clone());
+                        async move {
+                            queries.fetch_add(1, Ordering::SeqCst);
+                            let _ = gate.acquire().await;
+                            Ok(address)
+                        }
+                    })
+                    .await
+            }
+        });
+        wait_for_in_flight(&flight, 1).await;
+        let waiter = tokio::spawn({
+            let (flight, queries) = (flight.clone(), queries.clone());
+            async move {
+                flight
+                    .run("github.example", || {
+                        let queries = queries.clone();
+                        async move {
+                            queries.fetch_add(1, Ordering::SeqCst);
+                            Ok(Ipv4Addr::new(9, 9, 9, 9))
+                        }
+                    })
+                    .await
+            }
+        });
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        gate.add_permits(1);
+        assert_eq!(leader.await.unwrap().unwrap(), address);
+        assert_eq!(waiter.await.unwrap().unwrap(), address);
+        assert_eq!(queries.load(Ordering::SeqCst), 1);
+        assert_eq!(flight.len(), 0);
+    }
+
+    #[test]
+    fn cache_evicts_soonest_expiring_entry_instead_of_clearing_all_entries() {
+        let cache = DnsCache::default();
+        let now = Instant::now();
+        let address = Ipv4Addr::new(10, 2, 3, 4);
+
+        cache.insert("soonest.example", address, 10, now);
+        for index in 1..MAX_CACHE_ENTRIES {
+            cache.insert(&format!("warm-{index}.example"), address, 300, now);
+        }
+        assert_eq!(cache.len(), MAX_CACHE_ENTRIES);
+
+        // Updating an existing host at capacity must not evict any other entry.
+        let updated = Ipv4Addr::new(10, 2, 3, 99);
+        cache.insert("WARM-1.EXAMPLE", updated, 300, now);
+        assert_eq!(cache.len(), MAX_CACHE_ENTRIES);
+        assert_eq!(cache.get("soonest.example", now), Some(address));
+        assert_eq!(cache.get("warm-1.example", now), Some(updated));
+
+        // Inserting a new host at full capacity evicts only the soonest-expiring
+        // entry while keeping all remaining warm hosts cached.
+        let newcomer = Ipv4Addr::new(10, 2, 3, 200);
+        cache.insert("newcomer.example", newcomer, 120, now);
+        assert_eq!(cache.len(), MAX_CACHE_ENTRIES);
+        assert_eq!(cache.get("soonest.example", now), None);
+        assert_eq!(cache.get("newcomer.example", now), Some(newcomer));
+        for index in 2..MAX_CACHE_ENTRIES {
+            assert_eq!(
+                cache.get(&format!("warm-{index}.example"), now),
+                Some(address)
+            );
+        }
     }
 }

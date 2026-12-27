@@ -2,17 +2,8 @@
 
 - Status: Current release-history index
 - Owner: Project maintainers
-- Last verified: 2026-12-17
-- Applies to: 2.0.5 through 2.1.0 and pending changes
-
-## 2.1.0
-
-[2.1.0 发布说明](RELEASE_NOTES_2.1.0.md)汇总了工作台改版和 [2.0.7 候选](RELEASE_NOTES_2.0.7.md)的修复。
-本页也保留了 [2.0.5](RELEASE_NOTES_2.0.5.md) 和 [2.0.6](RELEASE_NOTES_2.0.6.md) 的历史修复记录。
-安装包、签名和下载状态以 [GitHub Releases](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/releases) 为准。
-
-The [2.1.0 notes](RELEASE_NOTES_2.1.0.md) cover the new workspace and the combined candidate changes.
-This index also retains historical fixes from 2.0.5 and 2.0.6. Consult the tagged release for installer evidence.
+- Last verified: 2026-12-27
+- Applies to: 2.0.5 through 2.1.2 and pending changes
 
 ## 待发布：登录与连接操作 / Unreleased: sign-in and connection
 
@@ -31,6 +22,29 @@ This index also retains historical fixes from 2.0.5 and 2.0.6. Consult the tagge
 
 - 调整窗口大小或收到相同的工作台数据时，已展开的分类列表会保留阅读位置和键盘焦点。“最近使用”重新排序后，焦点会跟随仍在列表中的网站和对应按钮。迟到的布局读取结果不会覆盖更新的排列。
 - Resizing or receiving unchanged workspace data keeps the expanded category open and preserves its scroll position and keyboard focus. When Recently Used reorders, focus follows the same site and button while available. Late layout reads no longer overwrite newer arrangements.
+
+## 2.1.2
+
+[2.1.2 发布说明](RELEASE_NOTES_2.1.2.md)汇总了校外物理出口 DHCP DNS 解析、已审核的官方多运营商公网备用网关池与登录前串行容灾（#377 / #378），并包含 [2.1.1](RELEASE_NOTES_2.1.1.md) 的引擎数据面与 DNS 缓存优化。
+安装包、签名和下载状态以 [GitHub Releases](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/releases) 为准。
+
+The [2.1.2 notes](RELEASE_NOTES_2.1.2.md) cover off-campus physical underlay DHCP DNS resolution, the digest-verified reviewed public fallback gateway pool, and sequential pre-login discovery failover (#377 / #378), building on the [2.1.1](RELEASE_NOTES_2.1.1.md) engine improvements. Consult the tagged release for installer evidence.
+
+## 2.1.1
+
+[2.1.1 发布说明](RELEASE_NOTES_2.1.1.md)汇总了独立 Rust 引擎的数据面收发与分帧热路径优化（#371）、多 IP 网关串行公平超时修复（#374）和 VPN DNS 缓存大小写归一化与防全清淘汰（#375）。
+安装包、签名和下载状态以 [GitHub Releases](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/releases) 为准。
+
+The [2.1.1 notes](RELEASE_NOTES_2.1.1.md) cover the Rust Engine data-plane and proxy relay optimizations (#371), sequential multi-IP gateway timeout fairness (#374), and VPN DNS cache normalization and earliest-expiry eviction (#375). Consult the tagged release for installer evidence.
+
+## 2.1.0
+
+[2.1.0 发布说明](RELEASE_NOTES_2.1.0.md)汇总了工作台改版和 [2.0.7 候选](RELEASE_NOTES_2.0.7.md)的修复。
+本页也保留了 [2.0.5](RELEASE_NOTES_2.0.5.md) 和 [2.0.6](RELEASE_NOTES_2.0.6.md) 的历史修复记录。
+安装包、签名和下载状态以 [GitHub Releases](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/releases) 为准。
+
+The [2.1.0 notes](RELEASE_NOTES_2.1.0.md) cover the new workspace and the combined candidate changes.
+This index also retains historical fixes from 2.0.5 and 2.0.6. Consult the tagged release for installer evidence.
 
 ## 收藏分类 / Favorite categories
 
