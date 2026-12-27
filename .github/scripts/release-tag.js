@@ -3,6 +3,8 @@
 // GitHub.com only. A tag object and its create-only ref are separate API writes.
 // No local packaging code or npm dependencies run with the release token.
 const fs = require('node:fs');
+const path = require('node:path');
+const { createHash } = require('node:crypto');
 
 const repository = 'HKUSTGZ-OpenSource/HKUST-GZ-Connect';
 const actionsApp = 15368;
@@ -96,7 +98,12 @@ async function confirmMain(request, sha) {
 
 async function release({ env, manifest, lock, request, write, log }) {
   const mode = env.RELEASE_MODE;
-  const tagged = ['sign', 'publish'].includes(mode);
+  const signingMode = env.RELEASE_SIGNING_MODE || 'local';
+  check(['local', 'environment'].includes(signingMode), 'Invalid signing mode');
+  check(mode !== 'handoff' || signingMode === 'local', 'Local handoff requires local signing mode');
+  check(!['sign', 'publish'].includes(mode) || signingMode === 'environment',
+    'Automatic signing and publication require environment signing mode');
+  const tagged = ['handoff', 'sign', 'publish'].includes(mode);
   const version = manifest.version;
   const tag = 'v' + version;
   const sha = env.GITHUB_SHA;
@@ -139,21 +146,86 @@ async function release({ env, manifest, lock, request, write, log }) {
   }
   if (write) {
     await confirmMain(request, sha);
-    const run = await request('actions/workflows/build.yml/dispatches', { ref: tag });
+    const run = await request('actions/workflows/build.yml/dispatches', { ref: tag, inputs: { signing_mode: signingMode } });
     check(Number.isSafeInteger(run.workflow_run_id) && run.workflow_run_id > 0,
       'Dispatch unconfirmed. Inspect Actions before resuming.');
     log('Build https://github.com/' + repository + '/actions/runs/' + run.workflow_run_id);
   }
   log('Verified ' + mode + ' ' + tag + ' at ' + sha);
+  return { repository, version, tag, commit: sha, tag_object: current?.object.sha || null,
+    mode, signing_mode: signingMode };
+}
+
+// Runs only in the read-only handoff job, after release() has verified the tag.
+// Native package and Android payload checks stay with their existing owners.
+function writeLocalHandoff({ source, env, download, destination, certificateSha256 }) {
+  check(source.mode === 'handoff' && source.signing_mode === 'local' && env.CHECKED_SHA === source.commit,
+    'Expected the checked local-signing source');
+  check(/^[a-f0-9]{40}$/u.test(env.SOURCE_TREE) && /^[a-f0-9]{64}$/u.test(certificateSha256) &&
+    /^[a-f0-9]{64}$/u.test(env.UNSIGNED_APK_SHA256), 'Invalid handoff tree or digest');
+  const runId = Number(env.GITHUB_RUN_ID), attempt = Number(env.GITHUB_RUN_ATTEMPT);
+  check(Number.isSafeInteger(runId) && runId > 0 && Number.isSafeInteger(attempt) && attempt > 0,
+    'Invalid handoff run identity');
+  check(!fs.existsSync(destination), 'Handoff output already exists');
+  const version = source.version;
+  const expected = {
+    'hkustgzconnect-mac': ['mac-arm64.dmg', 'mac-x64.dmg'].map(suffix => 'hkustgzconnect-' + version + '-' + suffix),
+    'hkustgzconnect-win': ['hkustgzconnect-' + version + '-win-x64.exe'],
+    'hkustgzconnect-linux': ['hkustgzconnect-' + version + '-linux-x86_64.AppImage'],
+    'android-unsigned': ['hkustgzconnect-android-unsigned.apk'],
+  };
+  const directory = (name, entries) => {
+    check(fs.lstatSync(name).isDirectory(), 'Expected an artifact directory');
+    check(JSON.stringify(fs.readdirSync(name).sort()) === JSON.stringify([...entries].sort()),
+      'Unexpected artifact files');
+  };
+  directory(download, Object.keys(expected));
+  const files = [];
+  for (const [artifact, names] of Object.entries(expected)) {
+    directory(path.join(download, artifact), names);
+    for (const name of names) {
+      const relative = artifact + '/' + name;
+      const file = path.join(download, relative);
+      const stat = fs.lstatSync(file);
+      check(stat.isFile() && stat.size > 0, 'Expected a nonempty regular installer');
+      const hash = createHash('sha256'), buffer = Buffer.alloc(1024 * 1024);
+      const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+      try {
+        let bytes;
+        while ((bytes = fs.readSync(fd, buffer, 0, buffer.length, null)) > 0) hash.update(buffer.subarray(0, bytes));
+      } finally { fs.closeSync(fd); }
+      const sha256 = hash.digest('hex');
+      if (artifact === 'android-unsigned') check(sha256 === env.UNSIGNED_APK_SHA256, 'Untested unsigned APK');
+      files.push({ path: relative, size_bytes: stat.size, sha256 });
+    }
+  }
+  const receipt = {
+    schema: 'hkustgzconnect.local-signing-handoff.v1', status: 'awaiting_local_signature', published: false,
+    repository, version, tag: source.tag, commit: source.commit, tag_object: source.tag_object,
+    source_tree: env.SOURCE_TREE, build_run_id: runId, build_run_attempt: attempt,
+    build_run_url: 'https://github.com/' + repository + '/actions/runs/' + runId,
+    android_certificate_sha256: certificateSha256, expected_signed_apk: 'hkustgzconnect-' + version + '-android.apk', files,
+  };
+  fs.mkdirSync(destination);
+  fs.writeFileSync(path.join(destination, 'RELEASE_HANDOFF.json'), JSON.stringify(receipt, null, 2) + '\n', { flag: 'wx' });
+  fs.writeFileSync(path.join(destination, 'SHA256SUMS.txt'), files.map(file => file.sha256 + '  ' + file.path + '\n').join(''), { flag: 'wx' });
+  return receipt;
 }
 
 if (require.main === module) {
   const read = file => JSON.parse(fs.readFileSync('desktop/' + file, 'utf8'));
   release({ env: process.env, manifest: read('package.json'), lock: read('package-lock.json'),
-    request: github, write: process.argv[2] === '--write', log: console.log }).catch(error => {
+    request: github, write: process.argv[2] === '--write', log: console.log }).then(source => {
+    if (process.argv[2] === '--handoff') {
+      check(process.argv.length === 5, 'Expected --handoff DOWNLOAD_DIRECTORY NEW_RECEIPT_DIRECTORY');
+      writeLocalHandoff({ source, env: process.env, download: process.argv[3], destination: process.argv[4],
+        certificateSha256: fs.readFileSync('android/release-cert.sha256', 'utf8').trim() });
+      console.log('Local signing handoff ready; no Release was published.');
+    }
+  }).catch(error => {
     console.error(error.message);
     process.exitCode = 1;
   });
 }
 
-module.exports = { release };
+module.exports = { release, writeLocalHandoff };

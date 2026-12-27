@@ -25,8 +25,9 @@ const contexts = [
 
 function fixture(mode = 'create') {
   const env = { GITHUB_REPOSITORY: repository, GITHUB_SHA: sha, GITHUB_REF: 'refs/heads/main',
-    GITHUB_EVENT_NAME: 'workflow_dispatch', RELEASE_MODE: mode, EXPECTED_MAIN_SHA: sha, RELEASE_VERSION: version };
-  if (['sign', 'publish'].includes(mode)) env.GITHUB_REF = tagRef;
+    GITHUB_EVENT_NAME: 'workflow_dispatch', RELEASE_MODE: mode, EXPECTED_MAIN_SHA: sha, RELEASE_VERSION: version,
+    RELEASE_SIGNING_MODE: ['sign', 'publish'].includes(mode) ? 'environment' : 'local' };
+  if (['handoff', 'sign', 'publish'].includes(mode)) env.GITHUB_REF = tagRef;
   const manifest = { version };
   const lock = { version, packages: { '': { version } } };
   const checks = [];
@@ -43,7 +44,7 @@ function fixture(mode = 'create') {
   const object = { sha: tagSha, tag, object: { type: 'commit', sha } };
   const ref = { ref: tagRef, object: { type: 'tag', sha: tagSha } };
   const state = { env, manifest, lock, runs, checks, branch, object, ref, writes: [], calls: [],
-    hasTag: ['resume', 'sign', 'publish'].includes(mode), releases: [] };
+    hasTag: ['resume', 'handoff', 'sign', 'publish'].includes(mode), releases: [] };
   async function request(endpoint, body) {
     state.calls.push(endpoint);
     if (body) state.writes.push([endpoint, body]);
@@ -70,7 +71,7 @@ function fixture(mode = 'create') {
 }
 
 test('review and tag builds are read-only until an explicit main launch', async () => {
-  for (const mode of ['verify', 'create', 'resume', 'sign', 'publish']) {
+  for (const mode of ['verify', 'create', 'resume', 'handoff', 'sign', 'publish']) {
     const f = fixture(mode);
     await f.run(false);
     assert.deepEqual(f.writes, []);
@@ -80,7 +81,7 @@ test('review and tag builds are read-only until an explicit main launch', async 
   assert.deepEqual(f.writes, [
     ['git/tags', { tag, message: 'hkustgzconnect ' + version, object: sha, type: 'commit' }],
     ['git/refs', { ref: tagRef, sha: tagSha }],
-    ['actions/workflows/build.yml/dispatches', { ref: tag }],
+    ['actions/workflows/build.yml/dispatches', { ref: tag, inputs: { signing_mode: 'local' } }],
   ]);
   assert.ok(f.calls.indexOf('git/refs') < f.calls.lastIndexOf('git/ref/tags/' + tag));
 });
@@ -93,6 +94,7 @@ test('no write is possible for an untrusted ref, drifted main, missing gate or r
     f => { f.env.EXPECTED_MAIN_SHA = other; },
     f => { f.env.RELEASE_VERSION = '2.2.0\n'; },
     f => { f.env.RELEASE_MODE = 'invalid'; },
+    f => { f.env.RELEASE_SIGNING_MODE = 'invalid'; },
     f => { f.branch.commit.sha = other; },
     f => { f.lock.version = '2.1.2'; },
     f => { f.lock.packages[''].version = '2.1.2'; },
@@ -138,7 +140,7 @@ test('resume rechecks the immutable tag, never moves it and refuses a second dis
   const resumed = fixture('resume');
   resumed.runs[2].event = 'workflow_dispatch';
   await resumed.run();
-  assert.deepEqual(resumed.writes, [['actions/workflows/build.yml/dispatches', { ref: tag }]]);
+  assert.deepEqual(resumed.writes, [['actions/workflows/build.yml/dispatches', { ref: tag, inputs: { signing_mode: 'local' } }]]);
   for (const change of [
     f => { f.hasTag = false; },
     f => { f.ref.object.type = 'commit'; },
@@ -159,8 +161,8 @@ test('resume rechecks the immutable tag, never moves it and refuses a second dis
   assert.equal(f.writes.length, 3);
 });
 
-test('tag signing and publication require the exact existing tag and no published or draft release', async () => {
-  for (const mode of ['sign', 'publish']) {
+test('tag handoff, signing and publication require the exact existing tag and no published or draft release', async () => {
+  for (const mode of ['handoff', 'sign', 'publish']) {
     for (const change of [
       f => { f.env.GITHUB_REF = 'refs/heads/main'; },
       f => { f.env.GITHUB_REF = 'refs/tags/v2.2.1'; },
@@ -173,6 +175,24 @@ test('tag signing and publication require the exact existing tag and no publishe
       assert.deepEqual(f.writes, []);
     }
   }
+});
+
+test('local handoff cannot sign or publish and environment signing remains an explicit dispatch', async () => {
+  const automatic = fixture();
+  automatic.env.RELEASE_SIGNING_MODE = 'environment';
+  await automatic.run();
+  assert.deepEqual(automatic.writes.at(-1), ['actions/workflows/build.yml/dispatches',
+    { ref: tag, inputs: { signing_mode: 'environment' } }]);
+  for (const mode of ['handoff', 'sign', 'publish']) {
+    const wrong = fixture(mode);
+    wrong.env.RELEASE_SIGNING_MODE = mode === 'handoff' ? 'environment' : 'local';
+    await assert.rejects(wrong.run(false), /signing mode/u);
+    assert.deepEqual(wrong.writes, []);
+  }
+  const missing = fixture('handoff');
+  missing.checks.pop();
+  await assert.rejects(missing.run(false));
+  assert.deepEqual(missing.writes, []);
 });
 
 test('lost main and failed readbacks stop before a new ref or build is created', async () => {
@@ -323,7 +343,7 @@ test('release PR validation calls the read-only native matrix without credential
   assert.deepEqual(installer.on.workflow_call.secrets, Object.fromEntries(desktopKeys.map(k => [k, { required: false }])));
   assert.deepEqual(build.jobs.build, {
     if: tag, uses: native,
-    secrets: Object.fromEntries(desktopKeys.map(k => [k, '$' + '{{ secrets.' + k + ' }}'])),
+    secrets: Object.fromEntries(desktopKeys.map(k => [k, '$' + "{{ inputs.signing_mode == 'environment' && secrets." + k + " || '' }}"])),
   });
   const steps = job.steps.filter(step => JSON.stringify(step).includes('secrets.'));
   assert.deepEqual(steps.map(step => step.name), ['Configure macOS signing', 'Configure Windows signing']);
