@@ -8,7 +8,8 @@ const yaml = require('js-yaml');
 
 const desktopRoot = path.join(__dirname, '..', '..', '..');
 const manifest = JSON.parse(fs.readFileSync(path.join(desktopRoot, 'package.json'), 'utf8'));
-const workflow = fs.readFileSync(path.join(desktopRoot, '..', '.github', 'workflows', 'build.yml'), 'utf8');
+const workflow = fs.readFileSync(path.join(desktopRoot, '..', '.github', 'workflows', 'native-installers.yml'), 'utf8');
+const releaseWorkflow = fs.readFileSync(path.join(desktopRoot, '..', '.github', 'workflows', 'build.yml'), 'utf8');
 const ciWorkflow = fs.readFileSync(path.join(desktopRoot, '..', '.github', 'workflows', 'ci.yml'), 'utf8');
 const localEngineBuild = fs.readFileSync(path.join(desktopRoot, 'scripts', 'build-engine.sh'), 'utf8');
 const localMacRebuild = fs.readFileSync(path.join(desktopRoot, 'scripts', 'rebuild-mac.sh'), 'utf8');
@@ -43,24 +44,26 @@ test('Rust release checks stop on first failure and Windows packaging uses the r
   }
 });
 
-test('tag publication checks both locked version fields and the exact four installers', () => {
+test('tag publication checks both locked version fields and the four desktop installers plus signed Android APK', () => {
   assert.match(workflow, /lock\.version/u);
   assert.match(workflow, /lock\.packages\[''\]\.version/u);
-  const download = workflow.indexOf('- name: Download verified build artifacts');
-  const verify = workflow.indexOf('- name: Validate release installers');
-  const publish = workflow.indexOf('- name: Attach DMG, EXE, and AppImage');
+  const download = releaseWorkflow.indexOf('- name: Download verified build artifacts');
+  const verify = releaseWorkflow.indexOf('- name: Validate release installers');
+  const publish = releaseWorkflow.indexOf('- name: Attach DMG, EXE, AppImage and APK');
   assert.ok(download > 0 && download < verify && verify < publish);
-  const gate = workflow.slice(verify, publish);
-  for (const suffix of ['mac-arm64.dmg', 'mac-x64.dmg', 'win-x64.exe', 'linux-x86_64.AppImage']) {
+  const gate = releaseWorkflow.slice(verify, publish);
+  for (const suffix of ['mac-arm64.dmg', 'mac-x64.dmg', 'win-x64.exe', 'linux-x86_64.AppImage', 'android.apk']) {
     assert.ok(gate.includes(suffix), suffix);
   }
-  assert.match(workflow.slice(download, verify), /merge-multiple: false/u);
-  assert.match(gate, /-eq 4/u);
+  assert.match(releaseWorkflow.slice(download, verify), /merge-multiple: false/u);
+  assert.match(gate, /platforms\[@\]\}" -eq 4/u);
+  assert.match(gate, /files\[@\]\}" -eq 5/u);
   assert.match(gate, /hkustgzconnect-\$\{suffix%%-\*\}/u);
   assert.match(gate, /cp -- "\$file" artifacts\//u);
   assert.match(gate, /-s "\$file"/u);
   assert.match(gate, /! -L "\$file"/u);
-  assert.match(workflow.slice(publish), /fail_on_unmatched_files: true/u);
+  assert.match(releaseWorkflow.slice(publish), /fail_on_unmatched_files: true/u);
+  assert.match(releaseWorkflow.slice(publish), /artifacts\/\*\.apk/u);
 });
 
 test('release guidance exposes only maintained macOS entry points', () => {
@@ -74,7 +77,7 @@ test('release guidance exposes only maintained macOS entry points', () => {
   assert.match(releaseGuide, /lib\/browser\/session\/campus-browser\.js/u);
 });
 
-test('cloud release policy publishes only macOS DMGs, Windows EXEs, and Linux AppImages', () => {
+test('cloud release policy limits desktop installers to macOS DMGs, Windows EXEs, and Linux AppImages', () => {
   assert.equal(manifest.build.mac.icon, 'build/icon.icns');
   assert.deepEqual(
     manifest.build.mac.target,
@@ -128,8 +131,8 @@ test('electron-builder never publishes implicitly from build jobs or local scrip
   for (const command of builderCommands) {
     assert.match(command, /--publish never/u, command);
   }
-  assert.match(workflow, /release:[\s\S]*permissions:[\s\S]*contents: write/u);
-  assert.match(workflow, /release:[\s\S]*softprops\/action-gh-release@/u);
+  assert.match(releaseWorkflow, /release:[\s\S]*permissions:[\s\S]*contents: write/u);
+  assert.match(releaseWorkflow, /release:[\s\S]*softprops\/action-gh-release@/u);
   assert.match(
     localMacRebuild,
     /--config\.electronDist="\$HERE\/node_modules\/electron\/dist"/u,

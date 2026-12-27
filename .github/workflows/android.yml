@@ -16,6 +16,11 @@ on:
       - desktop/assets/hkust-gz-favicon.png
       - desktop/package*.json
       - .github/workflows/android.yml
+      - .github/workflows/build.yml
+      - .github/workflows/native-installers.yml
+      - .github/workflows/release-tag.yml
+      - .github/scripts/release-tag.js
+      - RELEASE_NOTES_*.md
   push:
     branches: [main]
     paths:
@@ -26,6 +31,11 @@ on:
       - desktop/assets/hkust-gz-favicon.png
       - desktop/package*.json
       - .github/workflows/android.yml
+      - .github/workflows/build.yml
+      - .github/workflows/native-installers.yml
+      - .github/workflows/release-tag.yml
+      - .github/scripts/release-tag.js
+      - RELEASE_NOTES_*.md
 
 permissions:
   contents: read

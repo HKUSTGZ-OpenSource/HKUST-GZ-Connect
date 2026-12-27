@@ -2,7 +2,7 @@
 
 - Status: Current procedure; historical release evidence remains separately dated
 - Owner: project maintainers
-- Last verified: 2026-12-12 (macOS signing order, source gates and build entrypoints)
+- Last verified: 2026-12-28 (source and offline checks of the tag and Android release procedure)
 - Applies to: current source build procedures; release authorization remains per operation
 
 本文档记录 HKUST(GZ) Connect 的发布流程。仓库保留 GitHub Actions 发布工作流；
@@ -114,20 +114,29 @@ production命令与`.github/workflows/build.yml`一致；test feature检查与�
 ## 分支与标签流程
 
 1. 在功能分支（或 worktree）上开发，合并到 `main`。
-2. 提交版本号修改，提交信息沿用约定：
-   `release: prepare hkustgzconnect X.Y.Z`。
-3. 打附注标签并推送：
-
-   ```bash
-   git tag -a vX.Y.Z -m "hkustgzconnect X.Y.Z"
-   git push origin main
-   git push origin vX.Y.Z
-   ```
+2. 在本仓库 `release/*` 分支上准备版本号和发布说明，以
+   `release: prepare hkustgzconnect X.Y.Z` 提交并向 `main` 发起 PR。
+   CI 以只读权限调用 `native-installers.yml`，验收两份 DMG、Windows 安装程序和
+   AppImage。该调用不传递签名凭据，不创建标签。Android 另行构建并用临时签名副本测试。
+   在合并前核对三平台 `Verify installer source` 中的 PR 基线、分支头、合成提交和树。
+   合并后核对 `git rev-parse 'origin/main^{tree}'` 与受测树完全一致。若树发生变化，
+   须在新源码上重新验收安装包。保留合并前后的提交 ID，squash 后 ID 会改变。
+3. 等待当前 `main` 提交通过全部七项必需检查和 `android-emulator`。主线推送触发的
+   兼容性检查只有离线测试。若 Android 路径未变化，可在相同主线提交手动运行
+   `android.yml`。逐项核实原生安装包和模拟器验收，在 `release` 环境中核实已配置下述签名材料。
+4. 在 Actions 的 `release tag` 工作流选择 `main`，输入不含 v 的版本号和完整的 40 位主线提交
+   SHA。默认 `verify` 仅读取。只有在获得该版本发布授权后才选择 `create`。它会重新核对
+   版本、主线、工作流、检查来源和现有 Release，创建不可变附注标签，再显式触发该标签的
+   `build.yml`。工作流令牌创建的标签不会自动触发另一次构建。
+5. 如果创建标签后调度结果不明，先在 Actions 核对该标签及提交的现有构建。只有在确认没有
+   匹配运行时才选择 `resume`。该模式要求同一附注标签仍指向已审核的主线提交。不得重打标签、
+   覆盖已有 Release 或重复提交已受理的构建。
 
 ## CI 构建产物
 
-推送 `v*` 标签触发 `.github/workflows/build.yml`（也可在 Actions 页面用
-workflow_dispatch 手动触发）：
+推送 `v*` 标签会触发 `.github/workflows/build.yml`，也可以通过 Actions 手动触发。
+手动选择普通分支时仅作无生产凭据的构建和验收。只有本仓库的版本标签会向桌面构建传入
+已配置的签名凭据。发布时从标签重建全部安装物，不复用 PR 的二进制文件。
 
 - **macOS 作业**：分别编译arm64和x64原生程序。每次只向`desktop/engine/`暂存
   当前架构的Engine/helper，再分别运行`electron-builder --mac dmg --arm64`和
@@ -135,7 +144,10 @@ workflow_dispatch 手动触发）：
   `build/verify-package.js`校验两个app包的内容和引擎架构。还要只读挂载两个最终DMG，
   校验镜像内的应用，再用 `ditto` 将每个应用复制到独立临时目录。只有正常卸载镜像后，
   才会复核安装副本的架构、资源和签名，并在 Apple Silicon 上原生启动 arm64 版本，
-  通过 Rosetta 启动 x64 版本。
+  通过 Rosetta 启动 x64 版本。发布 PR 先用 `--mac dir` 生成最终应用，
+  由项目的 `mac-signing-config.js` 以 `-` 做 ad hoc 签名，再通过 `--prepackaged`
+  将同一应用制作成 DMG。镜像内和卸载镜像后的安装副本都必须通过严格验签，
+  并在 PR 上确认签名为 ad hoc。
 - **Windows 作业**：编译引擎后运行 `npm run dist:win`，生成 x64 NSIS
   安装程序。校验并启动解包应用后，在一次性GitHub托管环境中静默安装到独占临时目录，
   校验并启动已安装的应用，随后卸载。
@@ -143,9 +155,14 @@ workflow_dispatch 手动触发）：
   最终AppImage必须通过FUSE挂载、资源校验和挂载目录内的AppRun启动测试。缺少FUSE时构建失败。
 - 上传前，四个安装包都要用 `build/verify-package.js` 确认外置的 `network-integration.md`
   与源码逐字节一致，并在日志中记录安装包和指南的SHA-256。
-- 只发布`desktop/release/*.dmg`、`desktop/release/*.exe`和
-  `desktop/release/*.AppImage`。标签构建会通过softprops/action-gh-release
-  自动附加到同名GitHub Release。
+- **Android 预览版**会在单独的可复用工作流中构建通用 APK（arm64-v8a 和 x86_64），
+  用独立临时签名副本做模拟器验收。普通分支构建不会使用生产签名。模拟器结果不能代替真机
+  或校园实网验收。
+- 标签发布要求三个桌面作业与 Android 验收全部成功。独立签名作业使用 `release` 环境的
+  `ANDROID_KEYSTORE_BASE64` 和 `ANDROID_KEYSTORE_PASSWORD`，核对仓库中的
+  `android/release-cert.sha256`、签名与 APK 内容。缺少密钥或验证失败会阻止发布。
+  发布作业复核签名 APK 的 SHA-256，仅附加两个 DMG、一个 EXE、一个 AppImage 和一个
+  `hkustgzconnect-X.Y.Z-android.apk`。未签名 APK、测试包和验收材料不进入 Release。
 
 非默认`engine-lifecycle-fixture` feature只用于测试。发布构建显式使用
 `--no-default-features`；若误把feature构建的Engine暂存进应用，包验证器会通过固定
@@ -164,9 +181,10 @@ workflow_dispatch 手动触发）：
 
 ## 发布说明
 
-CI 创建 Release 后，用 `gh release view vX.Y.Z` 查看、
-`gh release edit vX.Y.Z` 编辑发布说明。说明中应如实写明本次构建的
-签名方式（Developer ID 公证或 ad-hoc）。
+发布前在 `RELEASE_NOTES_X.Y.Z.md` 准备完整中英正文，使用绝对链接。
+发布作业从同一标签提交检出并校验版本、双语章节和链接，首次公开时即附上该正文。
+公开后回读标签指向、正文、五项资产名称与摘要，核实实际签名和公证结果。
+如需补充签名信息，先核对构建回执，再更新公开说明。
 
 ---
 
@@ -269,20 +287,35 @@ unavailable, the gate fails closed.
 ## Branch and tag flow
 
 1. Develop on a feature branch (or worktree), merge into `main`.
-2. Commit the version bump using the convention
-   `release: prepare hkustgzconnect X.Y.Z`.
-3. Create an annotated tag and push:
-
-   ```bash
-   git tag -a vX.Y.Z -m "hkustgzconnect X.Y.Z"
-   git push origin main
-   git push origin vX.Y.Z
-   ```
+2. Prepare the version and release notes on a `release/*` branch in this repository.
+   Use `release: prepare hkustgzconnect X.Y.Z` and open a PR to `main`. CI calls
+   `native-installers.yml` with read-only permissions to check both DMGs, the Windows
+   installer and the AppImage. This call passes no signing credentials and creates no tag.
+   Android builds separately and tests a copy with an ephemeral signature. Before merging,
+   verify the base, PR head, synthetic merge and tree in each platform's `Verify installer source`
+   step. After merging, compare `git rev-parse 'origin/main^{tree}'` with the tested tree.
+   Repeat installer acceptance on the new source if the tree changed. Keep both commit IDs
+   because a squash changes the ID.
+3. Wait for all seven required checks and `android-emulator` on the exact `main` commit. A main
+   push runs the offline compatibility tests only. If Android paths did not change, dispatch
+   `android.yml` separately on that main commit. Confirm native and emulator acceptance and the
+   signing configuration below in the `release` environment.
+4. In Actions, select `release tag` on `main` and enter the version without v and the full 40-character
+   main SHA. The default `verify` mode is read-only. Select `create` only with release authorization.
+   It rechecks the versions, main, workflows, check origins and existing releases, creates the
+   immutable annotated tag and explicitly dispatches `build.yml` for it. A workflow token's tag push
+   does not trigger a second build.
+5. If dispatch is uncertain after tag creation, inspect Actions for the tag and commit first.
+   Only use `resume` after confirming there is no matching run. It requires the same annotated
+   tag to point to the reviewed main commit. Never move tags, overwrite a release or submit
+   another build for an accepted dispatch.
 
 ## CI artifacts
 
-Pushing a `v*` tag triggers `.github/workflows/build.yml` (it can also be
-started manually via workflow_dispatch):
+Pushing a `v*` tag triggers `.github/workflows/build.yml`. A manual run on a branch builds
+and verifies packages without production signing credentials. Only version tags in this
+repository pass configured signing credentials to the desktop build. Each release rebuilds
+all installers from the tag and keeps PR artifacts separate.
 
 - **macOS job**: builds both native architectures, stages only the matching
   Engine/helper for each package, and runs `electron-builder --mac dmg --arm64`
@@ -292,7 +325,11 @@ started manually via workflow_dispatch):
   the app on each image, and copies each app to its own temporary directory
   with `ditto`. After successfully detaching the image, it rechecks the installed
   copy’s architecture, resources and signature. It launches the arm64 copy
-  natively on Apple Silicon and the x64 copy through Rosetta.
+  natively on Apple Silicon and the x64 copy through Rosetta. For a release PR,
+  `--mac dir` produces the app first. The project's `mac-signing-config.js` seals it
+  ad hoc with identity `-`, then `--prepackaged` builds the DMG from that app.
+  The mounted app and the installed copy must both pass strict signature verification.
+  PR runs also confirm both signatures are ad hoc.
 - **Windows job**: builds the engine, runs `npm run dist:win` to produce the
   x64 NSIS installer, and verifies and launches the unpacked app. A disposable
   GitHub-hosted runner silently installs the EXE in a private temporary directory,
@@ -304,10 +341,15 @@ started manually via workflow_dispatch):
 - Before upload, `build/verify-package.js` compares the external
   `network-integration.md` in each of the four installers byte for byte with
   the source. The logs include SHA-256 hashes of each installer and its guide.
-- Only `desktop/release/*.dmg`, `desktop/release/*.exe`, and
-  `desktop/release/*.AppImage` are published.
-  Tag builds attach them to the matching GitHub Release via
-  softprops/action-gh-release.
+- **Android preview** uses a reusable workflow to build a universal APK (arm64-v8a and x86_64)
+  and test a separately signed temporary copy on an emulator. Branch builds use no production
+  Android signing keys. Emulator testing cannot establish physical-device or campus compatibility.
+- All three desktop builds and Android acceptance must pass before the isolated tag signer
+  receives `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD` from the `release` environment.
+  It checks the tracked `android/release-cert.sha256`, signatures and payload. Missing keys or any
+  failed verification block publication. The publish job checks the signed APK's SHA-256 and
+  attaches exactly two DMGs, one EXE, one AppImage and `hkustgzconnect-X.Y.Z-android.apk`.
+  Unsigned APKs, test builds and QA artifacts stay outside the release.
 
 The non-default `engine-lifecycle-fixture` feature is test-only. Release builds
 explicitly disable default/features, and the package verifier rejects its fixed
@@ -329,6 +371,8 @@ ever staged accidentally.
 
 ## Release notes
 
-After CI creates the Release, inspect it with `gh release view vX.Y.Z` and
-edit the notes with `gh release edit vX.Y.Z`. The notes should state the
-actual signing mode of the build (Developer ID notarized or ad-hoc).
+Prepare complete bilingual text with absolute links in `RELEASE_NOTES_X.Y.Z.md`.
+The publisher checks the version, language sections and links from the exact tagged
+commit and includes that file at first publication. Confirm the published tag target,
+body, five asset names and digests, and actual signing and notarization status.
+Verify build receipts before adding any signing details to the public release.
