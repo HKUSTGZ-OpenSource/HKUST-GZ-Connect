@@ -1,4 +1,4 @@
-use crate::engine::ip_packet::{push_and_extract_ipv4, validate_ipv4_packet};
+use crate::engine::ip_packet::{Ipv4StreamFramer, validate_ipv4_packet};
 use crate::gateway_connector::GatewayConnectorGeneration;
 use crate::modern::{
     ModernCommand, ModernControlRequest, ModernTokenAcquisition, parse_address_reply,
@@ -186,7 +186,7 @@ impl EasyConnectDataPlane {
             },
             receiver: PacketReceiver {
                 stream: receive_stream,
-                buffered: Zeroizing::new(Vec::new()),
+                framer: Ipv4StreamFramer::new(),
             },
         })
     }
@@ -254,24 +254,41 @@ impl PacketSender {
         validate_ipv4_packet(packet, Some(self.assigned_address))?;
         self.stream.write_application_data(packet)
     }
+
+    pub(crate) fn send_ipv4_batch(&mut self, packets: &[&[u8]]) -> Result<()> {
+        for packet in packets {
+            validate_ipv4_packet(packet, Some(self.assigned_address))?;
+        }
+        self.stream.write_application_data_batch(packets)
+    }
 }
 
 pub struct PacketReceiver {
     stream: SpecialTls11Stream,
-    buffered: Zeroizing<Vec<u8>>,
+    framer: Ipv4StreamFramer,
 }
 
 impl PacketReceiver {
-    pub fn receive_ipv4(&mut self) -> Result<Zeroizing<Vec<u8>>> {
+    pub(crate) fn receive_ipv4_slice(&mut self) -> Result<&[u8]> {
+        const MAX_RECORD_READ_BYTES: usize = 16 * 1024;
         loop {
-            if let Some(packet) = push_and_extract_ipv4(&mut self.buffered, &[])? {
-                return Ok(packet);
+            if let Some(range) = self.framer.next_packet_range()? {
+                return Ok(self.framer.slice(range));
             }
-            let chunk = self.stream.read_application_data(16 * 1024)?;
-            if let Some(packet) = push_and_extract_ipv4(&mut self.buffered, &chunk)? {
-                return Ok(packet);
+            let available = self.framer.available_capacity();
+            if available == 0 {
+                return Err(Error(
+                    "buffered tunnel data exceeds the safety limit".into(),
+                ));
             }
+            let read_limit = available.min(MAX_RECORD_READ_BYTES);
+            self.stream
+                .read_application_data_into(self.framer.buffer_mut_for_append(), read_limit)?;
         }
+    }
+
+    pub fn receive_ipv4(&mut self) -> Result<Zeroizing<Vec<u8>>> {
+        Ok(Zeroizing::new(self.receive_ipv4_slice()?.to_vec()))
     }
 }
 
@@ -347,5 +364,40 @@ mod tests {
             ),
         );
         assert_eq!(transient.kind(), ErrorKind::DataPlaneTransient);
+    }
+
+    #[test]
+    fn packet_sender_batch_and_receiver_slice_round_trip_over_loopback() {
+        let assigned = Ipv4Addr::new(10, 0, 0, 2);
+        let (tx_stream, rx_stream) = SpecialTls11Stream::loopback_pair_for_test();
+        let mut sender = PacketSender {
+            stream: tx_stream,
+            assigned_address: assigned,
+        };
+        let mut receiver = PacketReceiver {
+            stream: rx_stream,
+            framer: Ipv4StreamFramer::new(),
+        };
+
+        let make_packet = |source: [u8; 4], payload: &[u8]| {
+            let mut packet = vec![0_u8; 20];
+            packet[0] = 0x45;
+            packet[2..4].copy_from_slice(&((20 + payload.len()) as u16).to_be_bytes());
+            packet[12..16].copy_from_slice(&source);
+            packet[16..20].copy_from_slice(&[10, 0, 0, 3]);
+            packet.extend_from_slice(payload);
+            packet
+        };
+
+        let p1 = make_packet([10, 0, 0, 2], b"packet-one");
+        let p2 = make_packet([10, 0, 0, 2], b"packet-two");
+        let spoofed = make_packet([10, 0, 0, 9], b"bad-source");
+
+        // Spoofed packet fails source validation before any record is encrypted or sent.
+        assert!(sender.send_ipv4_batch(&[&p1, &spoofed]).is_err());
+
+        sender.send_ipv4_batch(&[&p1, &p2]).unwrap();
+        assert_eq!(receiver.receive_ipv4_slice().unwrap(), p1.as_slice());
+        assert_eq!(receiver.receive_ipv4_slice().unwrap(), p2.as_slice());
     }
 }
