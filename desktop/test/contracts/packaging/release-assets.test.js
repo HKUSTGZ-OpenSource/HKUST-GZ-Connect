@@ -270,7 +270,7 @@ test('release builds strictly verify macOS signatures and smoke-test unpacked ap
   assert.match(workflow, /smoke_app release\/mac\/hkustgzconnect\.app x64/u);
   assert.doesNotMatch(workflow, /launch smoke skipped/u);
   assert.match(workflow, /softwareupdate --install-rosetta --agree-to-license/u);
-  assert.equal(workflow.match(/xvfb-run -a timeout --kill-after=2s 3s env/gu)?.length, 2);
+  assert.equal(workflow.match(/node build\/smoke-linux-launch\.js /gu)?.length, 2);
   assert.match(workflow, /HKUSTGZ_USER_DATA_DIR/u);
 });
 
@@ -324,7 +324,7 @@ test('release jobs verify and launch the final four installers before uploading 
   const linux = smoke('linux', 'Verify and launch the mounted AppImage');
   assert.match(linux, /release\/hkustgzconnect-\$\{version\}-linux-x86_64\.AppImage/u);
   assert.match(linux, /--appimage-mount[\s\S]*findmnt [^\n]*FSTYPE[\s\S]*node build\/verify-package\.js "\$volume\/resources" linux x64/u);
-  assert.match(linux, /xvfb-run -a timeout --kill-after=2s 3s env[\s\S]*HKUSTGZ_USER_DATA_DIR=[\s\S]*"\$volume\/AppRun"/u);
+  assert.match(linux, /xvfb-run -a env[\s\S]*HKUSTGZ_USER_DATA_DIR=[\s\S]*node build\/smoke-linux-launch\.js "\$volume\/AppRun"/u);
   assert.match(linux, /trap cleanup_mount EXIT/u);
   assert.doesNotMatch(linux, /--appimage-extract|--no-sandbox|--disable-setuid-sandbox/u);
   for (const run of [mac, win, linux]) {
@@ -333,25 +333,31 @@ test('release jobs verify and launch the final four installers before uploading 
   }
 });
 
-test('only the Linux launch deadline may return 124', { skip: process.platform !== 'linux' }, () => {
-  const { spawnSync } = require('node:child_process');
+test('Linux launch smoke starts after Xvfb and requires a successful cleanup', () => {
   const steps = yaml.load(workflow).jobs.build.steps;
-  const wrappers = ['Smoke-test packaged Linux application', 'Verify and launch the mounted AppImage'].map(name => {
+  for (const name of ['Smoke-test packaged Linux application', 'Verify and launch the mounted AppImage']) {
     const run = steps.find(step => step.name === name).run;
-    assert.match(run, /xvfb-run -a timeout --kill-after=2s 3s env/u);
-    assert.match(run, /-ne 124/u);
-    const wrapper = run.match(/bash -c '([^']+)' smoke /u);
-    assert.ok(wrapper, name);
-    return wrapper[1];
-  });
-  assert.equal(wrappers[0], wrappers[1]);
-  for (const [command, expected] of [['exit 0', 1], ['exit 1', 1], ['exit 124', 1], ['exec sleep 10', 124]]) {
-    const result = spawnSync('timeout', [
-      '--kill-after=2s', '3s', 'bash', '-e', '-c', wrappers[0], 'smoke', 'bash', '-c', command,
-    ], { timeout: 8000 });
-    assert.ifError(result.error);
-    assert.equal(result.status, expected, command);
+    assert.match(run, /xvfb-run -a env[\s\S]*node build\/smoke-linux-launch\.js /u);
+    assert.match(run, /-ne 0/u);
+    assert.doesNotMatch(run, /timeout --kill-after|-ne 124|-ne 137/u);
   }
+});
+
+test('Linux launch smoke rejects early exits and failed shutdowns', { skip: process.platform !== 'linux' }, async () => {
+  const execFile = require('node:util').promisify(require('node:child_process').execFile);
+  const helper = path.join(desktopRoot, 'build', 'smoke-linux-launch.js');
+  const run = command => execFile(process.execPath, [helper, 'bash', '-c', command], { timeout: 10000 });
+  for (const code of [0, 1, 124, 137]) {
+    await assert.rejects(run('exit ' + code), /exited before/u);
+  }
+  const started = performance.now();
+  await Promise.all([
+    run('exec sleep 10').then(() => assert.ok(performance.now() - started >= 3000)),
+    assert.rejects(run('kill -KILL $$'), /exited before/u),
+    assert.rejects(run('trap "exit 137" TERM; while :; do sleep .05; done'), /abnormal shutdown/u),
+    assert.rejects(run('trap "" TERM; exec sleep 10'), /cleanup timed out/u),
+  ]);
+  assert.ok(performance.now() - started >= 5000, 'allow the full two seconds for shutdown');
 });
 
 test('Windows uninstall evidence is checked before fallback cleanup', () => {
