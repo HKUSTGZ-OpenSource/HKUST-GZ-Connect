@@ -100,6 +100,8 @@
     let pendingDeleteKey = '';
     let pendingDeleteTimer = null;
     let observer = null;
+    let resizeFrame = null;
+    let slots = 1;
     let started = false;
     let renderedContainer = null;
     let renderSignature = '';
@@ -188,7 +190,9 @@
     function renderStacks({ focusRouteId = null } = {}) {
       const container = $('routingRuleStacks');
       const groups = routingGroups(rules, translate);
-      const slots = routeStackSlots(container.getBoundingClientRect().width);
+      // A hidden Control Tower has zero width. Keep the last visible layout.
+      const width = container.getBoundingClientRect().width;
+      if (width > 0) slots = routeStackSlots(width);
       const markup = balancedPartitions(groups, slots)
         .map(renderStack).join('');
       const nextSignature = `${slots}\u0000${busy ? 'busy' : 'ready'}\u0000${markup}`;
@@ -393,7 +397,16 @@
         if (dialog.open) updateFormMode();
       });
       if (typeof root.ResizeObserver === 'function') {
-        observer = new root.ResizeObserver(renderStacks);
+        observer = new root.ResizeObserver(([entry]) => {
+          const width = entry.contentRect.width;
+          if (!width || resizeFrame !== null || routeStackSlots(width) === slots) return;
+          // A column change alters the observed height. Recheck the visible width
+          // next frame so the callback never writes back during resize delivery.
+          resizeFrame = root.requestAnimationFrame(() => {
+            resizeFrame = null;
+            renderStacks();
+          });
+        });
         observer.observe($('routingRuleStacks'));
       }
       renderStacks();
