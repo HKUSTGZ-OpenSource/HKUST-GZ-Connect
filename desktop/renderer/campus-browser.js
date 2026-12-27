@@ -109,43 +109,86 @@ document.getElementById('findPrev').addEventListener('click', () => command('fin
 document.getElementById('findNext').addEventListener('click', () => command('find-next'));
 document.getElementById('findClose').addEventListener('click', () => command('find-close'));
 
-function renderTabs(items, activeTabId) {
-  const previousScroll = tabs.scrollLeft;
-  const fragment = document.createDocumentFragment();
-  for (const item of items || []) {
-    const tab = document.createElement('button');
-    tab.className = `tab${item.id === activeTabId ? ' active' : ''}`;
-    tab.type = 'button';
-    tab.dataset.tabId = String(item.id);
-    tab.setAttribute('role', 'tab');
-    tab.setAttribute('aria-selected', String(item.id === activeTabId));
-    tab.title = item.title || t('browser.newTabFallback');
+// Keep the button (and its focus) while Main updates the active tab, title or load state.
+const renderTabs = (() => {
+  const tabControls = new Map();
 
-    if (item.loading) {
-      const loading = document.createElement('span');
-      loading.className = 'tab-loading';
-      loading.setAttribute('aria-hidden', 'true');
-      tab.appendChild(loading);
-    }
-
+  function createTabControl(id) {
+    const button = document.createElement('button');
+    button.className = 'tab';
+    button.type = 'button';
+    button.dataset.tabId = String(id);
+    button.setAttribute('role', 'tab');
     const title = document.createElement('span');
     title.className = 'tab-title';
-    title.textContent = item.title || t('browser.newTabFallback');
-    tab.appendChild(title);
-
     const close = document.createElement('span');
     close.className = 'tab-close';
-    close.dataset.closeTabId = String(item.id);
-    close.title = t('browser.closeTab');
-    close.setAttribute('aria-label', t('browser.closeTab'));
+    close.dataset.closeTabId = String(id);
     close.textContent = '×';
-    tab.appendChild(close);
-    fragment.appendChild(tab);
+    button.append(title, close);
+    return { button, title, close, loading: null };
   }
-  tabs.replaceChildren(fragment);
-  tabs.scrollLeft = previousScroll;
-  tabs.querySelector('.tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-}
+
+  function updateTabLabels(control) {
+    const { button, title, close } = control;
+    const label = control.name || t('browser.newTabFallback');
+    if (button.title !== label) {
+      button.title = label;
+      title.textContent = label;
+    }
+    const closeLabel = t('browser.closeTab');
+    if (close.title !== closeLabel) {
+      close.title = closeLabel;
+      close.setAttribute('aria-label', closeLabel);
+    }
+  }
+
+  function update(items, activeTabId) {
+    const live = new Set((items || []).map(item => item.id));
+    for (const [id, control] of tabControls) {
+      if (live.has(id)) continue;
+      control.button.remove();
+      tabControls.delete(id);
+    }
+    let index = 0;
+    for (const item of items || []) {
+      let control = tabControls.get(item.id);
+      if (!control || control.name !== item.title) {
+        if (!control) {
+          control = createTabControl(item.id);
+          tabControls.set(item.id, control);
+        }
+        control.name = item.title;
+        updateTabLabels(control);
+      }
+      const { button } = control;
+      const selected = item.id === activeTabId;
+      if (control.selected !== selected) {
+        control.selected = selected;
+        button.classList.toggle('active', selected);
+        button.setAttribute('aria-selected', String(selected));
+      }
+      if (item.loading && !control.loading) {
+        const loading = document.createElement('span');
+        loading.className = 'tab-loading';
+        loading.setAttribute('aria-hidden', 'true');
+        button.prepend(loading);
+        control.loading = loading;
+      } else if (!item.loading && control.loading) {
+        control.loading.remove();
+        control.loading = null;
+      }
+      const position = tabs.children[index++] || null;
+      if (position !== button) {
+        if (button.parentNode === tabs) tabs.moveBefore(button, position);
+        else tabs.insertBefore(button, position);
+      }
+    }
+    tabControls.get(activeTabId)?.button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
+  return { update, localize: () => tabControls.forEach(updateTabLabels) };
+})();
 
 tabs.addEventListener('click', (event) => {
   const close = event.target.closest('[data-close-tab-id]');
@@ -247,10 +290,11 @@ new ResizeObserver(scheduleBookmarkLayout).observe(bookmarkBar);
 window.campusBrowserUI = {
   setLocale(lang) {
     applyLang(lang);
+    renderTabs.localize();
     renderBookmarks(lastBookmarks);
   },
   setState(next) {
-    renderTabs(next.tabs, next.activeTabId);
+    renderTabs.update(next.tabs, next.activeTabId);
     renderBookmarks(next.bookmarks);
     if (document.activeElement !== address) address.value = next.workspace ? '' : (next.url || '');
     back.disabled = !next.canGoBack;
