@@ -274,6 +274,46 @@ test('release builds strictly verify macOS signatures and smoke-test unpacked ap
   assert.match(workflow, /HKUSTGZ_USER_DATA_DIR/u);
 });
 
+test('release jobs verify and launch the final four installers before uploading them', () => {
+  const steps = yaml.load(workflow).jobs.build.steps;
+  const upload = steps.findIndex(step => step.name === 'Upload artifacts');
+  function smoke(platform, name) {
+    const index = steps.findIndex(step => step.name === name);
+    assert.ok(index >= 0 && index < upload, name);
+    const step = steps[index];
+    assert.equal(step.if, "matrix.platform == '" + platform + "'");
+    assert.equal(step['working-directory'], 'desktop');
+    assert.ok(!step['continue-on-error']);
+    if (platform !== 'linux') {
+      const signing = ['CSC_LINK', 'CSC_KEY_PASSWORD'];
+      if (platform === 'mac') signing.push('APPLE_ID', 'APPLE_APP_SPECIFIC_PASSWORD', 'APPLE_TEAM_ID');
+      for (const key of signing) assert.equal(step.env?.[key], '', key);
+    }
+    return step.run;
+  }
+  const mac = smoke('mac', 'Smoke-test packaged macOS application');
+  assert.match(mac, /release\/hkustgzconnect-\$\{version\}-mac-\$\{arch\}\.dmg/u);
+  assert.match(mac, /hdiutil attach -readonly -nobrowse[\s\S]*node build\/verify-package\.js "\$app" darwin "\$arch"[\s\S]*smoke_app "\$app" "\$arch"/u);
+  assert.match(mac, /verify_dmg arm64\s+verify_dmg x64/u);
+  assert.match(mac, /hdiutil detach "\$volume"/u);
+  const win = smoke('win', 'Smoke-test packaged Windows application');
+  assert.match(win, /RUNNER_ENVIRONMENT -ne 'github-hosted'/u);
+  assert.match(win, /hkustgzconnect-\$version-win-x64\.exe/u);
+  assert.match(win, /\/S \/currentuser \/D=\$installDir"[\s\S]*node build\/verify-package\.js [^\n]+ win32 x64\s+if \(\$LASTEXITCODE -ne 0\)/u);
+  assert.match(win, /Test-HkustLaunch \(Join-Path \$installDir 'hkustgzconnect\.exe'\)/u);
+  assert.match(win, /\/S _\?=\$installDir"/u);
+  const linux = smoke('linux', 'Verify and launch the mounted AppImage');
+  assert.match(linux, /release\/hkustgzconnect-\$\{version\}-linux-x86_64\.AppImage/u);
+  assert.match(linux, /--appimage-mount[\s\S]*findmnt [^\n]*FSTYPE[\s\S]*node build\/verify-package\.js "\$volume\/resources" linux x64/u);
+  assert.match(linux, /xvfb-run -a timeout --kill-after=2s 3s env[\s\S]*HKUSTGZ_USER_DATA_DIR=[\s\S]*"\$volume\/AppRun"/u);
+  assert.match(linux, /trap cleanup_mount EXIT/u);
+  assert.doesNotMatch(linux, /--appimage-extract|--no-sandbox|--disable-setuid-sandbox/u);
+  for (const run of [mac, win, linux]) {
+    assert.match(run, /network-integration\.md/u);
+    assert.match(run, /shasum -a 256|sha256sum|Get-FileHash/u);
+  }
+});
+
 test('macOS native release binaries cannot depend on Homebrew libraries', () => {
   assert.match(
     engineManifest,

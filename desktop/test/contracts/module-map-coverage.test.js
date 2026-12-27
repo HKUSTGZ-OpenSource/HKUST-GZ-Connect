@@ -45,6 +45,12 @@ test('missing source ownership fails independently of public-entrypoint complete
   assert.equal(sourceInScope('desktop/test/unit/example.test.js'), false);
 });
 
+test('the packaged network guide cannot be omitted from runtime coverage', () => {
+  const f = fixture();
+  f.files.push('desktop/network-integration.md');
+  assert.deepEqual(f.check().errors, ['unowned production path: desktop/network-integration.md']);
+});
+
 test('overlapping glob ownership is rejected even without a currently matching file', () => {
   const f = fixture();
   f.document.modules[1].paths = ['desktop/lib/a/future/**'];
@@ -130,10 +136,29 @@ test('actual repository inventory is covered without treating the dependency inv
   assert.deepEqual(result.errors, []);
   assert.ok(result.sourceCount > 250);
   assert.equal(Object.keys(result.owners).length, result.sourceCount);
-  assert.equal(parseModuleMap(source).dependencyEnforcement, 'inventory-only');
+  const map = parseModuleMap(source);
+  assert.equal(map.dependencyEnforcement, 'inventory-only');
   assert.equal(result.owners['desktop/lib/ipc/ipc-handlers.js'], 'desktop-ipc');
+  assert.equal(result.owners['desktop/network-integration.md'], 'desktop-integrations');
+  const integrations = map.modules.find(module => module.id === 'desktop-integrations');
+  assert.ok(integrations.requiredChecks.includes('package-verifier'));
   assert.equal(result.owners['independent/src/bin/ec-proxy-command.rs'], 'engine-helpers');
   assert.equal(result.owners['independent/src/bin/ec-auth-fixture.rs'], 'engine-test-support');
+});
+
+test('default configuration and its shared tunnel types belong to the protocol owner', () => {
+  const root = path.resolve(__dirname, '../../..');
+  const source = fs.readFileSync(path.join(root, 'docs/architecture/module-map.yml'), 'utf8');
+  const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean);
+  const { owners } = moduleCoverage(source, files);
+  for (const name of ['config', 'tunnel']) {
+    assert.equal(owners[`independent/src/${name}.rs`], 'engine-protocol');
+  }
+  for (const name of ['adapter', 'binary_watch', 'probe', 'protocol_map', 'watch']) {
+    assert.equal(owners[`independent/src/${name}.rs`], 'compatibility-lab');
+  }
+  const protocol = parseModuleMap(source).modules.find(module => module.id === 'engine-protocol');
+  assert.ok(protocol.requiredChecks.includes('secret-scan'));
 });
 
 test('Main composition has a narrower owner than reusable App modules', () => {

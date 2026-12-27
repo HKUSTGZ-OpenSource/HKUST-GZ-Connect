@@ -1,7 +1,7 @@
 schemaVersion: 2
 status: proposed
 owner: maintainers
-lastVerified: 2026-09-27
+lastVerified: 2026-12-27
 enforcement: path-coverage-and-entrypoint-ownership
 dependencyEnforcement: inventory-only
 
@@ -123,13 +123,13 @@ modules:
     requiredChecks: [desktop, routing-restart, strict-proxy-auth, architecture]
 
   - id: desktop-integrations
-    paths: [desktop/lib/integrations/**]
+    paths: [desktop/lib/integrations/**, desktop/network-integration.md]
     publicEntrypoints:
       - desktop/lib/integrations/external-proxy-config.js
       - desktop/lib/integrations/integration-center-runtime.js
     allowedDependencies: [desktop-resources, desktop-routing, desktop-profiles, desktop-connection]
     risk: high
-    requiredChecks: [desktop, integration-contract, windows-private-file]
+    requiredChecks: [desktop, integration-contract, windows-private-file, package-verifier]
 
   - id: desktop-renderer
     paths: [desktop/renderer/**, desktop/preload.js]
@@ -191,11 +191,12 @@ modules:
       - independent/src/credentials.rs
       - independent/src/lib.rs
       - independent/src/resource_catalogue.rs
+      - independent/src/tunnel.rs
       - independent/src/xml.rs
     publicEntrypoints: [independent/src/lib.rs]
     allowedDependencies: []
     risk: high
-    requiredChecks: [engine, offline-tests]
+    requiredChecks: [engine, offline-tests, secret-scan]
 
   - id: engine-helpers
     paths:
@@ -232,7 +233,6 @@ modules:
       - independent/src/adapter.rs
       - independent/src/protocol_map.rs
       - independent/src/binary_watch.rs
-      - independent/src/tunnel.rs
       - independent/src/bin/ec-watch.rs
       - independent/src/bin/ec-probe.rs
       - independent/src/bin/ec-adapter-check.rs

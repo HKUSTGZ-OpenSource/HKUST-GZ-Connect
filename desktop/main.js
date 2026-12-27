@@ -268,8 +268,8 @@ function enginePath() { return nativeResourcePath('ec-engine'); }
 function gatewayProbePath() { return nativeResourcePath('ec-gateway-probe'); }
 function emit() { connectionStatus.emit(); externalIntegrationRuntime.guide?.refresh(); }
 
-// The gateway permits one session per account. Stop an orphaned independent
-// engine before starting the new owned child.
+// Clean up only a locally owned orphan before starting the next engine.
+// The school gateway determines whether multiple devices may connect.
 function killStrayEngines(resolvedEnginePath) {
   return engineApplication.cleanupOrphaned({ platform: process.platform,
     executablePath: resolvedEnginePath, ownerFile: ENGINE_OWNER });

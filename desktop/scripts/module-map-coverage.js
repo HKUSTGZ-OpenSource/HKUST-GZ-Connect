@@ -8,7 +8,10 @@ const SOURCE_PREFIXES = Object.freeze([
   'desktop/lib/', 'desktop/renderer/', 'desktop/assets/',
   'independent/src/', 'independent/config/', 'tools/mac-cli/',
 ]);
-const SOURCE_FILES = new Set(['desktop/main.js', 'desktop/preload.js', 'desktop/campus-preload.js', 'hkustgzconnect']);
+const SOURCE_FILES = new Set([
+  'desktop/main.js', 'desktop/preload.js', 'desktop/campus-preload.js',
+  'desktop/network-integration.md', 'hkustgzconnect',
+]);
 const RISK = new Set(['low', 'medium', 'high', 'critical', 'restricted-evidence']);
 const ID = /^[a-z][a-z0-9-]{0,63}$/u;
 const MAX_SOURCE_BYTES = 128 * 1024;
