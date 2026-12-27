@@ -1,0 +1,67 @@
+name: release tag
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Verify only, create the annotated tag and build, or resume a confirmed missing dispatch
+        type: choice
+        options: [verify, create, resume]
+        required: true
+        default: verify
+      version:
+        description: Reviewed X.Y.Z version without the v prefix
+        type: string
+        required: true
+      expected_main_sha:
+        description: Full 40-character SHA of the reviewed main commit
+        type: string
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: release-tag
+  cancel-in-progress: false
+
+env:
+  RELEASE_MODE: ${{ inputs.mode }}
+  RELEASE_VERSION: ${{ inputs.version }}
+  EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify main, version, exact source gates and release availability
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/scripts/release-tag.js
+
+  release:
+    if: github.repository == 'HKUSTGZ-OpenSource/HKUST-GZ-Connect' && github.ref == 'refs/heads/main' && (inputs.mode == 'create' || inputs.mode == 'resume')
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: release
+    permissions:
+      contents: write
+      actions: write
+      checks: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Token-created tag pushes do not start the build workflow automatically.
+      - name: Recheck main, bind the immutable tag and dispatch its build once
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/scripts/release-tag.js --write

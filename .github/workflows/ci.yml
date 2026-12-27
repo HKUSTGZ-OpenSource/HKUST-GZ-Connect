@@ -1,9 +1,7 @@
 name: ci
 
-# The release workflow only runs on tags, so without this the desktop suite,
-# syntax checks, and dependency audit would first run when a release is already
-# being cut. Every push to the default branch and every pull request is gated
-# here instead.
+# Keep all existing main and PR gates. An in-repository release PR also
+# exercises the final desktop installers without access to signing material.
 on:
   push:
     branches: [main]
@@ -306,3 +304,11 @@ jobs:
             --ignored --nocapture --test-threads=1
       - name: Build shipped native binaries
         run: cargo build --locked --release --no-default-features --bin ec-engine --bin ec-proxy-command --bin ec-gateway-probe
+
+  native-installers:
+    if: >-
+      github.event_name == 'pull_request' && github.base_ref == 'main' &&
+      github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'release/')
+    permissions:
+      contents: read
+    uses: ./.github/workflows/native-installers.yml
