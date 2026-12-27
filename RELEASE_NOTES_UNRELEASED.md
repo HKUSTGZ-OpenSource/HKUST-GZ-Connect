@@ -12,6 +12,11 @@
 - 待发布的门户读取改进会在单独刷新课表时复用已校验的其他模块。课表或资讯响应格式异常时，错误信息不含响应正文。链接编码后超出长度限制时，只有对应模块读取失败。
 - In the upcoming update, timetable refreshes reuse validated data from other modules. Errors for malformed timetable or news responses omit the response body. A link that exceeds the length limit after encoding affects only its own module.
 
+## 待发布 · 凭据校验 / Unreleased · Credential validation
+
+- VPN 凭据和旧版回滚记录共用学校与账号绑定校验。单独加载凭据或迁移日志校验时，无需加载设置存储和 PAC 模块。存储格式、升级步骤和恢复规则保持不变。
+- VPN credentials and legacy rollback records share the same school and account binding checks. Loading credential or migration journal validators alone leaves settings storage and PAC unloaded. File formats, upgrade steps and recovery rules stay the same.
+
 ## 2.1.2
 
 [2.1.2 发布说明](RELEASE_NOTES_2.1.2.md)汇总了校外物理出口 DHCP DNS 解析、已审核的官方多运营商公网备用网关池与登录前串行容灾（#377 / #378），并包含 [2.1.1](RELEASE_NOTES_2.1.1.md) 的引擎数据面与 DNS 缓存优化。

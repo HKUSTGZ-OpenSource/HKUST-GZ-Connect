@@ -99,6 +99,61 @@ test('active rollback blob is readable only through explicit bound API', (t) => 
   assert.deepEqual(rollback.inspect(), { status: 'active' });
 });
 
+test('rollback authority keeps its exact migration binding and canonical field order', (t) => {
+  const value = fixture(t);
+  const binding = value.expectedBinding;
+  const reversed = Object.fromEntries(Object.entries(binding).reverse());
+  reversed.gatewayOrigin = 'https://REMOTE.HKUST-GZ.EDU.CN:443/';
+  const rollback = store(value, { expectedBinding: Object.freeze(reversed) });
+  assert.equal(Object.isFrozen(rollback.expectedBinding), true);
+  assert.equal(JSON.stringify(rollback.expectedBinding), JSON.stringify(binding));
+  assert.equal(rollback.inspect().status, 'active');
+  for (const expectedBinding of [
+    { ...binding, extra: null },
+    Object.assign(Object.create(null), binding),
+    Object.defineProperty({ ...binding }, 'migrationId', { enumerable: false }),
+  ]) {
+    assert.throws(() => store(value, { expectedBinding }), /legacy rollback binding/u);
+  }
+  assert.throws(() => store(value, { expectedBinding: {
+    ...binding,
+    migrationId: 'short',
+    get profileId() { assert.fail('migration ID must be checked first'); },
+  } }), /migrationId must be a bounded opaque key/u);
+});
+
+test('a changed binding during file inspection blocks rollback use and retirement', (t) => {
+  const value = fixture(t);
+  for (const operation of ['inspect', 'reconcile']) {
+    const injected = Object.create(fs);
+    const rollback = store(value, { fileSystem: injected });
+    injected.lstatSync = (file, ...options) => {
+      if (file === value.layout.account.legacyCredentialRollbackBlob) {
+        rollback.expectedBinding = { ...value.expectedBinding, accountCredentialRevision: 2 };
+      }
+      return fs.lstatSync(file, ...options);
+    };
+    assert.throws(() => rollback[operation](), /binding does not match the active account/u);
+    assert.equal(fs.existsSync(value.layout.account.legacyCredentialRollbackRetirement), false);
+    assert.deepEqual(fs.readFileSync(value.layout.account.legacyCredentialRollbackBlob), value.blob);
+    assert.deepEqual(persistedState(value), value.state);
+  }
+});
+
+test('a changed expected binding blocks the final read of an active rollback blob', (t) => {
+  const value = fixture(t);
+  const rollback = store(value);
+  let first = true;
+  Object.defineProperty(rollback, 'expectedBinding', {
+    get() {
+      if (!first) return { ...value.expectedBinding, accountCredentialRevision: 2 };
+      first = false;
+      return value.expectedBinding;
+    },
+  });
+  assert.throws(() => rollback.readActiveRollbackBlob(), /binding does not match/u);
+});
+
 test('retirement deletes blob before committing retired state and clears intent', (t) => {
   const value = fixture(t);
   const rollback = store(value);

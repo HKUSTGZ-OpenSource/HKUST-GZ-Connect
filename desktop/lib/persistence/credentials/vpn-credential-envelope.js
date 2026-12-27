@@ -2,61 +2,22 @@
 
 const util = require('node:util');
 const {
-  normalizeGatewayOrigin,
-  validateOpaqueKey,
-  validateProfileId,
-  validateProtocolFamily,
-} = require('../../profiles/schema/school-profile-schema');
+  exactKeys,
+  normalizeCredentialBindingFields,
+  positive,
+} = require('../schema/profile-workspace-documents');
 
 const VPN_CREDENTIAL_ENVELOPE_VERSION = 1;
 const MAX_ENCRYPTED_ENVELOPE_BYTES = 64 * 1024;
 const MAX_PLAINTEXT_ENVELOPE_BYTES = 16 * 1024;
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u;
 
-function plainObject(value, name) {
-  if (!value || typeof value !== 'object' || Array.isArray(value) ||
-      Object.getPrototypeOf(value) !== Object.prototype) {
-    throw new TypeError(`${name} must be a plain object`);
-  }
-  return value;
-}
-
-function exactKeys(value, keys, name) {
-  const source = plainObject(value, name);
-  const actual = Object.keys(source).sort();
-  const expected = [...keys].sort();
-  if (actual.length !== expected.length || actual.some((key, index) => key !== expected[index])) {
-    throw new TypeError(`${name} has an invalid schema`);
-  }
-  return source;
-}
-
-function positiveInteger(value, name) {
-  if (!Number.isSafeInteger(value) || value <= 0) {
-    throw new TypeError(`${name} must be a positive safe integer`);
-  }
-  return value;
-}
-
 function normalizeBinding(value) {
   const source = exactKeys(value, [
     'profileId', 'profileCredentialBindingRevision', 'accountKey',
     'accountCredentialRevision', 'gatewayOrigin', 'protocolFamily',
   ], 'VPN credential binding');
-  return Object.freeze({
-    profileId: validateProfileId(source.profileId),
-    profileCredentialBindingRevision: positiveInteger(
-      source.profileCredentialBindingRevision,
-      'profileCredentialBindingRevision',
-    ),
-    accountKey: validateOpaqueKey(source.accountKey, 'accountKey'),
-    accountCredentialRevision: positiveInteger(
-      source.accountCredentialRevision,
-      'accountCredentialRevision',
-    ),
-    gatewayOrigin: normalizeGatewayOrigin(source.gatewayOrigin).origin,
-    protocolFamily: validateProtocolFamily(source.protocolFamily),
-  });
+  return Object.freeze(normalizeCredentialBindingFields(source));
 }
 
 function bindingProjection(value) {
@@ -109,10 +70,10 @@ function normalizeEnvelope(value) {
   return {
     schemaVersion: VPN_CREDENTIAL_ENVELOPE_VERSION,
     ...binding,
-    credentialVersion: positiveInteger(source.credentialVersion, 'credentialVersion'),
+    credentialVersion: positive(source.credentialVersion, 'credentialVersion'),
     username: credentialField(source.username, 256),
     password: credentialField(source.password, 4096),
-    updatedAt: positiveInteger(source.updatedAt, 'updatedAt'),
+    updatedAt: positive(source.updatedAt, 'updatedAt'),
   };
 }
 

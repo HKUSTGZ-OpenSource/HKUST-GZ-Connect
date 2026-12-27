@@ -6,72 +6,23 @@ const path = require('node:path');
 const { atomicWritePrivateFile } = require('../../../platform/storage/atomic-private-file');
 const {
   retireLegacyCredentialRollbackState,
+  validateLegacyCredentialRollbackBinding,
   validateLegacyCredentialRollbackState,
 } = require('./legacy-credential-rollback-state');
 const { readPrivateFileBounded } = require('../../../platform/storage/private-file');
 const {
-  normalizeGatewayOrigin,
-  validateOpaqueKey,
-  validateProfileId,
-  validateProtocolFamily,
-} = require('../../../profiles/schema/school-profile-schema');
-const {
   protectWindowsFileOwnerOnly,
   verifyWindowsFileOwnerOnly,
 } = require('../../../platform/storage/windows-private-file');
+const { exactKeys, positive, sameDocument } = require('../../schema/profile-workspace-documents');
 
 const RETIREMENT_INTENT_VERSION = 1;
 const MAX_ROLLBACK_BLOB_BYTES = 64 * 1024;
 const MAX_ROLLBACK_DOCUMENT_BYTES = 64 * 1024;
 const DIGEST = /^[a-f0-9]{64}$/u;
 
-function plainObject(value, name) {
-  if (!value || typeof value !== 'object' || Array.isArray(value) ||
-      Object.getPrototypeOf(value) !== Object.prototype) {
-    throw new TypeError(`${name} must be a plain object`);
-  }
-  return value;
-}
-
-function exactKeys(value, keys, name) {
-  const source = plainObject(value, name);
-  const actual = Object.keys(source).sort();
-  const expected = [...keys].sort();
-  if (actual.length !== expected.length || actual.some((key, index) => key !== expected[index])) {
-    throw new TypeError(`${name} has an invalid schema`);
-  }
-  return source;
-}
-
-function positive(value, name) {
-  if (!Number.isSafeInteger(value) || value <= 0) {
-    throw new TypeError(`${name} must be a positive safe integer`);
-  }
-  return value;
-}
-
-function validateBinding(value) {
-  const source = exactKeys(value, [
-    'migrationId', 'profileId', 'profileCredentialBindingRevision', 'accountKey',
-    'accountCredentialRevision', 'gatewayOrigin', 'protocolFamily',
-  ], 'legacy rollback binding');
-  return Object.freeze({
-    migrationId: validateOpaqueKey(source.migrationId, 'migrationId'),
-    profileId: validateProfileId(source.profileId),
-    profileCredentialBindingRevision: positive(
-      source.profileCredentialBindingRevision,
-      'profileCredentialBindingRevision',
-    ),
-    accountKey: validateOpaqueKey(source.accountKey, 'accountKey'),
-    accountCredentialRevision: positive(
-      source.accountCredentialRevision,
-      'accountCredentialRevision',
-    ),
-    gatewayOrigin: normalizeGatewayOrigin(source.gatewayOrigin).origin,
-    protocolFamily: validateProtocolFamily(source.protocolFamily),
-  });
-}
-
+// Only project states returned by validateLegacyCredentialRollbackState.
+// Their binding fields are already normalized and immutable.
 function bindingFromState(state) {
   return {
     migrationId: state.migrationId,
@@ -84,16 +35,12 @@ function bindingFromState(state) {
   };
 }
 
-function sameDocument(left, right) {
-  return JSON.stringify(left) === JSON.stringify(right);
-}
-
 function stateDigest(state) {
   return crypto.createHash('sha256').update(JSON.stringify(state), 'utf8').digest('hex');
 }
 
 function assertBinding(state, expected) {
-  if (!sameDocument(validateBinding(bindingFromState(state)), expected)) {
+  if (!sameDocument(bindingFromState(state), expected)) {
     throw new Error('legacy rollback binding does not match the active account');
   }
 }
@@ -185,7 +132,7 @@ class LegacyCredentialRollbackStore {
     this.blobPath = layout.account.legacyCredentialRollbackBlob;
     this.statePath = layout.account.legacyCredentialRollbackState;
     this.intentPath = layout.account.legacyCredentialRollbackRetirement;
-    this.expectedBinding = validateBinding(expectedBinding);
+    this.expectedBinding = validateLegacyCredentialRollbackBinding(expectedBinding);
     this.fileSystem = fileSystem;
     this.platform = platform;
     this.windowsAcl = windowsAcl;
@@ -201,21 +148,20 @@ class LegacyCredentialRollbackStore {
       if (blobPresent) this.#verifyBlob(state || intent.retiredState);
       return Object.freeze({ status: 'retirement_pending' });
     }
+    return Object.freeze({ status: this.#statusWithoutIntent(state, blobPresent) });
+  }
+
+  #statusWithoutIntent(state, blobPresent) {
     if (!state) {
       if (blobPresent) throw new Error('legacy rollback blob exists without bound state');
-      return Object.freeze({ status: 'none' });
+      return 'none';
     }
+    // Checking the intent or blob can call injected I/O after the state read.
     assertBinding(state, this.expectedBinding);
-    if (state.state === 'active') {
-      if (!blobPresent) throw new Error('active rollback blob is missing');
-      this.#verifyBlob(state);
-      return Object.freeze({ status: 'active' });
-    }
-    if (blobPresent) {
-      this.#verifyBlob(state);
-      return Object.freeze({ status: 'retirement_pending' });
-    }
-    return Object.freeze({ status: 'retired' });
+    if (state.state === 'active' && !blobPresent) throw new Error('active rollback blob is missing');
+    if (!blobPresent) return 'retired';
+    this.#verifyBlob(state);
+    return state.state === 'active' ? 'active' : 'retirement_pending';
   }
 
   readActiveRollbackBlob() {
@@ -252,19 +198,8 @@ class LegacyCredentialRollbackStore {
     const intent = this.#readIntent();
     if (intent) return this.#resumeIntent(intent);
     const state = this.#readState();
-    const blobPresent = this.#pathPresent(this.blobPath);
-    if (!state) {
-      if (blobPresent) throw new Error('legacy rollback blob exists without bound state');
-      return Object.freeze({ status: 'none', changed: false });
-    }
-    assertBinding(state, this.expectedBinding);
-    if (state.state === 'active') {
-      if (!blobPresent) throw new Error('active rollback blob is missing');
-      this.#verifyBlob(state);
-      return Object.freeze({ status: 'active', changed: false });
-    }
-    if (!blobPresent) return Object.freeze({ status: 'retired', changed: false });
-    this.#verifyBlob(state);
+    const status = this.#statusWithoutIntent(state, this.#pathPresent(this.blobPath));
+    if (status !== 'retirement_pending') return Object.freeze({ status, changed: false });
     const recoveryIntent = validateRetirementIntent({
       schemaVersion: RETIREMENT_INTENT_VERSION,
       type: 'legacy_credential_retirement',

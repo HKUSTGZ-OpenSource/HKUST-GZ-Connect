@@ -66,6 +66,27 @@ test('username and password commit as one encrypted profile/account-bound envelo
   assert.throws(() => decrypted.withUsername(() => true), /destroyed/u);
 });
 
+test('VPN bindings reject rollback-only and invalid fields before accessing later values', () => {
+  const encrypt = (value) => encryptVpnCredentialEnvelope({
+    binding: value,
+    credentialVersion: 1,
+    username: 'synthetic-user',
+    password: 'synthetic-value',
+    updatedAt: 1,
+    safeStorage: fakeSafeStorage(),
+    platform: 'darwin',
+  });
+  assert.throws(() => encrypt(binding({ migrationId: `migration-${'11'.repeat(16)}` })),
+    /VPN credential binding has an invalid schema/u);
+  assert.throws(() => encrypt(Object.assign(Object.create(null), binding())),
+    /VPN credential binding must be a plain object/u);
+  assert.throws(() => encrypt(Object.freeze({
+    ...binding(),
+    profileCredentialBindingRevision: 0,
+    get accountKey() { assert.fail('profile revision must be checked first'); },
+  })), /profileCredentialBindingRevision must be a positive safe integer/u);
+});
+
 test('binding mismatch fails before returning a credential owner', () => {
   const safeStorage = fakeSafeStorage();
   const encrypted = encryptVpnCredentialEnvelope({

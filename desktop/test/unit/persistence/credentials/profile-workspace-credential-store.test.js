@@ -2,12 +2,9 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
 const test = require('node:test');
-const { protectWindowsFileOwnerOnly, verifyWindowsFileOwnerOnly } =
-  require('../../../../lib/platform/storage/windows-private-file');
-const { createProfileAccountWorkspaceLayout } = require('../../../../lib/persistence/paths/profile-workspace-layout');
+const { verifyWindowsFileOwnerOnly } = require('../../../../lib/platform/storage/windows-private-file');
+const { createStoreWorkspace, profile, writeJson } = require('../support/profile-workspace-store-fixture');
 const {
   loadActiveProfileAccountAuthority,
   loadActiveProfileWorkspaceAuthority,
@@ -15,21 +12,6 @@ const {
 const {
   ProfileWorkspaceCredentialStore,
 } = require('../../../../lib/persistence/credentials/profile-workspace-credential-store');
-
-const PROFILE_KEY = `profile-${'11'.repeat(16)}`;
-const ACCOUNT_KEY = `account-${'22'.repeat(16)}`;
-const WORKSPACE_KEY = `workspace-${'33'.repeat(16)}`;
-
-function profile() {
-  return JSON.parse(fs.readFileSync(
-    path.join(
-      __dirname,
-      '..', '..', '..', '..',
-      'assets', 'profiles', 'hkustgz', 'school-profile.json',
-    ),
-    'utf8',
-  ));
-}
 
 function safeStorage() {
   return {
@@ -40,87 +22,8 @@ function safeStorage() {
   };
 }
 
-function writeJson(file, value) {
-  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  fs.writeFileSync(file, `${JSON.stringify(value)}\n`, { mode: 0o600 });
-  // Only synthetic fixture files: match the production creation boundary on Windows.
-  if (process.platform === 'win32') {
-    assert.equal(protectWindowsFileOwnerOnly(file), true);
-    assert.equal(verifyWindowsFileOwnerOnly(file), true);
-  }
-}
-
 function fixture(t) {
-  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'campus-credential-store-'));
-  t.after(() => fs.rmSync(userData, { recursive: true, force: true }));
-  const layout = createProfileAccountWorkspaceLayout({
-    userData,
-    profileKey: PROFILE_KEY,
-    accountKey: ACCOUNT_KEY,
-    workspaceKey: WORKSPACE_KEY,
-    adoptLegacyHkustBrowserPartition: true,
-  });
-  writeJson(layout.global.settings, {
-    schemaVersion: 1,
-    activeProfileKey: PROFILE_KEY,
-    activeAccountKey: ACCOUNT_KEY,
-    port: 6180,
-    strictProxyAuth: true,
-    proxySecurityVersion: 3,
-    proxyAuthMigrationPending: false,
-    closeAction: 'ask',
-    language: 'zh',
-    startAtLogin: false,
-  });
-  writeJson(layout.global.updateState, { schemaVersion: 1, checkedAt: 0 });
-  writeJson(layout.profile.settings, {
-    schemaVersion: 1,
-    profileId: 'hkustgz',
-    profileRevision: 1,
-    primaryAccountKey: ACCOUNT_KEY,
-  });
-  writeJson(layout.profile.state, {
-    schemaVersion: 1,
-    migrationId: `migration-${'44'.repeat(16)}`,
-    profileId: 'hkustgz',
-    profileRevision: 1,
-    profileCredentialBindingRevision: 1,
-    gatewayOrigin: 'https://remote.hkust-gz.edu.cn',
-    protocolFamily: 'easyconnect-password-modern-l3-v1',
-  });
-  writeJson(layout.account.document, {
-    schemaVersion: 1,
-    accountKey: ACCOUNT_KEY,
-    accountRevision: 1,
-    accountCredentialRevision: 1,
-    role: 'primary',
-    state: 'enabled',
-    profileId: 'hkustgz',
-    profileRevision: 1,
-    gatewayOrigin: 'https://remote.hkust-gz.edu.cn',
-    protocolFamily: 'easyconnect-password-modern-l3-v1',
-    workspaceKey: WORKSPACE_KEY,
-    activeCredentialVersion: null,
-    createdAt: 1_700_000_000_000,
-    updatedAt: 1_700_000_000_000,
-  });
-  writeJson(layout.workspace.settings, {
-    schemaVersion: 1,
-    autoReconnect: true,
-    maxAttempts: 3,
-    autoConnect: false,
-    routeDomains: ['hkust-gz.edu.cn'],
-  });
-  writeJson(layout.workspace.state, {
-    schemaVersion: 1,
-    profileId: 'hkustgz',
-    profileRevision: 1,
-    accountKey: ACCOUNT_KEY,
-    accountRevision: 1,
-    workspaceKey: WORKSPACE_KEY,
-    activeContextEpoch: 1,
-  });
-  writeJson(layout.workspace.localResources, { schemaVersion: 1, resources: [] });
+  const { userData, layout } = createStoreWorkspace(t, 'campus-credential-store-');
   const loadAccountAuthority = () => loadActiveProfileAccountAuthority({
     userData,
     profile: profile(),
@@ -200,6 +103,18 @@ test('crash after credential write resumes Account commit without exposing plain
   assert.equal(intent.includes(Buffer.from('synthetic-user')), false);
   assert.equal(intent.includes(Buffer.from('synthetic-password')), false);
   assert.throws(() => value.loadWorkspaceAuthority(), /credential presence binding/u);
+
+  const account = fs.readFileSync(value.layout.account.document);
+  const invalid = JSON.parse(intent);
+  invalid.binding.profileCredentialBindingRevision = 0;
+  writeJson(value.layout.account.credentialTransaction, invalid);
+  assert.throws(() => createStore(value).reconcile(), {
+    name: 'TypeError', message: 'profileCredentialBindingRevision must be a positive safe integer',
+  });
+  assert.deepEqual(fs.readFileSync(value.layout.account.document), account);
+  assert.equal(fs.existsSync(value.layout.account.credentialTransaction), true);
+
+  writeJson(value.layout.account.credentialTransaction, JSON.parse(intent));
   assert.equal(createStore(value).reconcile().changed, true);
   assert.equal(value.loadWorkspaceAuthority().account.accountCredentialRevision, 2);
 });
