@@ -243,7 +243,8 @@ async function settleOnErrorPage(tab, expectedUrl) {
 async function createBaselineTabs(browser) {
   const urls = Array.from({ length: TAB_COUNT }, (_value, index) => offlineUrl('baseline', index));
   await browser.open(urls[0], 11080, 'campus');
-  browser.window.hide();
+  // Measure the foreground toolbar with the same visibility as an ordinary open.
+  assert.equal(browser.window.isVisible(), true, 'campus browser must be visible during the interaction test');
   for (const url of urls.slice(1)) {
     assert.ok(browser.createTab(url, 'campus'), `failed to create baseline tab for ${url}`);
   }
