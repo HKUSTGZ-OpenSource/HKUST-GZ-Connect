@@ -2,7 +2,7 @@
 
 - Status: Path-coverage contract plus static-JS edge ratchet for M5; full dependency enforcement remains incomplete
 - Owner: architecture and repository maintainers
-- Last verified: 2026-10-04 (Main entrypoint contract; exact acceptance recorded separately)
+- Last verified: 2026-12-27 (shared protocol and packaged guide ownership)
 - Applies to: `module-map.yml` schema 2, `desktop/scripts/module-map-coverage.js`,
   `desktop/scripts/check-architecture.js` and `desktop/scripts/module-edge-debt.json`
 - Scope: path coverage, ownership uniqueness, schema, public-entrypoint existence and
@@ -17,7 +17,7 @@ remote batch; this document does not authorize Actions usage, merging or release
 Coverage is fixed in the checker, so a map cannot declare a smaller scope to hide missing owners:
 
 - all tracked files under `desktop/lib/`, `desktop/renderer/`, `desktop/assets/`;
-- `desktop/main.js`, `desktop/preload.js`, `desktop/campus-preload.js`;
+- `desktop/main.js`, `desktop/preload.js`, `desktop/campus-preload.js` and the packaged `desktop/network-integration.md`;
 - all tracked files under `independent/src/` and `independent/config/`;
 - the root `hkustgzconnect` script and `tools/mac-cli/`.
 
@@ -82,10 +82,9 @@ dynamic Renderer and Rust visibility boundaries are separately covered.
 
 Main direct imports have a separate zero-private/undeclared-exception rule. The architecture
 checker reports each Main violation even if the exact edge is added to a matching legacy
-manifest. This is a stronger per-root contract, not full module-map enforcement. Current global
-static-JS debt and hard cap fall from 98 to 90: precisely eight Main exceptions retire, with no
-added exception or changed allowed dependency direction. Main remains 662 lines, 20 direct /
-35 effective / 170 transitive dependencies.
+manifest. This per-root contract retired eight Main exceptions and reduced the global static-JS
+debt and hard cap from 98 to 90. Main then had 662 lines and 20 direct / 35 effective / 170
+transitive dependencies.
 
 The eight consumed service/adapter files are declared as file-level public entrypoints based on
 their actual API/lifecycle contracts, documented in the [Main boundary](desktop-main-composition-boundary.md).
@@ -101,8 +100,15 @@ The previous map left 26 runtime source/entry paths unowned. Schema 2 assigns th
 `desktop-ipc`, application assets to `desktop-assets`, root CLI helpers to `desktop-cli`, shipped
 ProxyCommand/Gateway probes to `engine-helpers`, and the non-shipped synthetic auth fixture to
 `engine-test-support`. Shared Rust protocol/configuration roots have explicit paths; the existing
-`independent/src/lib.rs` public entrypoint now lies inside its owner. Legacy tunnel observation code
-is explicitly classified under `compatibility-lab` rather than silently omitted.
+`independent/src/lib.rs` public entrypoint now lies inside its owner. The default library exports
+`tunnel` unconditionally. Its `SessionContext` is used by `config::TunnelBootstrap`, so
+`engine-protocol` owns both modules and retains the secret scan. The five opt-in modules and CLI
+targets in [ADR-0034](../adr/0034-compatibility-laboratory-feature-boundary.md) remain with
+`compatibility-lab`.
+
+`desktop-integrations` owns the packaged `network-integration.md` resource and the runtime that
+reads it. The package verifier checks the shipped file. Coverage includes this exact path without
+classifying ordinary documentation as runtime input.
 
 These labels do not activate a protocol provider, alter Cargo feature selection, or prove that a
 test-support/compatibility module is unreachable from production. Those require the separate Rust
@@ -118,13 +124,11 @@ dependency enforcement on.
 
 `dependencyEnforcement: inventory-only` is an explicit schema field. The path-coverage checker
 validates referenced module IDs, while the separate architecture ratchet rejects new resolved
-static-JS violations but still records 89 legacy exceptions in the current contract.
-The Browser route-command admission follow-on retires exactly one Browser-root private
-rule-store edge through the existing Session entrypoint; its remaining Session-to-rule-store
-exception is not hidden or declared public. The inventory and hard cap fall from90 to89,
-without changing the inventory-only enforcement field or claiming complete M5.
-It does not resolve computed
-`require()`/`import()` targets or Rust visibility and cannot prove full cross-module enforcement.
+static-JS violations and records 87 legacy exceptions. The Browser route-command change retired
+one private rule-store edge through the Session entrypoint, reducing the cap from 90 to 89.
+Moving two Persistence consumers off a private profile schema reduced it to 87.
+The checker does not resolve computed `require()`/`import()` targets or Rust visibility and cannot
+prove full cross-module enforcement.
 Do not change the field to claim otherwise. The existing Renderer feature checks cover their
 separately documented subset; complete M5 enforcement remains outstanding, alongside M1/M2/M3.
 The Main zero-exception subset is enforced independently; whole M3 semantic acceptance is a

@@ -2,9 +2,14 @@
 
 const { contextBridge } = require('electron');
 const fixtureLocale = process.env.HKUSTGZ_E2E_LOCALE === 'en' ? 'en' : 'zh';
+const signInFixture = location.search === '?fixture=sign-in';
 const authChallengeListeners = new Set();
 const statusListeners = new Set();
+const environmentListeners = new Set();
+const telemetryListeners = new Set();
+const counts = { state: 0, network: 0, campus: 0, refresh: 0, favorites: 0, loginSaves: 0, loginConnects: 0 };
 let localeEvents = 0;
+let openSettings;
 document.addEventListener('app-locale-changed', () => { localeEvents++; });
 let authResponseCount = 0;
 const websiteHolds = [];
@@ -134,7 +139,7 @@ const state = {
     kind:'otp', maskedDestination:'s***@example.test', attemptsRemaining:3,
     expiresAtUnixMs:null, resendAvailable:true, resendAfterUnixMs:null,
   } : null,
-  loggedIn: true,
+  loggedIn: !signInFixture,
   settings: {
     port: 1080,
     strictProxyAuth: true,
@@ -268,12 +273,18 @@ const initialCardBoardDocument = {
 let cardBoardDocument = cloneCardBoardDocument(initialCardBoardDocument);
 
 contextBridge.exposeInMainWorld('api', {
-  getState: async () => state,
-  getNetworkEnvironment: async () => state.networkEnvironment,
-  getCampusData: async () => campusDataSnapshot(),
-  refreshCampusData: async () => campusDataSnapshot(),
+  fixtureRequestCounts: () => ({ ...counts }),
+  getState: async () => { counts.state++; return state; },
+  getLoginAccount: async () => null,
+  getNetworkEnvironment: async () => { counts.network++; return state.networkEnvironment; },
+  getCampusData: async () => { counts.campus++; return campusDataSnapshot(); },
+  refreshCampusData: async () => { counts.refresh++; return campusDataSnapshot(); },
   refreshCampusSchedule: async () => campusDataSnapshot(),
   save: async (patch) => {
+    if (signInFixture && Object.hasOwn(patch, 'username')) {
+      counts.loginSaves++;
+      return await websiteRequest('sign-in') || { ok: true };
+    }
     state.settings = { ...state.settings, ...(patch || {}) };
     if (Object.hasOwn(patch || {}, 'language')) {
       state.locale = ['zh','en'].includes(patch.language) ? patch.language : fixtureLocale;
@@ -288,10 +299,15 @@ contextBridge.exposeInMainWorld('api', {
     }
     return { ok: true, settings: state.settings };
   },
-  connect: async () => ({ ok: true }),
+  connect: async () => {
+    if (signInFixture) counts.loginConnects++;
+    return { ok: true };
+  },
   disconnect: async () => ({ ok: true }),
   reconnect: async () => ({ ok: true }),
-  logout: async () => ({ ok: true }),
+  onOpenSettings: listener => { openSettings = listener; },
+  fixtureOpenSettings: () => openSettings(),
+  logout: async () => (signInFixture && await websiteRequest('logout')) || { ok: true },
   clearBrowserData: async () => { browserDataClearCount++; return { ok: true }; },
   fixtureBrowserDataClearCount: () => browserDataClearCount,
   getLogs: async () => '',
@@ -392,6 +408,9 @@ contextBridge.exposeInMainWorld('api', {
   },
   reorderResources: async () => ({ ok: true, resources }),
   toggleResourceFavorite: async (resourceId) => {
+    counts.favorites++;
+    const failure = await websiteRequest('favorite');
+    if (failure) return failure;
     resources = resources.map((resource) => (
       resource.id === resourceId ? { ...resource, favorite: !resource.favorite } : resource
     ));
@@ -450,6 +469,7 @@ contextBridge.exposeInMainWorld('api', {
     return { ok: true, rules: routingRules };
   },
   onOpenRoutingRules: () => {},
+  networkGuide: async action => ({ ok: ['prompt', 'open', 'copy'].includes(action) }),
   listIntegrations: async () => ({ ok: true, integrations: integrationViews() }),
   prepareIntegration: async ({ adapterId, action, routingMode = 'rules-only' }) => {
     if (!integrationAdapters.includes(adapterId)) {
@@ -493,7 +513,8 @@ contextBridge.exposeInMainWorld('api', {
   respondAuthChallenge: async () => { authResponseCount += 1; return { ok: true }; },
   resendAuthChallenge: async () => ({ ok: true }),
   cancelAuthChallenge: async () => ({ ok: true }),
-  listSchoolProfiles: async () => ({ ok: true, activeProfileId: 'hkustgz', profiles: [] }),
+  listSchoolProfiles: async () => ({ ok: true, activeProfileId: 'hkustgz', customGatewayEnabled: signInFixture,
+    profiles: signInFixture ? [{ ...state.schoolProfile, active: true }] : [] }),
   probeCustomGateway: async () => ({ ok: false, error: 'not available in fixture' }),
   confirmCustomGateway: async () => ({ ok: false, error: 'not available in fixture' }),
   cancelCustomGateway: async () => false,
@@ -506,8 +527,14 @@ contextBridge.exposeInMainWorld('api', {
     for (const callback of statusListeners) callback(patch);
     return statusListeners.size;
   },
-  onTelemetry: () => {},
-  onNetworkEnvironment: () => {},
+  onTelemetry: listener => { telemetryListeners.add(listener); return () => telemetryListeners.delete(listener); },
+  onNetworkEnvironment: listener => { environmentListeners.add(listener); return () => environmentListeners.delete(listener); },
+  fixtureEmitTelemetry: snapshot => {
+    for (const callback of telemetryListeners) callback(snapshot);
+  },
+  fixtureEmitEnvironment: () => {
+    for (const callback of environmentListeners) callback(state.networkEnvironment);
+  },
   onAuthChallenge: (listener) => {
     authChallengeListeners.add(listener);
     return () => authChallengeListeners.delete(listener);

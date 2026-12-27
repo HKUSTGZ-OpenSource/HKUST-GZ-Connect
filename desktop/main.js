@@ -233,18 +233,13 @@ function hasCredentialForCurrentSession() { return vpnCredentialAccess.hasCreden
 function socksPort() { return Number(loadSettingsOrReport().port) || 1080; }
 function clearActiveProxyCredential(expectedGeneration = null) { return proxyAccess.clearActive(expectedGeneration); }
 const requestActiveEngineControlShutdown = () => engineControlRegistry.shutdown();
-function loadStableProxyCredential() { return proxyAccess.loadStable(); }
 function removeExternalProxySidecar() { return proxyAccess.removeSidecar(); }
 function revokeExternalProxyAccess() { return proxyAccess.revoke(); }
 function ensureExternalProxyAccess(port) { return proxyAccess.ensureSidecar(port); }
 function generationProxyCredential(port) { return proxyAccess.generationCredential(port); }
 function proxyHelperPath() {
   return externalProxyHelperPath({
-    isPackaged: app.isPackaged,
-    resourcesPath: process.resourcesPath,
-    desktopDir: __dirname,
-    platform: process.platform,
-    arch: process.arch,
+    isPackaged: app.isPackaged, resourcesPath: process.resourcesPath, desktopDir: __dirname,
   });
 }
 function safeCampusResourceLibrary(settings = null) {
@@ -271,10 +266,10 @@ function nativeResourcePath(kind) {
 }
 function enginePath() { return nativeResourcePath('ec-engine'); }
 function gatewayProbePath() { return nativeResourcePath('ec-gateway-probe'); }
-function emit() { return connectionStatus.emit(); }
+function emit() { connectionStatus.emit(); externalIntegrationRuntime.guide?.refresh(); }
 
-// The gateway permits one session per account. Stop an orphaned independent
-// engine before starting the new owned child.
+// Clean up only a locally owned orphan before starting the next engine.
+// The school gateway determines whether multiple devices may connect.
 function killStrayEngines(resolvedEnginePath) {
   return engineApplication.cleanupOrphaned({ platform: process.platform,
     executablePath: resolvedEnginePath, ownerFile: ENGINE_OWNER });
@@ -377,8 +372,10 @@ const routingPolicyCoordinator = new RoutingPolicyCoordinator({
   canResumeBrowser: () => connectionOperations.canResumeBrowser(),
   assertPersistence: assertSettingsPersistenceAvailable,
   runTransaction: runActiveContextTransaction, encodePac: pacDataUrl,
+  onPolicySettled: () => externalIntegrationRuntime.guide?.refresh(true),
 });
 function refreshPacFile(settings = loadSettingsOrReport()) {
+  externalIntegrationRuntime.guide?.refresh(true);
   return routingPolicyCoordinator.refreshExternal(settings);
 }
 function pacUrl() { return routingPolicyCoordinator.pacUrl(); }
@@ -429,11 +426,14 @@ campusBrowserManager = new CampusBrowserManager({
 });
 const integrationTargetSelector = createIntegrationTargetSelector({ dialog, getParentWindow: () => desktopShell?.window || null, homeDirectory: app.getPath('home') });
 const externalIntegrationRuntime = createExternalIntegrationRuntime({
-  enabled: preReadyStorage.mode === 'profile-workspace', workspaceRoot: preReadyStorage.authority?.layout?.workspace?.root,
+  enabled: preReadyStorage.mode === 'profile-workspace', workspaceRoot: preReadyStorage.authority?.layout?.workspace?.root || DATA,
   getAuthority: () => persistenceRuntime.currentAuthority(), withProfileDocument: activeSchoolProfile.withProfileDocument,
   getSettings: loadSettingsOrReport, getDomainPolicy: () => domainRoutePolicy.snapshot(),
-  getProxyCredential: loadStableProxyCredential, getPacSource: () => domainRoutePolicy.buildPac(Number(loadSettingsOrReport().port), { defaultRoute: 'direct', campusPrivateIpv4: true }),
+  getProxyCredential: () => proxyAccess.loadStable(), getPacSource: () => domainRoutePolicy.buildPac(Number(loadSettingsOrReport().port), { defaultRoute: 'direct', campusPrivateIpv4: true }),
   ensureSidecar: () => ensureExternalProxyAccess(socksPort()), writeClipboard: (text) => (clipboard.writeText(text), true),
+  guide: { firstLaunch: preReadyStorage.reason === 'no-destination', userData: DATA, resourceRoot: app.isPackaged ? process.resourcesPath : __dirname,
+    getListener: () => engineAttempts.servingListener(), getDnsMode: () => state.dnsMode,
+    getLocale: () => desktopLocale.locale, openPath: file => shell.openPath(file), runTransaction: runActiveContextTransaction },
   helperPath: proxyHelperPath(), credentialFile: PROXY_HELPER_CREDENTIAL, selectTarget: integrationTargetSelector,
   privateStorageEffects: profileStorageEffects,
 });
@@ -453,7 +453,7 @@ const profileSwitching = createMainProfileSwitchComposition({
     ensureEngineStopped, cleanupOrphanedEngine: () => killStrayEngines(enginePath()),
     revokeProxyAccess: revokeExternalProxyAccess,
     clearServerState: () => { vpnCredentialAccess.clear(); domainRoutePolicy.clearServerResources(); state.lastError = null;
-      state.browserNotice = null; clearConnectionPresentation(); return true; },
+      state.browserNotice = null; clearConnectionPresentation(); externalIntegrationRuntime.guide?.retire(); return true; },
     closeLog: () => logWriter?.close().catch(reportLogFailure),
   },
 });
@@ -583,7 +583,7 @@ desktopShell = new DesktopShell({
   rememberCloseAction,
   disposeLifecycle: () => {
     updateNotifications?.dispose(); schoolProfileOnboarding.cancel(); externalIntegrationRuntime.cancel();
-    vpnCredentialAccess.clear();
+    externalIntegrationRuntime.guide?.retire(); vpnCredentialAccess.clear();
     networkStartupCoordinator.dispose(); networkEnvironmentService.dispose(); connectionWaitRegistry.dispose();
     connectivityRecovery.dispose();
     networkStatusMonitor.dispose();

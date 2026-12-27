@@ -45,8 +45,10 @@ function probeSocksConnect({
   targetPort = 443,
   timeoutMs = 5000,
   proxyCredentials = null,
+  signal,
 }) {
   return new Promise((resolve) => {
+    if (signal?.aborted) return resolve(false);
     let settled = false;
     let stage = 'greeting';
     let buffered = Buffer.alloc(0);
@@ -57,16 +59,20 @@ function probeSocksConnect({
     const finish = (ok) => {
       if (settled) return;
       settled = true;
+      signal?.removeEventListener('abort', cancel);
       socket.destroy();
       resolve(ok);
     };
 
+    const cancel = () => finish(false);
+    signal?.addEventListener('abort', cancel, { once: true });
     socket.setTimeout(timeoutMs);
     const authenticationRequired = proxyCredentials !== null;
-    socket.once('connect', () => socket.write(Buffer.from([
-      5, 1, authenticationRequired ? 2 : 0,
-    ])));
+    socket.once('connect', () => {
+      if (!settled) socket.write(Buffer.from([5, 1, authenticationRequired ? 2 : 0]));
+    });
     socket.on('data', (chunk) => {
+      if (settled) return;
       buffered = Buffer.concat([buffered, chunk]);
       if (stage === 'greeting' && buffered.length >= 2) {
         const expectedMethod = authenticationRequired ? 2 : 0;
@@ -93,9 +99,9 @@ function probeSocksConnect({
         finish(buffered[0] === 5 && buffered[1] === 0);
       }
     });
-    socket.once('timeout', () => finish(false));
-    socket.once('error', () => finish(false));
-    socket.once('close', () => finish(false));
+    socket.once('timeout', cancel);
+    socket.once('error', cancel);
+    socket.once('close', cancel);
   });
 }
 

@@ -30,7 +30,7 @@ module.exports = async function exerciseSidebarLabels(window) {
     for (const language of ['en', 'zh']) {
       await evaluate(`(async () => { await window.api.save({language:'${language}'}); document.dispatchEvent(new Event('visibilitychange')); })()`);
       await waitFor(`document.documentElement.lang === '${language === 'zh' ? 'zh-CN' : 'en'}'`);
-      for (const [width, height, zoom] of [[518,700,1],[519,700,1],[520,700,1],[608,700,1],[609,700,1],[610,700,1],[1024,768,1],[1024,768,1.25],[1440,900,1],[1024,768,2]]) {
+      for (const [width, height, zoom] of [[518,700,1],[519,700,1],[520,700,1],[608,700,1],[609,700,1],[610,700,1],[1024,768,1],[1024,768,1.25],[1440,900,1],[1024,768,2],[440,700,2]]) {
         window.setContentSize(width, height); contents.setZoomFactor(zoom);
         await waitFor(() => {
           const [nativeWidth, nativeHeight] = window.getContentSize();
@@ -97,24 +97,44 @@ module.exports = async function exerciseSidebarLabels(window) {
           await evaluate(`document.getElementById('serviceTab${panel}').click(); document.querySelector('.nav[data-page=browser]').focus()`);
           await frame();
           const view = await evaluate(`({hidden:document.getElementById('service${panel}View').hidden,
+            tabsFit:[...document.querySelectorAll('.official-main-tab')].every(tab =>
+              tab.scrollWidth <= tab.clientWidth && tab.parentElement.scrollHeight <= tab.parentElement.clientHeight),
             bodyOverflow:document.documentElement.scrollWidth-innerWidth,
             contentOverflow:document.querySelector('.content').scrollWidth-document.querySelector('.content').clientWidth,
             panelOverflow:document.getElementById('service${panel}View').scrollWidth-document.getElementById('service${panel}View').clientWidth})`);
           check(!view.hidden && view.bodyOverflow<=0 && view.contentOverflow<=0 && view.panelOverflow<=0, `${name}: ${panel} workspace overflow`);
+          if (panel === 'Official') check(view.tabsFit, `${name}: official tab or More button clipped`);
           workspace.push({panel,...view});
           if (output) fs.writeFileSync(path.join(output, `${language}-${width}-${zoom}-${panel}.png`), (await contents.capturePage()).toPNG());
         }
         rows.push({language,width,height,zoom,contentSize:window.getContentSize(),...snapshot,active,workspace});
+        if (width === 440 && zoom === 2) {
+          await evaluate("document.querySelector('.nav[data-page=connect]').click()");
+          await frame();
+          check(await evaluate(`(() => {
+            const status = document.getElementById('connStatus').getBoundingClientRect();
+            const toggle = document.querySelector('.connection-toggle').getBoundingClientRect();
+            return status.bottom <= toggle.top || status.right <= toggle.left;
+          })()`), `${name}: connection status overlaps the switch`);
+          await evaluate("document.querySelector('.nav[data-page=tower]').click()");
+          await frame();
+          check(await evaluate("document.querySelector('.content').scrollWidth <= document.querySelector('.content').clientWidth"),
+            `${name}: Control Tower overflow`);
+        }
         await evaluate("document.querySelector('.nav[data-page=settings]').click(); document.getElementById('openNotificationDrawer').focus(); document.getElementById('openNotificationDrawer').click()");
         await waitFor("!document.getElementById('notificationDrawer').hidden && Math.abs(document.getElementById('notificationDrawer').getBoundingClientRect().right-innerWidth)<0.5");
         const notification = await evaluate(`(() => {
           const drawer=document.getElementById('notificationDrawer'), backdrop=document.getElementById('notificationBackdrop'), r=drawer.getBoundingClientRect(), b=backdrop.getBoundingClientRect();
-          return {left:r.left,right:r.right,backdropLeft:b.left,backdropRight:b.right,focusedClose:document.activeElement.id==='closeNotificationDrawer'};
+          const body = drawer.querySelector('.notification-drawer-body');
+          return {left:r.left,right:r.right,backdropLeft:b.left,backdropRight:b.right,focusedClose:document.activeElement.id==='closeNotificationDrawer',
+            closeRight:document.getElementById('closeNotificationDrawer').getBoundingClientRect().right,
+            bodyOverflow:body.scrollWidth-body.clientWidth};
         })()`);
         check(Math.abs(notification.backdropLeft-snapshot.rail.right)<0.5 && Math.abs(notification.backdropRight-snapshot.innerWidth)<0.5, `${name}: notification backdrop misaligned`);
         check(notification.left>=snapshot.rail.right-0.5 && Math.abs(notification.right-snapshot.innerWidth)<0.5, `${name}: notification drawer outside content`);
         if (snapshot.innerWidth<=609) check(Math.abs(notification.left-snapshot.rail.right)<0.5, `${name}: compact notification drawer misaligned`);
         check(notification.focusedClose, `${name}: notification close focus lost`);
+        check(notification.closeRight <= notification.right && notification.bodyOverflow <= 0, `${name}: notification contents clipped`);
         contents.sendInputEvent({type:'keyDown',keyCode:'Escape'}); contents.sendInputEvent({type:'keyUp',keyCode:'Escape'});
         await waitFor("document.getElementById('notificationDrawer').hidden && document.activeElement.id==='openNotificationDrawer'");
         rows[rows.length-1].notification=notification;

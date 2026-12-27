@@ -210,3 +210,9 @@ test('interactive auth preload exposes only response, resend, cancel and sanitiz
   unsubscribe();
   assert.equal(listeners.has('auth-challenge'), false);
 });
+
+test('network guidance exposes a single action with no path or content arguments', async () => {
+  const { api, invocations } = loadPreload();
+  await api.networkGuide('prompt', 'synthetic path');
+  assert.deepEqual(invocations, [{ channel: 'network-guide', payload: 'prompt', argumentCount: 2 }]);
+});

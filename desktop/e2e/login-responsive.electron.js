@@ -22,8 +22,12 @@ process.env.HKUSTGZ_USER_DATA_DIR = profile;
 app.setPath('userData', profile);
 app.disableHardwareAcceleration();
 const { saveSettings } = require('../lib/persistence/settings/settings-store');
+const { createLegacyFlatSourcePaths } = require('../lib/persistence/paths/profile-workspace-layout');
 const { ProfileWorkspaceStartupRuntime } = require('../lib/persistence/runtime/profile-workspace-startup-runtime');
-saveSettings(path.join(profile, 'settings.json'), { autoConnect: false });
+const { protectNewLegacyFiles } = require('./support/legacy-fixture-files');
+const legacy = createLegacyFlatSourcePaths(profile);
+saveSettings(legacy.settings, { autoConnect: false });
+protectNewLegacyFiles(legacy.settings, legacy.settingsBackup);
 const schoolProfile = JSON.parse(fs.readFileSync(
   path.join(__dirname, '..', 'assets', 'profiles', 'hkustgz', 'school-profile.json'), 'utf8',
 ));

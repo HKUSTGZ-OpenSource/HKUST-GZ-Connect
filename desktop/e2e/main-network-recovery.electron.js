@@ -22,26 +22,58 @@ fs.writeFileSync(networkFile, 'online\n');
 app.disableHardwareAcceleration();
 
 const engine = require('../lib/connection/engine/engine-supervisor');
+const { installSyntheticNetworkEngine } = require('./synthetic-network-engine');
 const originalSchedule = engine.EngineSupervisor.prototype.schedule;
 const delays = [];
+const startedAt = performance.now();
+const elapsedMs = () => Math.round(performance.now() - startedAt);
+const waits = [], retries = [];
+const { fixtureRuntime, children } = installSyntheticNetworkEngine(elapsedMs);
+let observedState;
+function reportProgress() {
+  process.stderr.write(`main network recovery progress: ${JSON.stringify({
+    fixtureRuntime,
+    elapsedMs: elapsedMs(), attempts: attempts(), waits, retries, children, observedState,
+  })}\n`);
+}
+
 engine.EngineSupervisor.prototype.schedule = function acceleratedSchedule(generation, delayMs, callback) {
   delays.push(delayMs);
-  return originalSchedule.call(this, generation, Math.min(delayMs, 50), callback);
-};
-const { NetworkEnvironmentService } = require('../lib/network-environment/runtime/network-environment-service');
-NetworkEnvironmentService.prototype.rawSnapshot = async function syntheticInventory() {
-  this.cached = { platform: process.platform, status: 'unknown', interfaces: [],
-    systemProxy: { state: 'unknown', type: 'unknown', endpoint: null, owner: {} } };
-  return this.cached;
+  // Count accepted timers separately from fired timers. Only record public
+  // lifecycle flags, never the settings, credential, error text or launch args.
+  const retry = { generation, delayMs, scheduledMs: elapsedMs() };
+  retries.push(retry);
+  if (retries.length > 8) retries.shift();
+  retry.accepted = originalSchedule.call(this, generation, Math.min(delayMs, 50), async () => {
+    retry.firedMs = elapsedMs();
+    try {
+      const result = await callback();
+      retry.returnedMs = elapsedMs();
+      retry.ok = result?.ok === true;
+      retry.stale = result?.stale === true;
+      if (Number.isSafeInteger(result?.generation)) retry.childGeneration = result.generation;
+      return result;
+    } catch (error) {
+      retry.rejectedMs = elapsedMs();
+      throw error;
+    }
+  });
+  return retry.accepted;
 };
 require('../main');
 
 async function waitFor(condition, description) {
+  const wait = { description, startedMs: elapsedMs() };
+  waits.push(wait);
   const deadline = Date.now() + 15_000;
   while (Date.now() < deadline) {
-    if (await condition()) return;
+    if (await condition()) {
+      wait.finishedMs = elapsedMs();
+      return;
+    }
     await new Promise(resolve => setTimeout(resolve, 25));
   }
+  wait.timedOutMs = elapsedMs();
   throw new Error(`timed out waiting for ${description}`);
 }
 
@@ -73,7 +105,11 @@ async function run() {
       window.webContents.getURL().endsWith('/renderer/index.html') && !window.webContents.isLoading());
     return Boolean(control);
   }, 'control window');
-  const state = () => invoke(control, 'window.api.getState()');
+  const state = async () => {
+    const next = await invoke(control, 'window.api.getState()');
+    observedState = { atMs: elapsedMs(), phase: next.phase, connected: next.connected === true };
+    return next;
+  };
   assert.equal((await invoke(control, `window.api.save({
     username: 'synthetic-network-user', password: 'synthetic-network-password',
     expectedProfileId: 'hkustgz',
@@ -120,14 +156,20 @@ async function run() {
 
 const timeout = setTimeout(() => {
   process.stderr.write('main network recovery: hard timeout\n');
+  reportProgress();
   app.exit(1);
 }, 45_000);
 run().then(() => {
   clearTimeout(timeout);
+  reportProgress();
   app.exit(0);
 }, error => {
   clearTimeout(timeout);
-  process.stderr.write(`${error.stack || error.message}\n`);
-  process.stderr.write(`synthetic attempts=${attempts()} delays=${JSON.stringify(delays)}\n`);
+  const wait = waits.at(-1);
+  const reason = wait?.timedOutMs != null ? `timed out waiting for ${wait.description}`
+    : error?.code === 'ERR_ASSERTION' ? 'assertion failed' : 'operation failed';
+  process.stderr.write(`main network recovery: ${reason}\n`);
+  process.stderr.write(`synthetic attempts=${attempts()} delays=${JSON.stringify(delays.slice(0, 8))}\n`);
+  reportProgress();
   app.exit(1);
 });

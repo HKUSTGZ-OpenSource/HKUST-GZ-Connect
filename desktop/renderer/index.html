@@ -65,13 +65,13 @@
         </div>
         <p id="schoolProfileError" class="school-error" role="alert"></p>
       </div>
-      <label class="lbl" data-i18n="login.account">账号</label>
-      <input id="lgUser" class="inp" type="text" name="username" autocomplete="username" spellcheck="false" placeholder="校园账号前缀(如 xxx000)" data-i18n-attr="placeholder:login.accountPlaceholder" />
-      <label class="lbl" data-i18n="login.password">密码</label>
-      <input id="lgPass" class="inp" type="password" name="password" autocomplete="current-password" spellcheck="false" placeholder="校园密码" data-i18n-attr="placeholder:login.passwordPlaceholder" />
+      <label class="lbl" for="lgUser" data-i18n="login.account">账号</label>
+      <input id="lgUser" class="inp" type="text" name="username" autocomplete="username" enterkeyhint="next" aria-describedby="lgErr" spellcheck="false" placeholder="校园账号前缀(如 xxx000)" data-i18n-attr="placeholder:login.accountPlaceholder" />
+      <label class="lbl" for="lgPass" data-i18n="login.password">密码</label>
+      <input id="lgPass" class="inp" type="password" name="password" autocomplete="current-password" enterkeyhint="go" aria-describedby="lgErr" spellcheck="false" placeholder="校园密码" data-i18n-attr="placeholder:login.passwordPlaceholder" />
       <button id="lgBtn" class="primary" data-i18n="login.submit">登录并连接</button>
-      <p class="login-help" data-i18n="login.help">只访问校内网站无需安装 Clash，也不会修改系统 DNS。</p>
-      <p id="lgErr" class="err"></p>
+      <p id="lgErr" class="err" role="status" aria-atomic="true"></p>
+      <p class="login-help" data-i18n="login.help">连接后，即可在校园浏览器中访问内网网站。</p>
     </div>
   </section>
 
@@ -112,19 +112,27 @@
                 <span id="profileTrustBadge" class="profile-trust-badge" hidden data-i18n="school.unverified">未审核</span>
               </div>
               <div class="connection-meta">
-                <div class="conn-status"><span class="dot" id="dot"></span><span id="connStatus">未连接</span></div>
+                <div class="conn-status" role="status"><span class="dot" id="dot"></span><span id="connStatus">未连接</span></div>
                 <div class="conn-ip">IP <span id="connIp">—</span></div>
               </div>
-              <button class="connection-action" id="power" type="button" role="switch"
-                      aria-checked="false" aria-label="连接校园网络"
-                      data-i18n-attr="aria-label:connect.powerLabel"><span id="powerLabel">连接</span></button>
-              <p class="conn-err" id="connErr"></p>
+              <div class="connection-toggle">
+                <label id="powerLabel" for="power">连接</label>
+                <button class="connection-action" id="power" type="button" role="switch"
+                        aria-checked="false" aria-label="连接校园网络"
+                        data-i18n-attr="aria-label:connect.powerLabel"></button>
+              </div>
+              <button id="findCampusService" class="connection-search" type="button" aria-keyshortcuts="Control+K Meta+K">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+                <span data-i18n="workspace.findServices">查找校园服务</span>
+                <kbd data-i18n="resources.searchShortcut" aria-hidden="true"></kbd>
+              </button>
+              <p class="conn-err" id="connErr" role="alert"></p>
             </div>
             <div class="connection-metrics" id="statGrid" hidden>
               <article class="connection-metric">
                 <span class="metric-label" data-i18n="stats.campusIp">校园隧道 IP</span>
                 <span class="metric-value ip" id="stIp">—</span>
-                <button id="copyTunnelIp" class="metric-copy" type="button" data-i18n="connect.copyIp">复制</button>
+                <button id="copyTunnelIp" class="metric-copy" type="button" data-i18n="connect.copyIp" disabled>复制</button>
               </article>
               <article id="latencyMetric" class="connection-metric latency-metric is-empty">
                 <span class="metric-label" data-i18n="stats.latency">当前延迟</span>
@@ -205,7 +213,7 @@
           </div>
           <div class="ws-search" role="search">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
-            <input id="resourceSearch" type="search" maxlength="80" autocomplete="off" spellcheck="false"
+            <input id="resourceSearch" type="search" maxlength="80" autocomplete="off" spellcheck="false" aria-controls="searchResults"
                    placeholder="搜索应用或办事事项" aria-label="搜索网站、服务或我的分类"
                    data-i18n-attr="placeholder:workspace.searchOfficial; aria-label:workspace.searchAria" />
             <kbd data-i18n="resources.searchShortcut"></kbd>
@@ -238,8 +246,13 @@
             <div id="campusResources" class="card-board-mount" aria-label="网站分类" data-i18n-attr="aria-label:browser.categoriesLabel"></div>
           </div>
 
-          <div id="serviceSearchView" hidden aria-live="polite">
-            <div class="search-meta" id="searchMeta"></div>
+          <div id="serviceSearchView" hidden>
+            <div class="search-heading">
+              <div class="search-meta" id="searchMeta" role="status" aria-atomic="true"></div>
+              <button class="soft-button" id="clearServiceSearch" type="button" aria-keyshortcuts="Escape">
+                <span data-i18n="workspace.clearSearch">清除搜索</span><kbd aria-hidden="true">Esc</kbd>
+              </button>
+            </div>
             <div id="searchResults"></div>
           </div>
         </section>
@@ -265,12 +278,46 @@
         <div class="page-heading">
           <div>
             <h2 class="page-h" data-i18n="tower.title">控制塔</h2>
-            <p class="page-sub" data-i18n="tower.subtitle">连接参数、网站分流与高级工具集中管理。</p>
+            <p class="page-sub" data-i18n="tower.subtitle">配置日常软件的校园访问方式，管理连接选项和网站规则。</p>
           </div>
-          <span class="page-heading-chip" data-i18n="tower.advancedBadge">高级</span>
         </div>
 
         <div class="tower-grid">
+        <section id="towerToolsSection" class="card tower-card tower-integration-card" aria-labelledby="integrationSectionTitle">
+          <div class="card-heading">
+            <span class="card-heading-icon" aria-hidden="true">↗</span>
+            <div>
+              <h3 id="integrationSectionTitle" class="card-title" data-i18n="integration.title">在其他软件中访问校园网络</h3>
+              <p class="card-sub" data-i18n="integration.hint">连接后，把提示词交给能操作本机的 AI，让浏览器、VS Code 等日常软件仅在访问校内资源时使用校园网络。</p>
+            </div>
+          </div>
+          <div class="integration-guide-actions">
+            <button id="copyAiSetupPrompt" type="button" class="primary sm" data-i18n="integration.guide.prompt">复制 AI 配置提示词</button>
+            <button id="viewNetworkGuide" type="button" class="ghost sm" data-i18n="integration.guide.open">查看本地文档</button>
+          </div>
+          <div class="integration-guide-feedback">
+            <p id="networkGuideStatus" class="integration-guide-status" role="status" aria-atomic="true"></p>
+            <button id="copyNetworkGuide" type="button" class="integration-guide-fallback" data-i18n="integration.guide.copy" hidden>复制完整接入文档</button>
+          </div>
+          <details class="integration-manual">
+            <summary data-i18n="integration.manual">手动配置与其他选项</summary>
+            <details class="integration-explainer">
+              <summary data-i18n="integration.explainSummary">查看功能说明</summary>
+              <div class="integration-explainer-body">
+                <p data-i18n="integration.explainLead">校园浏览器自动使用网站规则。其他软件需要单独配置。</p>
+                <ol>
+                  <li data-i18n="integration.explainStep1">Clash / Mihomo YAML 包含本机 SOCKS5 入口、学校基础规则和个人规则。</li>
+                  <li data-i18n="integration.explainStep2">VS Code 仅生成 Remote-SSH ProxyCommand 模板；你需要自行填写 Host、HostName 和 User。</li>
+                  <li data-i18n="integration.explainStep3">规则变化后不会自动覆盖第三方文件；需要时请重新生成并再次导入。</li>
+                </ol>
+                <p class="integration-privacy" data-i18n="integration.explainPrivacy">配置可能含本机代理凭据或私有文件引用，但不含校园密码；请勿上传、同步或分享。</p>
+              </div>
+            </details>
+            <div id="integrationList" class="integration-list"></div>
+            <p id="integrationStatus" class="integration-status" role="status" data-i18n="integration.loading">正在读取可生成项目…</p>
+            <p id="integrationError" class="dialog-error" role="alert"></p>
+          </details>
+        </section>
         <div id="towerPortSection" class="card tower-card tower-network-card">
           <div class="card-heading">
             <span class="card-heading-icon" aria-hidden="true">⌁</span>
@@ -279,7 +326,7 @@
               <p class="card-sub" data-i18n="tower.connectionPortSub">管理本地入口与自动恢复策略。</p>
             </div>
           </div>
-          <div class="frow"><span class="fk" data-i18n="tower.socksPort">本地 SOCKS 端口</span><input id="towerPort" class="inp sm" type="number" min="1025" max="65535" /></div>
+          <div class="frow"><label class="fk" for="towerPort" data-i18n="tower.socksPort">本地 SOCKS 端口</label><input id="towerPort" class="inp sm" type="number" min="1025" max="65535" /></div>
           <div class="proxy-auth-setting">
             <label class="sw" for="strictProxyAuth">
               <span class="proxy-auth-label">
@@ -294,7 +341,7 @@
                 <span class="proxy-auth-less" data-i18n="tower.strictProxyAuthLess">收起功能说明</span>
                 <span class="proxy-auth-chevron" aria-hidden="true">⌄</span>
               </summary>
-              <p id="strictProxyAuthHint" class="hint" data-i18n="tower.strictProxyAuthHint">新安装默认关闭；共享电脑可手动开启认证，外部工具可在下方生成配置。端口只监听 127.0.0.1。</p>
+              <p id="strictProxyAuthHint" class="hint" data-i18n="tower.strictProxyAuthHint">新安装默认关闭；共享电脑可手动开启认证，外部工具可在“手动配置”中生成配置。端口只监听 127.0.0.1。</p>
             </details>
             <div id="proxyAuthMigration" class="proxy-auth-migration" hidden>
               <p data-i18n="tower.proxyAuthMigration">升级前的兼容设置允许本机其他程序无需认证使用隧道。请选择启用认证，或明确继续兼容旧客户端。</p>
@@ -309,7 +356,7 @@
         <div id="towerPolicySection" class="card tower-card tower-policy-card">
           <div class="card-heading"><span class="card-heading-icon" aria-hidden="true">↻</span><div><div class="card-title" data-i18n="tower.connectionPolicy">连接策略</div><p class="card-sub" data-i18n="tower.connectionPolicySub">控制启动和断线后的恢复行为。</p></div></div>
           <label class="sw"><span data-i18n="tower.autoReconnect">自动重连</span><input type="checkbox" id="autoReconnect" /></label>
-          <div class="frow"><span class="fk" data-i18n="tower.maxAttempts">重试次数</span><input id="maxAttempts" class="inp sm" type="number" min="0" max="10" /></div>
+          <div class="frow"><label class="fk" for="maxAttempts" data-i18n="tower.maxAttempts">重试次数</label><input id="maxAttempts" class="inp sm" type="number" min="0" max="10" /></div>
           <label class="sw"><span data-i18n="tower.startAtLogin">开机自启</span><input type="checkbox" id="startAtLogin" /></label>
           <label class="sw"><span data-i18n="tower.autoConnect">启动后自动连接</span><input type="checkbox" id="autoConnect" /></label>
           <p class="hint" data-i18n="tower.portHint">普通用户无需配置端口。高级软件可使用本机 SOCKS5；应用不会修改系统 DNS、默认路由或全局代理。</p>
@@ -337,29 +384,6 @@
             <div id="routingRuleStacks" class="category-stack-grid routing-stack-grid"></div>
             <p id="routingRuleStackStatus" class="manager-empty" role="status"></p>
           </div>
-          <section id="towerToolsSection" class="routing-export-section" aria-labelledby="integrationSectionTitle">
-            <div class="routing-section-heading integration-section-heading">
-              <div>
-                <strong id="integrationSectionTitle" data-i18n="integration.title">在其他软件中使用（可选）</strong>
-                <span data-i18n="integration.hint">这里只生成配置内容，不安装、启动或修改第三方软件。</span>
-              </div>
-              <details class="integration-explainer">
-                <summary data-i18n="integration.explainSummary">查看功能说明</summary>
-                <div class="integration-explainer-body">
-                  <p data-i18n="integration.explainLead">校园浏览器会自动使用上方规则；其他软件只有在你导出并手动导入后才会使用相应配置。</p>
-                  <ol>
-                    <li data-i18n="integration.explainStep1">Clash / Mihomo YAML 包含本机 SOCKS5 入口、学校基础规则和个人规则。</li>
-                    <li data-i18n="integration.explainStep2">VS Code 仅生成 Remote-SSH ProxyCommand 模板；你需要自行填写 Host、HostName 和 User。</li>
-                    <li data-i18n="integration.explainStep3">规则变化后不会自动覆盖第三方文件；需要时请重新生成并再次导入。</li>
-                  </ol>
-                  <p class="integration-privacy" data-i18n="integration.explainPrivacy">配置可能含本机代理凭据或私有文件引用，但不含校园密码；请勿上传、同步或分享。</p>
-                </div>
-              </details>
-            </div>
-            <div id="integrationList" class="integration-list"></div>
-            <p id="integrationStatus" class="integration-status" role="status" data-i18n="integration.loading">正在读取可生成项目…</p>
-            <p id="integrationError" class="dialog-error" role="alert"></p>
-          </section>
         </div>
 
         <div id="towerQuickSection" class="card tower-card tower-quick-card">

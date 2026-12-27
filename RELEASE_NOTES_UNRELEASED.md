@@ -5,17 +5,64 @@
 - Last verified: 2026-12-27
 - Applies to: 2.0.5 through 2.1.2 and pending changes
 
+## 2.2.0 候选版 / 2.2.0 candidate
+
+[候选发布说明](RELEASE_NOTES_2.2.0.md)汇总了下方待发布的改动和验证范围。安装包、签名和校内实测结果仍待确认。
+
+The [draft release notes](RELEASE_NOTES_2.2.0.md) summarize the pending changes below.
+Installer checks, signing and live campus access still need confirmation.
+
+## 待发布的界面改进 / Unreleased interface updates
+
+- 连接、校园工作台、控制塔和设置共用浅色侧栏与标题栏。登录窗口、校园浏览器和对话框沿用相同的颜色与键盘焦点样式。窗口放大到 200% 时，侧栏仍可完整显示。
+- Connection, Campus Workspace, Control Tower and Settings now share a light sidebar and title bar. Sign-in, Campus Browser and dialogs use the same colors and keyboard focus style. The full sidebar remains visible at 200% zoom.
+- 在窄窗口中，校园浏览器能完整显示英文书签管理按钮和当前路由。
+- In narrow windows, Campus Browser displays the full English bookmark management button and active route.
+
 ## 待发布的课表和门户改进 / Unreleased timetable and portal changes
 
 - 按校园时间（UTC+8）进入周一后，工作台读取本周课表时不再复用上周未完成的请求。上周的结果晚到也不会覆盖本周课表。
-- Starting at midnight on Monday in campus time (UTC+8), the workspace requests the new week's timetable separately. A late response from the previous week can no longer replace it.
+- When the workspace next loads the timetable after Monday begins in campus time (UTC+8), it requests the new week’s schedule separately. A late response from the previous week can no longer replace it.
 - 待发布的门户读取改进会在单独刷新课表时复用已校验的其他模块。课表或资讯响应格式异常时，错误信息不含响应正文。链接编码后超出长度限制时，只有对应模块读取失败。
 - In the upcoming update, timetable refreshes reuse validated data from other modules. Errors for malformed timetable or news responses omit the response body. A link that exceeds the length limit after encoding affects only its own module.
+
+## 待发布的连接检测修复 / Unreleased connection checks
+
+- 断开或重新连接时，客户端会取消上一轮未完成的延迟和隧道检测。迟到的结果不会再改变新连接的状态或提前触发自动重连。
+- Disconnecting or reconnecting cancels pending latency and tunnel checks. Late results from the previous connection can no longer change the new connection’s status or trigger an early reconnect.
 
 ## 待发布 · 凭据校验 / Unreleased · Credential validation
 
 - VPN 凭据和旧版回滚记录共用学校与账号绑定校验。单独加载凭据或迁移日志校验时，无需加载设置存储和 PAC 模块。存储格式、升级步骤和恢复规则保持不变。
 - VPN credentials and legacy rollback records share the same school and account binding checks. Loading credential or migration journal validators alone leaves settings storage and PAC unloaded. File formats, upgrade steps and recovery rules stay the same.
+
+## 待发布：登录与连接操作 / Unreleased: sign-in and connection
+
+- 登录页在小窗口中更紧凑。在账号框按回车可转到密码框，提交时漏填的输入框会自动获得焦点。
+- 保存登录信息时，双击登录按钮或连续按回车只会提交一次。保存失败后可以重试。
+- 连接卡显示开关的操作名称，并可直接查找校园服务。断开后不再保留旧的校园 IP 和延迟趋势。
+- 工作台搜索结果会标出匹配文字。用上下方向键可在搜索框和结果间移动，按 Esc 清除搜索。收藏弹窗打开时，Esc 只关闭弹窗。
+- 在浏览器主页搜索校园服务时，焦点会落到首条结果。用上下方向键移动，按 Esc 返回原来的工作台标签。切换收藏、刷新数据或调整窗口大小后，只要服务仍在结果中，焦点就会留在原处。左右方向键不会翻动后台的“最近使用”列表。
+- 浏览器主页保存收藏时，在搜索结果、最近使用或分类卡片中重复点击同一网站的星标，只会提交一次。其他网站仍可独立收藏。
+- The sign-in form fits smaller windows. Press Enter in the account field to move to the password. Submitting an incomplete form focuses the missing field.
+- While sign-in details are being saved, double-clicking the button or pressing Enter twice submits only once. You can retry if saving fails.
+- The connection card labels the switch and offers a direct shortcut to campus search. Disconnecting clears the previous campus IP and latency history.
+- Workspace search highlights matching text. Use the up and down arrow keys to move between the field and results, and Escape to clear the search. Escape in the favorites dialog closes only that dialog.
+- On the browser home page, campus search focuses the first result. Use the up and down arrow keys to move and Escape to return to the previous workspace tab. Toggling a favorite, refreshing results or resizing the window keeps focus on the same service while it is available. Left and right arrows leave the hidden Recently Used list on its original page.
+- While a favorite is being saved on the browser home page, clicking the same site’s star in search results, Recently Used or a category card submits only one change. You can still save other sites.
+
+## 待发布的工作台改进 / Unreleased workspace improvements
+
+- 调整窗口大小或收到相同的工作台数据时，已展开的分类列表会保留阅读位置和键盘焦点。“最近使用”重新排序后，焦点会跟随仍在列表中的网站和对应按钮。迟到的布局读取结果不会覆盖更新的排列。
+- Resizing or receiving unchanged workspace data keeps the expanded category open and preserves its scroll position and keyboard focus. When Recently Used reorders, focus follows the same site and button while available. Late layout reads no longer overwrite newer arrangements.
+
+- 在控制窗口筛选应用或办事事项时，键盘焦点保留在所选筛选项上。保存收藏期间，重复点击同一网站的星标只提交一次。连接信息未变化时，客户端会保留现有的网络选择按钮和连接计时器。
+- In the control window, filtering apps or services keeps keyboard focus on the selected filter. Repeated clicks on the same star submit one change while the save is pending. Unchanged connection updates keep the existing network buttons and duration timer.
+
+## Windows 长路径 / Long Windows paths (#383)
+
+- 在 Windows 上，配置目录较深时，升级迁移可能因私有文件或写入时的临时文件路径达到 260 个字符而中断。原生权限助手现在支持本机盘符下的长路径，仍会检查文件所有者、访问权限和链接。
+- On Windows, an upgrade could stop when a private file or its temporary copy reached a path length of 260 characters. The native helper now handles long local drive paths while retaining ownership, access control and link checks.
 
 ## 2.1.2
 

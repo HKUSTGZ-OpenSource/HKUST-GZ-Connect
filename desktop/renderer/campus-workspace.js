@@ -3,6 +3,7 @@
 const I18N = Object.freeze({
   zh: Object.freeze({
     title: '校园工作台', manage: '整理收藏', clear: '返回工作台',
+    searchPages: '搜索结果页码', servicePages: '服务页码',
     backToServices: '返回校园服务', more: '查看更多',
     primaryWorkspace: '我的工作区', primaryRecent: '最近使用', primaryCatalog: '网站库',
     favorites: '我的收藏', recent: '最近使用', starter: '常用入口', catalogTitle: '网站库',
@@ -26,6 +27,7 @@ const I18N = Object.freeze({
   }),
   en: Object.freeze({
     title: 'Campus Workspace', manage: 'Organize Favorites', clear: 'Back to Workspace',
+    searchPages: 'Search result pages', servicePages: 'Service pages',
     backToServices: 'Back to Services', more: 'More',
     primaryWorkspace: 'My Workspace', primaryRecent: 'Recently Used', primaryCatalog: 'Site Library',
     favorites: 'Favorites', recent: 'Recently Used', starter: 'Common Services', catalogTitle: 'Site Library',
@@ -58,13 +60,13 @@ let primaryView = 'workspace';
 let servicePage = 0;
 let searchPage = 0;
 let groupDialogRevision = 0;
-let mutationSequence = 0;
+const mutationSequence = { latest: 0, pendingFavorites: new Map() };
 let feedbackSequence = 0;
 
 const $ = (id) => document.getElementById(id);
 const text = () => I18N[state?.locale === 'en' ? 'en' : 'zh'];
 const command = (name, payload = {}) => window.campusWorkspace?.command(name, payload) === true;
-const categoryLabel = (category) => text()[model.TASK_CATEGORIES.find(({ id }) => id === category)?.labelKey || 'custom'];
+const categoryLabel = (id, labelKey) => id === 'gateway' ? text().starter : text()[labelKey];
 const workspaceBoardFeature = window.campusWorkspaceCardBoard.create({
   window,
   document,
@@ -90,22 +92,35 @@ function setMutationFeedback(sequence, message) {
   workspaceFeedback.hidden = !message;
 }
 
-async function mutate(name, payload = {}) {
-  const sequence = ++mutationSequence;
-  let result;
-  try {
-    result = await window.campusWorkspace?.request(name, payload);
-  } catch {
-    result = null;
+function mutate(name, payload = {}) {
+  async function submit() {
+    const sequence = ++mutationSequence.latest;
+    let result;
+    try {
+      result = await window.campusWorkspace?.request(name, payload);
+    } catch {
+      result = null;
+    }
+    if (result?.ok === true) {
+      setMutationFeedback(sequence, '');
+      return result;
+    }
+    const fallback = result?.code === 'WORKSPACE_MUTATION_STALE'
+      ? text().mutationStale : text().mutationFailed;
+    setMutationFeedback(sequence, result?.error || fallback);
+    return result || { ok: false, code: 'WORKSPACE_MUTATION_FAILED', error: fallback };
   }
-  if (result?.ok === true) {
-    setMutationFeedback(sequence, '');
-    return result;
-  }
-  const fallback = result?.code === 'WORKSPACE_MUTATION_STALE'
-    ? text().mutationStale : text().mutationFailed;
-  setMutationFeedback(sequence, result?.error || fallback);
-  return result || { ok: false, code: 'WORKSPACE_MUTATION_FAILED', error: fallback };
+
+  // Search, recent sites and both card boards can show the same favorite.
+  if (name !== 'toggle-favorite') return submit();
+  const { resourceId } = payload;
+  const pending = mutationSequence.pendingFavorites;
+  if (pending.has(resourceId)) return pending.get(resourceId);
+  const request = submit().finally(() => {
+    if (pending.get(resourceId) === request) pending.delete(resourceId);
+  });
+  pending.set(resourceId, request);
+  return request;
 }
 
 function routeText(resource) {
@@ -158,19 +173,21 @@ function resourceItem(resource, { showLastOpened = false } = {}) {
   star.className = `resource-star${resource.favorite ? ' active' : ''}`;
   star.textContent = resource.favorite ? '★' : '☆';
   star.setAttribute('aria-label', resource.favorite ? text().unfavorite : text().favorite);
-  star.addEventListener('click', () => {
-    star.disabled = true;
-    void mutate('toggle-favorite', { resourceId: resource.id }).finally(() => {
-      if (star.isConnected) star.disabled = false;
+  // Keep keyboard focus while the shared request is pending.
+  const showPending = request => {
+    star.setAttribute('aria-disabled', 'true');
+    void request.finally(() => {
+      if (star.isConnected) star.removeAttribute('aria-disabled');
     });
+  };
+  const pending = mutationSequence.pendingFavorites.get(resource.id);
+  if (pending) showPending(pending);
+  star.addEventListener('click', () => {
+    if (star.hasAttribute('aria-disabled')) return;
+    showPending(mutate('toggle-favorite', { resourceId: resource.id }));
   });
   item.appendChild(star);
   return item;
-}
-
-function renderGrid(target, resources, options = {}) {
-  target.classList.add('resource-grid-enter');
-  target.replaceChildren(...resources.map((resource) => resourceItem(resource, options)));
 }
 
 function pageCapacity() {
@@ -213,7 +230,7 @@ function renderPager(target, page, selectPage) {
   );
 }
 
-function renderHome() {
+function renderHome(focusFirst = false) {
   const primaryLabels = {
     workspace: text().primaryWorkspace,
     recent: text().primaryRecent,
@@ -243,22 +260,42 @@ function renderHome() {
   $('quickCreateGroup').hidden = true;
   $('serviceViewTitle').textContent = text().recent;
   $('serviceViewCount').textContent = String(recent.length);
-  const page = paged(recent, servicePage); servicePage = page.current;
-  renderGrid($('serviceViewGrid'), page.items, { showLastOpened: true });
-  renderPager($('servicePager'), page, (index) => {
-    servicePage = index; renderHome();
-  });
+  servicePage = renderGrid($('serviceViewGrid'), $('servicePager'), recent, servicePage, index => {
+    servicePage = index; renderHome(true);
+  }, focusFirst);
 }
 
-function renderSearch() {
+function renderSearch(focusFirst = false) {
   const results = model.searchResources(state.resources, navigation.query);
-  const page = paged(results, searchPage); searchPage = page.current;
-  renderGrid($('searchGrid'), page.items);
-  renderPager($('searchPager'), page, (index) => {
-    searchPage = index; renderSearch();
-  });
-  $('searchTitle').textContent = text().searchResults.replace('{query}', navigation.query);
+  $('searchTitle').textContent = text().searchResults.replace('{query}', () => navigation.query);
   $('workspaceEmpty').hidden = results.length > 0;
+  searchPage = renderGrid($('searchGrid'), $('searchPager'), results, searchPage, index => {
+    searchPage = index; renderSearch(true);
+  }, focusFirst);
+}
+
+function renderGrid(grid, pager, results, current, selectPage, focusFirst) {
+  const recent = grid === $('serviceViewGrid');
+  const active = document.activeElement;
+  const previous = !focusFirst && grid.contains(active) && active.closest('[data-resource-id]');
+  const pagerIndex = [...pager.children].indexOf(active);
+  // Both grids follow the same site and action when items move between pages.
+  const selected = previous ? results.findIndex(item => item.id === previous.dataset.resourceId) : -1;
+  const page = paged(results, selected >= 0 ? Math.floor(selected / pageCapacity()) : current);
+  grid.classList.add('resource-grid-enter');
+  grid.replaceChildren(...page.items.map(resource => resourceItem(resource, { showLastOpened: recent })));
+  renderPager(pager, page, selectPage);
+  if (focusFirst || previous || pagerIndex >= 0 || (!recent && active === $('clearWorkspaceFilter'))) {
+    const button = pager.children[pagerIndex];
+    if (!results.length) $(recent ? 'primaryRecent' : 'clearWorkspaceFilter').focus();
+    else if (previous && selected < 0) $(recent ? 'primaryRecent' : 'clearWorkspaceSearch').focus();
+    else if (previous) {
+      const selector = active.matches('.resource-star') ? '.resource-star' : '.resource-open';
+      grid.children[selected - page.start].querySelector(selector).focus();
+    } else if (!focusFirst && button && !button.disabled) button.focus();
+    else grid.querySelector('.resource-open').focus();
+  }
+  return page.current;
 }
 
 function syncText() {
@@ -266,6 +303,9 @@ function syncText() {
   $('workspaceCrest').hidden = state.bundledAssetKey !== 'hkustgz-logo' || state.unverified !== false;
   document.documentElement.lang = state.locale === 'en' ? 'en' : 'zh-CN';
   document.title = `${strings.title} · ${state.schoolName}`;
+  $('primaryTabs').setAttribute('aria-label', strings.title);
+  $('servicePager').setAttribute('aria-label', strings.servicePages);
+  $('searchPager').setAttribute('aria-label', strings.searchPages);
   $('clearWorkspaceSearch').textContent = strings.clear;
   $('emptyTitle').textContent = strings.noMatch;
   $('emptyHint').textContent = strings.noMatchHint;
@@ -275,15 +315,14 @@ function syncText() {
   $('saveGroup').textContent = strings.save;
 }
 
-function render() {
+function render({ focusSearch = false } = {}) {
   if (!state) return;
   syncText();
   const searchMode = Boolean(navigation.query);
   $('searchScreen').hidden = !searchMode;
   $('homeScreen').hidden = searchMode;
-  $('workspaceEmpty').hidden = true;
   $('clearWorkspaceSearch').hidden = !navigation.query;
-  if (searchMode) renderSearch();
+  if (searchMode) renderSearch(focusSearch);
   else renderHome();
 }
 
@@ -311,6 +350,8 @@ $('quickCreateGroup').addEventListener('click', () => openGroupDialog());
 function clearSearch() {
   searchPage = 0;
   navigation = model.normalizeNavigation({ screen: 'home' }); render();
+  const tab = $('primaryTabs').querySelector('[aria-current="page"]:enabled');
+  (tab || $('openManage')).focus();
 }
 $('clearWorkspaceSearch').addEventListener('click', clearSearch);
 $('clearWorkspaceFilter').addEventListener('click', clearSearch);
@@ -339,10 +380,20 @@ $('groupDialog').querySelector('form').addEventListener('submit', async (event) 
   else $('groupError').textContent = result?.error || text().mutationFailed;
 });
 document.addEventListener('keydown', (event) => {
+  if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) return;
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
     event.preventDefault(); command('focus-address'); return;
   }
-  if (event.target instanceof Element && event.target.closest('input, select, button, dialog')) return;
+  if (navigation.query) {
+    const action = model.searchNavigation(event, () =>
+      [$('clearWorkspaceSearch'), ...$('searchGrid').querySelectorAll('.resource-open')]);
+    if (!action) return;
+    event.preventDefault();
+    if (action.clear) clearSearch();
+    else action.next?.focus();
+    return;
+  }
+  if (primaryView !== 'recent' || (event.target instanceof Element && event.target.closest('input, select, button, dialog'))) return;
   if (event.key === 'ArrowLeft' && servicePage > 0) {
     event.preventDefault(); servicePage -= 1; renderHome();
   } else if (event.key === 'ArrowRight') {
@@ -360,7 +411,8 @@ function scheduleLayoutRender() {
     const signature = String(pageCapacity());
     if (!state || signature === lastLayoutSignature) return;
     lastLayoutSignature = signature;
-    render();
+    if (navigation.query) renderSearch();
+    else if (primaryView === 'recent') renderHome();
   });
 }
 new ResizeObserver(scheduleLayoutRender).observe(document.querySelector('.workspace-shell'));
@@ -369,7 +421,7 @@ window.addEventListener('resize', scheduleLayoutRender);
 window.campusWorkspace?.onState((next) => {
   state = next;
   render();
-  if (!workspaceBoardFeature.isEditing()) void workspaceBoardFeature.reload();
+  void workspaceBoardFeature.reload({ ifNeeded: true });
 });
 window.campusWorkspace?.onFocus(({ target, query = '' }) => {
   if (target === 'search') {
@@ -383,7 +435,7 @@ window.campusWorkspace?.onFocus(({ target, query = '' }) => {
       workspaceBoardFeature.focusPersonalCollection(group.id);
     } else if (query) {
       navigation = model.normalizeNavigation({ screen: 'home', query });
-      searchPage = 0; render();
+      searchPage = 0; render({ focusSearch: true });
     } else {
       command('focus-address');
     }

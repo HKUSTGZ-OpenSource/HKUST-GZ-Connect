@@ -11,6 +11,7 @@ const {
   createProfileAccountWorkspaceLayout,
 } = require('../lib/persistence/paths/profile-workspace-layout');
 const v123Settings = require('./fixtures/v1.2.3-settings.json');
+const { protectNewLegacyFiles } = require('./support/legacy-fixture-files');
 
 const WAIT_MS = 30_000;
 const prepareIndex = process.argv.indexOf('--prepare-legacy-credential');
@@ -77,6 +78,8 @@ async function run() {
   fs.writeFileSync(legacy.settingsBackup, bytes, { mode: 0o600 });
   fs.writeFileSync(legacy.routingRules, '{"schemaVersion":1,"rules":[]}', { mode: 0o600 });
   fs.writeFileSync(legacy.engineLogRotated, Buffer.alloc(0), { mode: 0o600 });
+  protectNewLegacyFiles(legacy.settings, legacy.settingsBackup, legacy.vpnCredential,
+    legacy.routingRules, legacy.engineLogRotated);
   const markerPath = path.join(userData, 'persistence-e2e-ready.json');
   const environment = { ...process.env };
   delete environment.ELECTRON_RUN_AS_NODE;

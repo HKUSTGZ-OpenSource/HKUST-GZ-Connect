@@ -1,23 +1,33 @@
 :root {
   color-scheme: light;
 
-  /* Brand and semantic colors. Gold is reserved for primary actions and
-     selection; surfaces and borders stay neutral. */
+  /* Shared by the control window, browser chrome and campus home. Keep
+     foreground gold distinct from the accent used for selection markers. */
   --color-brand-navy: #0b2a5b;
   --color-brand-navy-raised: #163a72;
-  --color-brand-gold: #a8842c;
-  --color-brand-gold-raised: #c79b3c;
-  --color-brand-gold-soft: #ece1c6;
-  --color-text: #1b2536;
-  /* 5.1:1 on white and at least 4.7:1 on the light field surfaces. */
-  --color-text-muted: #5f6f86;
-  --color-border: #e5eaf2;
-  --color-field: #f4f7fb;
-  --color-panel: #eef2f8;
-  --color-background: #f6f8fc;
+  --color-brand-gold: #cc9900;
+  --color-brand-gold-raised: #b6851d;
+  --color-brand-gold-soft: #efdfb2;
+  --color-gold-text: #805b0a;
+  --color-link: #15429b;
+  --color-focus: var(--color-link);
+  --color-action: #ffe59c;
+  --color-action-hover: #ffdc80;
+  --color-selection: #fff1c5;
+  --color-text: #192c45;
+  --color-text-muted: #566476;
+  --color-border: #ebe7dc;
+  --color-control-border: #dce0e6;
+  --color-field: #f6f7f9;
+  --color-panel: #f2f5fa;
+  --color-background: #fbf9f3;
   --color-surface: #ffffff;
-  --color-success: #1aa568;
-  --color-danger: #d9534f;
+  --color-titlebar: #fffefb;
+  --color-success: #087048;
+  --color-danger: #ad3936;
+  --dialog-backdrop: rgb(7 22 48 / 32%);
+  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", "PingFang SC",
+    "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
 
   --space-1: 4px;
   --space-2: 8px;
@@ -28,7 +38,7 @@
 
   --radius-control: 10px;
   --radius-compact-card: 14px;
-  --radius-card: 18px;
+  --radius-card: 20px;
   --radius-feature-card: 22px;
   --radius-pill: 999px;
 
@@ -37,8 +47,9 @@
   --motion-slow: 220ms;
   --ease-standard: cubic-bezier(.2, .7, .2, 1);
 
-  --shadow-sm: 0 1px 2px rgba(13,30,66,.035);
-  --shadow: 0 1px 2px rgba(13,30,66,.04), 0 6px 16px rgba(13,30,66,.05);
+  --shadow-sm: 0 1px 2px #1928400c;
+  --shadow: 0 7px 21px -12px #1a325023, 0 1px 2px #14366405;
+  --shadow-action: 0 2px 5px -2px #a675181c;
   --shadow-lg: 0 2px 6px rgba(13,30,66,.05), 0 14px 30px rgba(13,30,66,.08);
 
   /* Compatibility aliases used by existing renderer features. New rules
@@ -57,4 +68,21 @@
   --card: var(--color-surface);
   --ok: var(--color-success);
   --err: var(--color-danger);
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root {
+    --color-border: #8491a2;
+    --color-control-border: var(--color-border);
+    --color-background: Canvas;
+    --color-titlebar: Canvas;
+    --shadow: none;
+    --shadow-sm: none;
+    --shadow-lg: none;
+    --shadow-action: none;
+  }
+}
+
+@media (forced-colors: active) {
+  :root { --color-focus: Highlight; }
 }

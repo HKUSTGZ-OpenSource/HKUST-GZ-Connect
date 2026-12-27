@@ -101,6 +101,23 @@ AppImage 是独立文件，下载新版后请用它替换旧 AppImage；应用�
 如果校园 DNS 的 UDP 响应被截断，应用会在同一校园 DNS 上自动改用隧道内 TCP，
 不会回退到公共或系统 DNS。
 
+## 在其他软件中访问校园网络
+
+1. 登录并连接后，打开**控制塔 → 在其他软件中访问校园网络**。
+2. 点击**复制 AI 配置提示词**，粘贴给你信任、能读取本机文件并操作电脑的 AI。
+3. 让它检查现有设置，仅将校园网站和已确认的 HPC、SSH 等校内目标交给本机接口，同时验证日常浏览器、VS Code、Codex 等的访问和原有公网路径。
+
+提示词包含本机可读的绝对路径。点**查看本地文档**可以先核对内容。若 AI 无法读取该文件，可点击
+提示下方的**复制完整接入文档**。其中含本机规则和路径，请核对后再分享。
+[随应用附带的说明](desktop/network-integration.md)不含设备数据，控制塔生成的副本会附上当前规则、端口和认证模式。
+应用本身不调用 AI 服务，也不会替你改写第三方配置。
+
+SOCKS5 收到的请求全部进入校园隧道，分流要在客户端完成。不要将它设成全局代理。
+切换学校、迁移工作区或移动应用后请重新复制提示词。更改规则、端口或认证后，重新读取本地文档并更新外部软件。
+Linux 上，AppImage 重新挂载后，引用应用内 SSH 助手的配置需要更新路径。若严格认证下需要固定路径，
+可按 [AppImage 官方解包说明](https://docs.appimage.org/user-guide/run-appimages.html#extract-the-contents-of-an-appimage)
+将已核验的完整应用解包到用户私有目录，固定使用其中的 `AppRun`，升级时整体更新。
+
 ## 其他 EasyConnect 网关（2.0.4 起）
 
 在登录页选择“其他学校”后，可填写
@@ -158,7 +175,7 @@ Service 保护。地址栏旁的密码按钮可以填入或删除当前网站的
 
 桌面应用新安装默认关闭“严格本地代理认证”，兼容不支持认证的 SOCKS5 客户端。
 关闭时同机其他程序或用户也可能使用代理；共享电脑可手动开启。
-Clash、Mihomo 和 VS Code 可使用控制塔“外部工具集成”生成的配置。
+手动导出入口位于控制塔的“手动配置与其他选项”中。
 已经保存的严格或兼容选择会保留。独立根目录 CLI 继续使用认证，不受桌面开关影响。
 
 修改 SOCKS 端口后，需要重新生成并更新外部软件的配置。
@@ -169,33 +186,17 @@ Clash、Mihomo 和 VS Code 可使用控制塔“外部工具集成”生成的�
 
 1. 用户自行安装并配置 Clash、Clash Verge Rev 或 Mihomo；本应用不下载或安装第三方软件。
 2. 先连接 HKUST(GZ) Connect。
-3. 在“控制塔”→“外部工具集成”的 Clash / Mihomo 导出中选择分流方式：
+3. 在“控制塔”→“手动配置与其他选项”的 Clash / Mihomo 导出中选择分流方式：
    - “仅转发匹配的网站规则”：合并到现有配置，保留原互联网节点、代理组、DNS 和兜底规则；不是完整订阅。
    - “独立网关配置”：导出可直接替换使用的最小配置，在 `127.0.0.1:7890` 监听（若应用 SOCKS 端口为 7890，则监听 7891）；未匹配的 TCP 请求交给当前 EasyConnect 网关，由网关执行自身策略，无需逐站添加规则。
 4. 点击“复制”或“保存文件”，确认预览后自行在客户端合并或启用。本应用不会切换 Clash。
 
 独立网关配置适用于支持 `NETWORK` 规则的 Mihomo / Clash Meta，保留明确的直连例外，
 拒绝其余 UDP，避免 TCP-only 节点不支持 UDP 时回退直连。它不意味着该网关允许所有互联网访问。
-域名通过 SOCKS 交给引擎时，由引擎使用网关 DNS；已被第三方解析为 IP 的请求不会被还原为域名。
+域名通过 SOCKS 交给引擎时，可使用当前可用的校园 DNS。已被第三方解析为 IP 的请求不会被还原为域名。
 
-生成内容大致如下；实际文件会自动带上当前学校、本机 SOCKS 端口、本地代理认证信息和
-校园分流规则：
-
-```yaml
-proxies:
-  - name: HKUSTGZ
-    type: socks5
-    server: 127.0.0.1
-    port: 1080
-    username: <使用应用复制出的值>
-    password: <使用应用复制出的值>
-    udp: false
-
-rules:
-  - DOMAIN-SUFFIX,hkust-gz.edu.cn,HKUSTGZ
-  - DOMAIN-SUFFIX,hkust.edu.hk,HKUSTGZ
-  - IP-CIDR,10.0.0.0/8,HKUSTGZ,no-resolve
-```
+请以控制塔生成的规则为准。未确认的私网地址段不会自动视为校园网，按需添加学校确认的服务器地址。
+为保留现有公网路径，只合并匹配规则，并核对直连例外是否符合原来的设置。
 
 建议使用 Clash 规则模式，不需要为本项目开启 TUN，也不需要改写系统 DNS。生成的
 配置包含可借用本机校园隧道的本地凭据（不是学校 VPN 密码），请勿上传、同步或分享。
@@ -206,13 +207,13 @@ HKUST(GZ) Connect 不安装 VS Code、Remote-SSH 扩展或 SSH 客户端。有�
 VS Code 和 Remote-SSH，再由本应用生成标准 SSH `ProxyCommand` 片段。
 
 1. 连接 HKUST(GZ) Connect。
-2. 在“控制塔”→“外部工具集成”中复制“VS Code Remote-SSH 配置片段”。
+2. 在“控制塔”→“手动配置与其他选项”中复制“VS Code Remote-SSH 配置片段”。
 3. 把片段粘贴到 `~/.ssh/config`，并替换 `Host`、`HostName` 和 `User`。
 4. 在 VS Code Remote-SSH 中选择该 `Host`。
 
 ```sshconfig
 Host hkustgz-hpc
-    HostName 10.120.48.30
+    HostName <学校确认的主机名或地址>
     User <你的校园用户名>
     # 保留应用生成的 ProxyCommand
 ```
@@ -341,6 +342,24 @@ through the campus tunnel without changing operating-system DNS.
 If a campus DNS UDP response is truncated, the app retries that same campus
 resolver over tunnel TCP and never falls back to a public or system resolver.
 
+## Access the campus network in other apps
+
+1. Sign in, connect and open **Control Tower → Access the campus network in other apps**.
+2. Click **Copy AI setup prompt** and paste it into a trusted AI tool that can read local files and operate this computer.
+3. Have it check existing settings, route only campus sites and confirmed HPC or SSH destinations through Connect, and verify access in your browser, VS Code and Codex while preserving the original routes for other traffic.
+
+The prompt includes an absolute path. Use **View local guide** to review the file first.
+If the tool cannot read local files, click **Copy full guide** below the prompt button.
+Review the local rules and paths before sharing. Control Tower adds your rules, port and authentication
+mode to a local copy of the [bundled instructions](desktop/network-integration.md).
+Connect does not call an AI service or edit third-party settings.
+
+The SOCKS5 endpoint tunnels every request it receives. Apply split routing in the client and avoid using it as a global proxy.
+Copy a new prompt after switching schools, migrating workspaces or moving the app. Reread the guide and update external
+settings after rule, port or authentication changes. If SSH uses the bundled helper, update its path after an AppImage remount.
+For a stable path with strict authentication on Linux, optionally [extract the verified AppImage](https://docs.appimage.org/user-guide/run-appimages.html#extract-the-contents-of-an-appimage)
+into a private directory and consistently launch its `AppRun`. Replace the entire extracted application on upgrades.
+
 ## Other EasyConnect gateways (2.0.4+)
 
 Select Other School on
@@ -407,12 +426,10 @@ enter logs or diagnostic information and cannot be read by the maintainer.
 The default SOCKS5 endpoint is `127.0.0.1:1080`; its port can be changed in
 Settings. It listens only on the local computer and is never exposed to the LAN.
 
-New installations enable **Strict local proxy authentication** so another local
-process or user cannot borrow an authenticated campus session. Campus Browser
-handles authentication automatically; use the configurations generated by
-Control Tower for Clash, Mihomo, and VS Code. Turn the switch off only for a legacy SOCKS5
-client that cannot authenticate. An existing compatibility choice saved by an
-older release is preserved during upgrade.
+New desktop installations leave **Strict local proxy authentication** off for compatibility
+with clients that cannot authenticate. This allows other local processes or users to use the
+tunnel. Consider enabling strict authentication on shared computers. Upgrades preserve your
+existing choice. The standalone CLI continues to require authentication.
 
 After changing the SOCKS port, generate and update the external configuration again.
 
@@ -424,7 +441,7 @@ application needs rule-based access to the campus tunnel.
 1. Install and configure Clash, Clash Verge Rev, or Mihomo yourself. Campus
    Connect never downloads or installs third-party software.
 2. Connect HKUST(GZ) Connect.
-3. In **Control Tower** → **External Tool Integrations**, choose the routing mode:
+3. In **Control Tower** → **Manual setup and other options**, choose the routing mode:
    - **Matching rules only**: merge with existing proxies, groups, DNS and fallback rules; this is not a complete subscription.
    - **Standalone gateway config**: a minimal replaceable profile listening on `127.0.0.1:7890` (7891 if the app's SOCKS port is 7890); send unmatched TCP requests to the connected EasyConnect gateway, which applies its own policy. No per-site rules are needed.
 4. Click **Copy** or **Save File**, confirm the preview, then activate or merge it yourself. Campus Connect never switches Clash.
@@ -432,23 +449,11 @@ application needs rule-based access to the campus tunnel.
 The standalone gateway config requires a Mihomo / Clash Meta core supporting `NETWORK` rules. Explicit direct
 exceptions remain; unmatched UDP is rejected to avoid a TCP-only node silently falling back to
 DIRECT. It does not imply that the gateway permits arbitrary internet access. When SOCKS carries
-a hostname, Engine uses gateway DNS; a destination already resolved to an IP is not converted back.
+a hostname, Engine can use available campus DNS. A destination already resolved to an IP cannot be converted back.
 
-```yaml
-proxies:
-  - name: HKUSTGZ
-    type: socks5
-    server: 127.0.0.1
-    port: 1080
-    username: <use the value copied by the app>
-    password: <use the value copied by the app>
-    udp: false
-
-rules:
-  - DOMAIN-SUFFIX,hkust-gz.edu.cn,HKUSTGZ
-  - DOMAIN-SUFFIX,hkust.edu.hk,HKUSTGZ
-  - IP-CIDR,10.0.0.0/8,HKUSTGZ,no-resolve
-```
+Use the rules generated by Control Tower. No unverified private range is assumed to be campus space.
+Add specific confirmed server addresses as needed. Merge matching rules only and review direct exceptions
+against the existing policy to preserve non-campus traffic.
 
 Rule mode is recommended. TUN mode and system DNS rewriting are unnecessary.
 The generated configuration contains a local credential that can use your
@@ -462,14 +467,14 @@ client. Advanced users install VS Code and Remote-SSH themselves, then let the
 app generate a standard SSH `ProxyCommand` snippet.
 
 1. Connect HKUST(GZ) Connect.
-2. In **Control Tower** → **External Tool Integrations**, copy the **VS Code
+2. In **Control Tower** → **Manual setup and other options**, copy the **VS Code
    Remote-SSH snippet**.
 3. Paste it into `~/.ssh/config` and replace `Host`, `HostName`, and `User`.
 4. Select that `Host` from VS Code Remote-SSH.
 
 ```sshconfig
 Host hkustgz-hpc
-    HostName 10.120.48.30
+    HostName <confirmed-campus-host-or-address>
     User <campus-username>
     # Keep the ProxyCommand generated by the app.
 ```

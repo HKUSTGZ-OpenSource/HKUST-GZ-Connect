@@ -1,0 +1,92 @@
+{
+  "captured": "2026-12-27",
+  "platform": "Linux x64, headless Electron 43.8.1",
+  "locale": "zh-CN",
+  "data": "Offline synthetic fixtures. No live campus session.",
+  "snapshots": {
+    "before": {
+      "commit": "d298bec96d774c9ecef88f60ddf09aaa6efa7c15",
+      "tree": "875a439dc1083107827b26b47a9a1630a927fa8c",
+      "images": [
+        {
+          "file": "connection-before.png",
+          "width": 1024,
+          "height": 576,
+          "sha256": "08c1198f782b7904227539873124284296cdbefd59d71d6da0c46aa94258e8fb"
+        },
+        {
+          "file": "workspace-before.png",
+          "width": 1024,
+          "height": 576,
+          "sha256": "28d88bb400836abe8f4314fa706b3fed02438dddfb291b0b11559876ca43cc89"
+        },
+        {
+          "file": "controls-before.png",
+          "width": 1024,
+          "height": 576,
+          "sha256": "547377787e249ee554f3f6702a72e6f7e9ae268a297fd01577146ee5373f40ed"
+        },
+        {
+          "file": "settings-before.png",
+          "width": 1024,
+          "height": 576,
+          "sha256": "fcdc561f73d79e537c7bbee0569b04d7422eca1ce42931b2fddb93e346f44499"
+        },
+        {
+          "file": "browser-before.png",
+          "width": 1024,
+          "height": 112,
+          "sha256": "cb4dae86ae490a577bab4bbd57c90e378dee69e6beef65da47b4e6650a881fe9"
+        },
+        {
+          "file": "login-before.png",
+          "width": 440,
+          "height": 540,
+          "sha256": "edef1f9b45d86e573b225ae17d42f5b1f289d8454994298dad32e1735008c2c7"
+        }
+      ]
+    },
+    "after": {
+      "commit": "209889e20b66c781247b9963a4a966fe1150771b",
+      "tree": "9bf564131dead960cd129016e7b142e05de68063",
+      "images": [
+        {
+          "file": "connection-after.png",
+          "width": 1024,
+          "height": 576,
+          "sha256": "a3f4a767f55f4128e9b10e604120cef5c050d439dffef7320175de130eb86f76"
+        },
+        {
+          "file": "workspace-after.png",
+          "width": 1024,
+          "height": 576,
+          "sha256": "1b3e9b47418fd532cd28b76def7a9d429af907fd6c4a9dfe752921577d55786a"
+        },
+        {
+          "file": "controls-after.png",
+          "width": 1024,
+          "height": 576,
+          "sha256": "c9aef593777d38aad5c1164554028469d87e5f7cba9e71d85bf690910eced15b"
+        },
+        {
+          "file": "settings-after.png",
+          "width": 1024,
+          "height": 576,
+          "sha256": "5de8a60dac8e187cc27700606492f1bb26ccdf55a8dccc2748646686ad34e587"
+        },
+        {
+          "file": "browser-after.png",
+          "width": 1024,
+          "height": 112,
+          "sha256": "d1c4314c1f55f9e1f2307f1b31c8ab6137d375407a61a4e4d6c25d73e0014326"
+        },
+        {
+          "file": "login-after.png",
+          "width": 440,
+          "height": 540,
+          "sha256": "85978c48159740912c97003bbd8a2fd8d6fac6d831e45562ffb53fbdf938f8a0"
+        }
+      ]
+    }
+  }
+}

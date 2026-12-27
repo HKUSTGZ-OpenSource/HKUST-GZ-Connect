@@ -35,10 +35,10 @@ test('optional gateway routing intent is closed and never accepted by the SSH ad
     action: 'copy', routingMode: 'gateway-default' }));
 });
 
-test('IPC registers four exact channels and accepts only closed adapter action handles', async () => {
+test('IPC registers five exact channels and accepts only closed adapter action handles', async () => {
   const f = fixture();
   assert.deepEqual([...f.handlers.keys()], [
-    'list-integrations', 'prepare-integration', 'confirm-integration', 'cancel-integration',
+    'list-integrations', 'prepare-integration', 'confirm-integration', 'cancel-integration', 'network-guide',
   ]);
   assert.deepEqual(prepareIntegrationRequest({ adapterId: 'clash_mihomo_yaml', action: 'copy' }), {
     adapterId: 'clash_mihomo_yaml', action: 'copy',
@@ -103,4 +103,21 @@ test('errors collapse to stable value-free codes and never return paths or paylo
   assert.deepEqual(await f.handlers.get('confirm-integration')({}, {
     confirmationHandle: 'export-1',
   }), { ok: false, code: 'INTEGRATION_EXPORT_FAILED' });
+});
+
+test('network guidance accepts only closed actions and cannot return filesystem or clipboard data', async () => {
+  const calls = [];
+  const f = fixture({ guide: { run: action => { calls.push(action); return 'synthetic private text'; } } });
+  const request = f.handlers.get('network-guide');
+  for (const action of ['prompt', 'open', 'copy']) {
+    assert.deepEqual(await request({}, action), { ok: true });
+  }
+  for (const input of [null, undefined, '', 'save', 'open-path', { action: 'open', path: '/other' }, ['copy']]) {
+    assert.deepEqual(await request({}, input), { ok: false, code: 'INTEGRATION_GUIDE_FAILED' });
+  }
+  assert.deepEqual(await request({}, 'open', '/untrusted'), { ok: false, code: 'INTEGRATION_GUIDE_FAILED' });
+  assert.deepEqual(calls, ['prompt', 'open', 'copy']);
+  const failed = fixture({ guide: { run() { throw new Error('synthetic private path'); } } });
+  assert.deepEqual(await failed.handlers.get('network-guide')({}, 'copy'),
+    { ok: false, code: 'INTEGRATION_GUIDE_FAILED' });
 });

@@ -12,15 +12,15 @@
 :where(.module-schedule) .week-summary strong { color: var(--ink); font-size: 12.5px; font-weight: 650; }
 :where(.module-schedule) .week-summary span { color: var(--muted); font-size: 11px; }
 :where(.module-schedule) .week-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
-:where(.module-schedule) .week-navigation button { min-width: 32px; min-height: 32px; padding: 5px 10px; border: 1px solid #dce4ef; border-radius: 8px; background: white; color: var(--navy); font: inherit; font-size: 12px; cursor: pointer; }
-:where(.module-schedule) .week-navigation label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
-:where(.module-schedule) .week-navigation input { min-width: 0; width: 135px; min-height: 32px; padding: 4px 6px; border: 1px solid #dce4ef; border-radius: 8px; color: var(--ink); background: white; font: inherit; }
-:where(.module-schedule) .week-navigation :focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+:where(.module-schedule) .week-navigation button { min-width: 32px; min-height: 32px; padding: 5px 10px; border: 1px solid var(--color-control-border); border-radius: 8px; background: var(--card); color: var(--navy); font: inherit; font-size: 12px; cursor: pointer; }
+:where(.module-schedule) .week-navigation label { display: flex; flex-wrap: wrap; min-width: 0; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
+:where(.module-schedule) .week-navigation input { min-width: 0; width: 135px; min-height: 32px; padding: 4px 6px; border: 1px solid var(--color-control-border); border-radius: 8px; color: var(--ink); background: var(--card); font: inherit; }
+:where(.module-schedule) .week-navigation :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 :where(.module-schedule) .week-detail { position: fixed; inset: 0; margin: auto; height: fit-content; }
-:where(.module-schedule) .week-detail { width: min(480px, calc(100vw - 40px)); max-height: 80vh; overflow-y: auto; padding: 24px; border: 1px solid #dce4ef; border-radius: 14px; color: var(--ink); }
-:where(.module-schedule) .week-detail::backdrop { background: rgba(13, 36, 67, .25); }
+:where(.module-schedule) .week-detail { width: min(480px, calc(100vw - 40px)); max-height: 80vh; overflow-y: auto; padding: 24px; border: 1px solid var(--color-control-border); border-radius: 14px; color: var(--ink); }
+:where(.module-schedule) .week-detail::backdrop { background: var(--dialog-backdrop); }
 :where(.module-schedule) .week-detail h3, :where(.module-schedule) .week-detail p { overflow-wrap: anywhere; white-space: normal; margin: 0 0 16px; }
-:where(.module-schedule) .week-detail button { padding: 7px 12px; margin-right: 8px; border: 1px solid #dce4ef; border-radius: 8px; background: white; color: var(--navy); cursor: pointer; }
+:where(.module-schedule) .week-detail button { padding: 7px 12px; margin-right: 8px; border: 1px solid var(--color-control-border); border-radius: 8px; background: var(--card); color: var(--navy); cursor: pointer; }
 :where(.module-schedule) .week-detail-item { margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid #e4eaf2; }
 :where(.module-schedule) .week-detail-item h4 { margin: 0 0 8px; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
 :where(.module-schedule) .week-detail-item p { font-size: 12px; line-height: 1.5; margin-bottom: 6px; }
@@ -31,12 +31,12 @@
   overflow-x: hidden;
   overflow-y: hidden;
   overscroll-behavior-inline: contain;
-  border: 1px solid #dce4ef;
+  border: 1px solid var(--color-control-border);
   border-radius: 11px;
-  background: #fff;
+  background: var(--card);
   scrollbar-width: thin;
 }
-:where(.module-schedule) .week-scroll:focus-visible { outline: 1px solid #9aaecb; outline-offset: 1px; }
+:where(.module-schedule) .week-scroll:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
 :where(.module-schedule) .week-table { min-width: 0; width: 100%; }
 :where(.module-schedule) .week-head, :where(.module-schedule) .week-body { display: grid; grid-template-columns: 40px repeat(7, minmax(0, 1fr)); }
 :where(.module-schedule) .week-head { z-index: 4; min-height: 43px; border-bottom: 1px solid #dce4ef; background: #f7f9fc; }
@@ -98,7 +98,7 @@
 }
 :where(.module-schedule) button.week-event { cursor: pointer; }
 :where(.module-schedule) button.week-event:hover { border-color: #86a9d3; background: #dceafa; }
-:where(.module-schedule) .week-event:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
+:where(.module-schedule) .week-event:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
 :where(.module-schedule) .week-event time, :where(.module-schedule) .week-event small { flex: 0 0 auto; max-width: 100%; overflow: hidden; color: #58708f; font-size: 10px; line-height: 12px; text-overflow: ellipsis; white-space: nowrap; }
 :where(.module-schedule) .week-event strong { flex: 0 0 auto; width: 100%; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; font-size: 11px; line-height: 14px; overflow-wrap: anywhere; text-overflow: ellipsis; }
 :where(.module-schedule) .week-event.is-tall strong { -webkit-line-clamp: 2; }

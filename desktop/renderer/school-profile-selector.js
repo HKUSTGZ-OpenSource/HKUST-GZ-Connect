@@ -232,10 +232,9 @@
       const other = customGatewayEnabled && selected === OTHER_PROFILE;
       const profile = profiles.find((candidate) => candidate.profileId === selected) || null;
       elements.customSchoolPanel.hidden = !other || confirmation !== null;
-      elements.switchSchoolProfile.hidden = other;
+      elements.switchSchoolProfile.hidden = other || profile?.active === true;
       elements.switchSchoolProfile.disabled = busy || !profile || profile.active;
-      elements.switchSchoolProfile.textContent = profile?.active
-        ? t('school.current') : t('school.switch');
+      elements.switchSchoolProfile.textContent = t('school.switch');
       const deletable = profile?.unverified === true && profile.active !== true;
       elements.deleteSchoolProfile.hidden = !deletable;
       elements.deleteSchoolProfile.disabled = busy || !deletable;

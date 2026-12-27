@@ -31,6 +31,16 @@ process.env.HKUSTGZ_SYNTHETIC_ENGINE_STABLE_E2E = '1';
 process.env.HKUSTGZ_SYNTHETIC_NETWORK_E2E = '1';
 app.setName('HKUST(GZ) Connect');
 app.disableHardwareAcceleration();
+const { installSyntheticNetworkEngine } = require('./synthetic-network-engine');
+const startedAt = performance.now();
+const elapsedMs = () => Math.round(performance.now() - startedAt);
+const { fixtureRuntime, children } = installSyntheticNetworkEngine(elapsedMs);
+
+function reportProgress() {
+  process.stderr.write(`main network startup progress: ${JSON.stringify({
+    fixtureRuntime, elapsedMs: elapsedMs(), attempts: attemptCount(), children, lastObservation,
+  })}\n`);
+}
 
 async function waitFor(condition, description, timeoutMs = WAIT_TIMEOUT_MS) {
   const deadline = Date.now() + timeoutMs;
@@ -152,7 +162,11 @@ async function run() {
   fs.writeFileSync(networkStateFile, 'online\n', { mode: 0o600 });
   await waitFor(async () => {
     const state = await invoke(control, 'window.api.getState()');
-    return state.connected && attemptCount() === 1;
+    const networkState = mainNetworkSystem.monitor.snapshot();
+    lastObservation = { stage: 'initial-online', phase: state.phase,
+      connected: state.connected === true, attempts: attemptCount(),
+      networkBaseline: networkState.baseline, pollInFlight: networkState.pollInFlight };
+    return state.connected && lastObservation.attempts === 1;
   }, 'single online Engine generation');
   assert.ok(operationCalls.current > 0, 'actual Engine serving must use the owned context admission');
 
@@ -210,16 +224,16 @@ async function run() {
 }
 
 const hardTimeout = setTimeout(() => {
-  if (lastObservation) process.stderr.write(`main network startup observation: ${JSON.stringify(lastObservation)}\n`);
+  reportProgress();
   process.stderr.write('main initial network startup: hard timeout\n');
   app.exit(1);
 }, TEST_TIMEOUT_MS);
 
 run().then(
-  () => { clearTimeout(hardTimeout); app.quit(); },
+  () => { clearTimeout(hardTimeout); reportProgress(); app.quit(); },
   (error) => {
     clearTimeout(hardTimeout);
-    if (lastObservation) process.stderr.write(`main network startup observation: ${JSON.stringify(lastObservation)}\n`);
+    reportProgress();
     process.stderr.write(`${error.stack || error}\n`);
     process.exitCode = 1;
     app.exit(1);
