@@ -28,11 +28,30 @@ const delays = [];
 const startedAt = performance.now();
 const elapsedMs = () => Math.round(performance.now() - startedAt);
 const waits = [], retries = [], children = [];
+const viaNpm = process.env.npm_lifecycle_event === 'test:main-network-startup';
 let observedState;
 function reportProgress() {
   process.stderr.write(`main network recovery progress: ${JSON.stringify({
+    fixtureRuntime: viaNpm ? 'node' : 'electron',
     elapsedMs: elapsedMs(), attempts: attempts(), waits, retries, children, observedState,
   })}\n`);
+}
+
+// Run the standalone JS fixture with npm's own Node. Loading Electron for
+// every child consumes part of the real hello deadline before fixture entry.
+// Keep the original launch for direct Electron runs outside the npm gate.
+function fixtureLaunch(request) {
+  if (!viaNpm) return request;
+  const node = process.env.npm_node_execpath;
+  assert.ok(node && path.isAbsolute(node) && node === process.env.NODE &&
+    path.basename(node) === (process.platform === 'win32' ? 'node.exe' : 'node'));
+  const { options } = request;
+  assert.ok(!app.isPackaged && request.command === process.execPath &&
+    request.args[0] === fs.realpathSync(path.join(__dirname, 'main-engine-fixture.js')) &&
+    options.env.HKUSTGZ_SYNTHETIC_ENGINE_E2E === '1' && options.env.ELECTRON_RUN_AS_NODE === '1');
+  const env = { ...options.env };
+  delete env.ELECTRON_RUN_AS_NODE;
+  return { ...request, command: node, options: { ...options, env } };
 }
 
 // A successful retry callback only hands off a child. Observe its OS lifecycle
@@ -41,7 +60,7 @@ function reportProgress() {
 const startChild = engine.EngineSupervisor.prototype.start;
 engine.EngineSupervisor.prototype.start = function observedStart(request) {
   const requestedMs = elapsedMs();
-  const started = startChild.call(this, request);
+  const started = startChild.call(this, fixtureLaunch(request));
   const record = { generation: started.generation, requestedMs, returnedMs: elapsedMs(), ok: started.ok };
   children.push(record);
   if (children.length > 8) children.shift();
