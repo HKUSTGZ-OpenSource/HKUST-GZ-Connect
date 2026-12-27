@@ -238,6 +238,12 @@ jobs:
         if: matrix.platform == 'mac'
         shell: bash
         working-directory: desktop
+        env:
+          CSC_LINK: ''
+          CSC_KEY_PASSWORD: ''
+          APPLE_ID: ''
+          APPLE_APP_SPECIFIC_PASSWORD: ''
+          APPLE_TEAM_ID: ''
         run: |
           if [ "$(uname -m)" != 'arm64' ]; then
             echo "Apple Silicon is required to launch both macOS packages" >&2
@@ -291,6 +297,42 @@ jobs:
           smoke_app release/mac-arm64/hkustgzconnect.app arm64
           smoke_app release/mac/hkustgzconnect.app x64
 
+          version="$(node -p "require('./package.json').version")"
+          verify_dmg() (
+            local arch="$1"
+            local dmg="release/hkustgzconnect-${version}-mac-${arch}.dmg"
+            local volume mounted=0
+            [[ -f "$dmg" && -s "$dmg" && ! -L "$dmg" ]] || {
+              echo "Missing or invalid macOS installer: $dmg" >&2
+              exit 1
+            }
+            volume="$(mktemp -d "${RUNNER_TEMP}/hkustgz-dmg-${arch}.XXXXXX")"
+            cleanup_dmg() {
+              if [ "$mounted" = 1 ]; then
+                for attempt in 1 2 3; do
+                  if hdiutil detach "$volume"; then mounted=0; break; fi
+                  sleep 1
+                done
+              fi
+              if [ "$mounted" = 1 ]; then echo "Could not detach $volume" >&2; exit 1; fi
+              if [ -d "$volume" ]; then rmdir "$volume"; fi
+            }
+            trap cleanup_dmg EXIT
+            hdiutil attach -readonly -nobrowse -mountpoint "$volume" "$dmg"
+            mounted=1
+            local app="$volume/hkustgzconnect.app"
+            [[ -d "$app" && ! -L "$app" ]]
+            local expected=arm64
+            if [ "$arch" = x64 ]; then expected=x86_64; fi
+            test "$(lipo -archs "$app/Contents/MacOS/hkustgzconnect")" = "$expected"
+            node build/verify-package.js "$app" darwin "$arch"
+            codesign --verify --deep --strict --verbose=2 "$app"
+            shasum -a 256 "$dmg" "$app/Contents/Resources/network-integration.md"
+            smoke_app "$app" "$arch"
+          )
+          verify_dmg arm64
+          verify_dmg x64
+
       - name: Configure Windows signing
         if: matrix.platform == 'win'
         shell: bash
@@ -316,26 +358,71 @@ jobs:
         if: matrix.platform == 'win'
         shell: pwsh
         working-directory: desktop
+        env:
+          CSC_LINK: ''
+          CSC_KEY_PASSWORD: ''
         run: |
-          $smokeProfile = Join-Path $env:RUNNER_TEMP ("hkustgz-win-smoke-" + [guid]::NewGuid())
-          New-Item -ItemType Directory -Path $smokeProfile | Out-Null
-          $previousProfile = $env:HKUSTGZ_USER_DATA_DIR
-          $env:HKUSTGZ_USER_DATA_DIR = $smokeProfile
-          $process = $null
-          try {
-            $executable = (Resolve-Path 'release\win-unpacked\hkustgzconnect.exe').Path
-            $process = Start-Process -FilePath $executable -PassThru
-            Start-Sleep -Seconds 3
-            if ($process.HasExited) {
-              throw "packaged Windows application exited during launch smoke ($($process.ExitCode))"
+          function Test-HkustLaunch([string]$Executable) {
+            $smokeProfile = Join-Path $env:RUNNER_TEMP ("hkustgz-win-smoke-" + [guid]::NewGuid())
+            New-Item -ItemType Directory -Path $smokeProfile | Out-Null
+            $previousProfile = $env:HKUSTGZ_USER_DATA_DIR
+            $env:HKUSTGZ_USER_DATA_DIR = $smokeProfile
+            $process = $null
+            try {
+              $process = Start-Process -FilePath $Executable -PassThru
+              Start-Sleep -Seconds 3
+              if ($process.HasExited) {
+                throw "packaged Windows application exited during launch smoke ($($process.ExitCode))"
+              }
+            } finally {
+              $env:HKUSTGZ_USER_DATA_DIR = $previousProfile
+              if ($process -and -not $process.HasExited) {
+                & taskkill.exe /PID $process.Id /T /F | Out-Null
+                if (-not $process.WaitForExit(10000)) { throw 'Windows smoke cleanup timed out' }
+              }
+              Remove-Item -LiteralPath $smokeProfile -Recurse -Force
             }
-          } finally {
-            if ($process -and -not $process.HasExited) {
+          }
+          Test-HkustLaunch (Resolve-Path 'release\win-unpacked\hkustgzconnect.exe').Path
+
+          # NSIS also writes per-user registration and shortcuts. Use a clean, disposable VM.
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or
+              (Get-Process -Name hkustgzconnect -ErrorAction SilentlyContinue) -or
+              (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'Programs\hkustgzconnect'))) {
+            throw 'NSIS verification requires an unused GitHub-hosted runner'
+          }
+          function Invoke-HkustInstaller([string]$Executable, [string]$Arguments) {
+            $process = Start-Process -FilePath $Executable -ArgumentList $Arguments -PassThru
+            if (-not $process.WaitForExit(120000)) {
               & taskkill.exe /PID $process.Id /T /F | Out-Null
-              try { $process.WaitForExit() } catch {}
+              throw "Timed out running $Executable"
             }
-            $env:HKUSTGZ_USER_DATA_DIR = $previousProfile
-            Remove-Item -LiteralPath $smokeProfile -Recurse -Force
+            if ($process.ExitCode -ne 0) { throw "$Executable failed ($($process.ExitCode))" }
+          }
+          $version = (Get-Content -Raw -LiteralPath 'package.json' | ConvertFrom-Json).version
+          $installer = Get-Item -LiteralPath "release\hkustgzconnect-$version-win-x64.exe"
+          if ($installer.PSIsContainer -or $installer.LinkType -or -not $installer.Length) {
+            throw 'Missing or invalid Windows installer'
+          }
+          $installDir = Join-Path $env:RUNNER_TEMP ("hkustgz-nsis-" + [guid]::NewGuid())
+          New-Item -ItemType Directory -Path $installDir | Out-Null
+          $uninstaller = Join-Path $installDir 'Uninstall hkustgzconnect.exe'
+          try {
+            # NSIS requires /D and _? to be the last argument, without embedded quotes.
+            Invoke-HkustInstaller $installer.FullName "/S /currentuser /D=$installDir"
+            node build/verify-package.js (Join-Path $installDir 'resources') win32 x64
+            if ($LASTEXITCODE -ne 0) { throw 'Installed Windows package failed verification' }
+            $guide = Join-Path $installDir 'resources\network-integration.md'
+            Get-FileHash -Algorithm SHA256 -LiteralPath @($installer.FullName, $guide) |
+              ForEach-Object { "$($_.Hash)  $($_.Path)" }
+            Test-HkustLaunch (Join-Path $installDir 'hkustgzconnect.exe')
+          } finally {
+            if (Test-Path -LiteralPath $uninstaller -PathType Leaf) {
+              Invoke-HkustInstaller $uninstaller "/S _?=$installDir"
+            }
+            if (Test-Path -LiteralPath $installDir) {
+              Remove-Item -LiteralPath $installDir -Recurse -Force
+            }
           }
 
       - name: Build (Linux AppImage x86_64)
@@ -391,6 +478,75 @@ jobs:
             tail -n 80 "$smoke_profile/stdout.log" >&2 || true
             echo "--- packaged Linux stderr (tail) ---" >&2
             tail -n 120 "$smoke_profile/stderr.log" >&2 || true
+            exit 1
+          fi
+
+      - name: Verify and launch the mounted AppImage
+        if: matrix.platform == 'linux'
+        shell: bash
+        working-directory: desktop
+        timeout-minutes: 3
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          image="$PWD/release/hkustgzconnect-${version}-linux-x86_64.AppImage"
+          [[ -f "$image" && -s "$image" && -x "$image" && ! -L "$image" ]] || {
+            echo "Missing or invalid AppImage: $image" >&2
+            exit 1
+          }
+          [[ -c /dev/fuse && -r /dev/fuse && -w /dev/fuse ]] || {
+            echo "Cannot verify a native AppImage mount without access to /dev/fuse" >&2
+            exit 1
+          }
+          profile="$(mktemp -d "${RUNNER_TEMP}/hkustgz-appimage.XXXXXX")"
+          mount_pid=''
+          volume=''
+          cleanup_mount() {
+            if [ -n "$mount_pid" ]; then
+              kill -TERM "$mount_pid" 2>/dev/null || true
+              for _ in {1..25}; do
+                kill -0 "$mount_pid" 2>/dev/null || break
+                sleep 0.2
+              done
+              if kill -0 "$mount_pid" 2>/dev/null; then kill -KILL "$mount_pid" 2>/dev/null || true; fi
+              wait "$mount_pid" 2>/dev/null || true
+            fi
+            # Never recurse into the mount, even on a failed or partial detach.
+            for _ in {1..25}; do
+              [[ -n "$volume" ]] && mountpoint -q "$volume" || break
+              sleep 0.2
+            done
+            rm -rf -- "$profile/user-data"
+            rm -f -- "$profile/mount-path" "$profile/launch.log"
+            rmdir "$profile" || { echo "AppImage mount did not retire cleanly" >&2; exit 1; }
+          }
+          trap cleanup_mount EXIT
+          unset APPIMAGE_EXTRACT_AND_RUN
+          touch "$profile/mount-path"
+          TMPDIR="$profile" "$image" --appimage-mount >"$profile/mount-path" &
+          mount_pid=$!
+          for _ in {1..100}; do
+            kill -0 "$mount_pid" 2>/dev/null || break
+            if read -r volume <"$profile/mount-path" && [[ -x "$volume/AppRun" ]]; then break; fi
+            sleep 0.1
+          done
+          if [[ "$volume" != "$profile"/.mount_* || ! -x "$volume/AppRun" ]] ||
+             [[ "$(findmnt -n --mountpoint "$volume" -o FSTYPE)" != fuse* ]]; then
+            echo "AppImage did not provide a live FUSE mount in the private directory" >&2
+            exit 1
+          fi
+          node build/verify-package.js "$volume/resources" linux x64
+          sha256sum "$image" "$volume/resources/network-integration.md"
+          if ! unshare -Ur true 2>/dev/null; then
+            echo "::warning::User namespaces unavailable. The bundled AppRun may disable Chromium sandboxing."
+          fi
+          mkdir -m 700 "$profile/user-data"
+          status=0
+          xvfb-run -a timeout --kill-after=2s 3s env \
+            HKUSTGZ_USER_DATA_DIR="$profile/user-data" APPDIR="$volume" APPIMAGE="$image" \
+            "$volume/AppRun" >"$profile/launch.log" 2>&1 || status=$?
+          if [ "$status" -ne 124 ]; then
+            echo "Mounted AppImage exited during launch smoke ($status)" >&2
+            tail -n 120 "$profile/launch.log" >&2
             exit 1
           fi
 

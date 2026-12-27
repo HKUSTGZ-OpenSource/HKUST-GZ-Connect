@@ -132,10 +132,15 @@ workflow_dispatch 手动触发）：
 - **macOS 作业**：分别编译arm64和x64原生程序。每次只向`desktop/engine/`暂存
   当前架构的Engine/helper，再分别运行`electron-builder --mac dmg --arm64`和
   `electron-builder --mac dmg --x64`（每个架构最多重试3次）；最后用
-  `build/verify-package.js`校验两个app包的内容和引擎架构。
+  `build/verify-package.js`校验两个app包的内容和引擎架构。还要只读挂载两个最终DMG，
+  校验应用并分别在Apple Silicon和Rosetta下启动。
 - **Windows 作业**：编译引擎后运行 `npm run dist:win`，生成 x64 NSIS
-  安装程序，并用 `build/verify-package.js` 校验。
+  安装程序。校验并启动解包应用后，在一次性GitHub托管环境中静默安装到独占临时目录，
+  校验并启动已安装的应用，随后卸载。
 - **Linux 作业**：编译x64原生程序、生成AppImage、校验解包资源并通过Xvfb启动smoke。
+  最终AppImage必须通过FUSE挂载、资源校验和挂载目录内的AppRun启动测试。缺少FUSE时构建失败。
+- 上传前，四个安装包都要用 `build/verify-package.js` 确认外置的 `network-integration.md`
+  与源码逐字节一致，并在日志中记录安装包和指南的SHA-256。
 - 只发布`desktop/release/*.dmg`、`desktop/release/*.exe`和
   `desktop/release/*.AppImage`。标签构建会通过softprops/action-gh-release
   自动附加到同名GitHub Release。
@@ -281,11 +286,19 @@ started manually via workflow_dispatch):
   Engine/helper for each package, and runs `electron-builder --mac dmg --arm64`
   and `electron-builder --mac dmg --x64` separately (up to three attempts per
   architecture). It then verifies both app bundles and engine architectures
-  with `build/verify-package.js`.
+  with `build/verify-package.js`. It mounts both final DMGs read-only, verifies
+  their contents, and launches the arm64 app natively and the x64 app via Rosetta.
 - **Windows job**: builds the engine, runs `npm run dist:win` to produce the
-  x64 NSIS installer, and verifies it with `build/verify-package.js`.
+  x64 NSIS installer, and verifies and launches the unpacked app. A disposable
+  GitHub-hosted runner silently installs the EXE in a private temporary directory,
+  verifies and launches the installed app, and then uninstalls it.
 - **Linux job**: builds x64 native binaries, produces an AppImage, verifies its
-  unpacked resources, and runs an Xvfb launch smoke.
+  unpacked resources, and runs an Xvfb launch smoke. It also mounts the final
+  AppImage with FUSE, verifies its resources, and launches the mounted AppRun.
+  Missing FUSE support fails the build.
+- Before upload, `build/verify-package.js` compares the external
+  `network-integration.md` in each of the four installers byte for byte with
+  the source. The logs include SHA-256 hashes of each installer and its guide.
 - Only `desktop/release/*.dmg`, `desktop/release/*.exe`, and
   `desktop/release/*.AppImage` are published.
   Tag builds attach them to the matching GitHub Release via
