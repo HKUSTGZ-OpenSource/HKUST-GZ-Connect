@@ -46,7 +46,7 @@ test('composes the reviewed HKUST deployment without persistent account scope', 
   assert.deepEqual(JSON.parse(binding.stdinFrame), {
     type: 'engine_config_binding',
     apiVersion: 1,
-    configSha256: 'ce049050e839305efbc9549d405e62c34ce98ceb425e3b027f21f2a55e8683d3',
+    configSha256: 'bb0667d3144b06f83acb993d3c76550ca98e2539a54e6fd7de7e1ac1a500c606',
     gatewayOrigin: 'https://remote.hkust-gz.edu.cn',
     profileId: 'hkustgz',
     profileRevision: 1,

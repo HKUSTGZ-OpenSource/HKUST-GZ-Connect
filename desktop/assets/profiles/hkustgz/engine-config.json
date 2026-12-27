@@ -13,7 +13,14 @@
   },
   "hash_windows_installer": true,
   "gateway_connector": {
-    "reviewed_private_gateway_allowed": true
+    "reviewed_private_gateway_allowed": true,
+    "reviewed_public_fallback_addresses": [
+      "183.234.63.35",
+      "218.107.35.197",
+      "183.24.41.195",
+      "42.247.78.192",
+      "118.143.41.194"
+    ]
   },
   "max_artifact_bytes": 536870912,
   "proxy": {

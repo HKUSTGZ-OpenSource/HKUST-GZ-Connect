@@ -18,6 +18,19 @@ mod macos_bootstrap;
 
 const MAX_PROFILE_ID_BYTES: usize = 64;
 const MAX_RESOLVED_ADDRESSES: usize = 16;
+const MAX_REVIEWED_FALLBACK_ADDRESSES: usize = 8;
+
+fn is_fake_ip_benchmark(address: IpAddr) -> bool {
+    let ipv4 = match address {
+        IpAddr::V4(v4) => v4,
+        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+            Some(v4) => v4,
+            None => return false,
+        },
+    };
+    let octets = ipv4.octets();
+    octets[0] == 198 && (18..=19).contains(&octets[1])
+}
 
 fn configuration_error(message: impl Into<String>) -> Error {
     Error::classified(ErrorKind::Configuration, message)
@@ -133,9 +146,45 @@ pub struct GatewayConnectorGeneration {
     reviewed_private_gateway_allowed: bool,
     source_interface: Option<String>,
     source_address: Option<IpAddr>,
+    selected_http_peer: Option<SocketAddr>,
 }
 
 impl GatewayConnectorGeneration {
+    pub fn configured_reviewed_public_fallbacks(config: &serde_json::Value) -> Result<Vec<IpAddr>> {
+        let Some(value) = config.pointer("/gateway_connector/reviewed_public_fallback_addresses")
+        else {
+            return Ok(Vec::new());
+        };
+        let entries = value.as_array().ok_or_else(|| {
+            configuration_error("Gateway reviewed public fallback addresses must be an array")
+        })?;
+        if entries.len() > MAX_REVIEWED_FALLBACK_ADDRESSES {
+            return Err(configuration_error(
+                "Gateway reviewed public fallback address count exceeds limit",
+            ));
+        }
+        let mut fallbacks = Vec::with_capacity(entries.len());
+        for entry in entries {
+            let ip = entry
+                .as_str()
+                .and_then(|text| text.parse::<IpAddr>().ok())
+                .ok_or_else(|| {
+                    configuration_error(
+                        "Gateway reviewed public fallback address is not a valid IP",
+                    )
+                })?;
+            if address_scope(ip) != AddressScope::Public {
+                return Err(configuration_error(
+                    "Gateway reviewed fallback address must be public",
+                ));
+            }
+            if !fallbacks.contains(&ip) {
+                fallbacks.push(ip);
+            }
+        }
+        Ok(fallbacks)
+    }
+
     pub fn resolve_with<F>(
         profile_id: &str,
         profile_revision: u64,
@@ -147,26 +196,213 @@ impl GatewayConnectorGeneration {
     where
         F: FnOnce(&str, u16) -> std::io::Result<Vec<SocketAddr>>,
     {
+        Self::resolve_with_fallbacks(
+            profile_id,
+            profile_revision,
+            generation,
+            origin,
+            reviewed_private_gateway_allowed,
+            &[],
+            None,
+            resolver,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn resolve_with_fallbacks<F>(
+        profile_id: &str,
+        profile_revision: u64,
+        generation: u64,
+        origin: &str,
+        reviewed_private_gateway_allowed: bool,
+        reviewed_public_fallbacks: &[IpAddr],
+        selected: Option<(&str, IpAddr)>,
+        resolver: F,
+    ) -> Result<Self>
+    where
+        F: FnOnce(&str, u16) -> std::io::Result<Vec<SocketAddr>>,
+    {
         if !valid_profile_id(profile_id) || profile_revision == 0 || generation == 0 {
             return Err(configuration_error(
                 "Gateway connector Profile or generation is invalid",
             ));
         }
+        if reviewed_public_fallbacks.len() > MAX_REVIEWED_FALLBACK_ADDRESSES
+            || reviewed_public_fallbacks
+                .iter()
+                .any(|ip| address_scope(*ip) != AddressScope::Public)
+        {
+            return Err(configuration_error(
+                "Gateway reviewed public fallback addresses are invalid",
+            ));
+        }
         let (origin, parsed_host, host, port) = normalize_origin(origin)?;
-        let resolved = match parsed_host {
-            Host::Ipv4(address) => vec![SocketAddr::new(IpAddr::V4(address), port)],
-            Host::Ipv6(address) => vec![SocketAddr::new(IpAddr::V6(address), port)],
-            Host::Domain(_) => resolver(&host, port).map_err(|error| {
-                connector_error(format!("Gateway DNS resolution failed: {error}"))
-            })?,
+        let connector = match parsed_host {
+            Host::Ipv4(address) => Self::from_resolved(
+                profile_id,
+                profile_revision,
+                generation,
+                &origin,
+                reviewed_private_gateway_allowed,
+                vec![SocketAddr::new(IpAddr::V4(address), port)],
+            )?,
+            Host::Ipv6(address) => Self::from_resolved(
+                profile_id,
+                profile_revision,
+                generation,
+                &origin,
+                reviewed_private_gateway_allowed,
+                vec![SocketAddr::new(IpAddr::V6(address), port)],
+            )?,
+            Host::Domain(_) => {
+                let mut fallback_addrs = Vec::with_capacity(reviewed_public_fallbacks.len());
+                for &ip in reviewed_public_fallbacks {
+                    let addr = SocketAddr::new(ip, port);
+                    if !fallback_addrs.contains(&addr) {
+                        fallback_addrs.push(addr);
+                    }
+                }
+                if let Some((_, source_ip)) = selected
+                    && fallback_addrs
+                        .iter()
+                        .any(|addr| addr.ip().is_ipv4() == source_ip.is_ipv4())
+                {
+                    fallback_addrs.retain(|addr| addr.ip().is_ipv4() == source_ip.is_ipv4());
+                }
+                match resolver(&host, port) {
+                    Ok(resolved) if !resolved.is_empty() => {
+                        if !fallback_addrs.is_empty()
+                            && resolved
+                                .iter()
+                                .all(|addr| addr.port() == port && is_fake_ip_benchmark(addr.ip()))
+                        {
+                            // Discard external TUN Fake-IP (198.18.0.0/15) and
+                            // fall back strictly to digest-verified public peers.
+                            Self::from_resolved(
+                                profile_id,
+                                profile_revision,
+                                generation,
+                                &origin,
+                                reviewed_private_gateway_allowed,
+                                fallback_addrs,
+                            )?
+                        } else {
+                            let mut connector = Self::from_resolved(
+                                profile_id,
+                                profile_revision,
+                                generation,
+                                &origin,
+                                reviewed_private_gateway_allowed,
+                                resolved,
+                            )?;
+                            // Never mix reviewed public fallbacks into a private
+                            // campus split-DNS resolution set.
+                            if !fallback_addrs.is_empty()
+                                && connector.addresses.first().is_some_and(|first| {
+                                    address_scope(first.ip()) == AddressScope::Public
+                                })
+                            {
+                                for fallback in fallback_addrs {
+                                    if connector.addresses.len() >= MAX_RESOLVED_ADDRESSES {
+                                        break;
+                                    }
+                                    if !connector.addresses.contains(&fallback) {
+                                        connector.addresses.push(fallback);
+                                    }
+                                }
+                            }
+                            connector
+                        }
+                    }
+                    Ok(_) => {
+                        if !fallback_addrs.is_empty() {
+                            Self::from_resolved(
+                                profile_id,
+                                profile_revision,
+                                generation,
+                                &origin,
+                                reviewed_private_gateway_allowed,
+                                fallback_addrs,
+                            )?
+                        } else {
+                            Self::from_resolved(
+                                profile_id,
+                                profile_revision,
+                                generation,
+                                &origin,
+                                reviewed_private_gateway_allowed,
+                                Vec::new(),
+                            )?
+                        }
+                    }
+                    Err(error) => {
+                        if !fallback_addrs.is_empty() {
+                            Self::from_resolved(
+                                profile_id,
+                                profile_revision,
+                                generation,
+                                &origin,
+                                reviewed_private_gateway_allowed,
+                                fallback_addrs,
+                            )?
+                        } else {
+                            return Err(connector_error(format!(
+                                "Gateway DNS resolution failed: {error}"
+                            )));
+                        }
+                    }
+                }
+            }
         };
-        Self::from_resolved(
+        let mut connector = match selected {
+            Some((interface, address)) => connector.with_underlay(interface, address)?,
+            None => connector,
+        };
+        if let Some(source_ip) = connector.source_address
+            && connector
+                .addresses
+                .iter()
+                .any(|addr| addr.ip().is_ipv4() == source_ip.is_ipv4())
+        {
+            let mut matching = Vec::with_capacity(connector.addresses.len());
+            let mut other = Vec::new();
+            for addr in connector.addresses {
+                if addr.ip().is_ipv4() == source_ip.is_ipv4() {
+                    matching.push(addr);
+                } else {
+                    other.push(addr);
+                }
+            }
+            matching.extend(other);
+            connector.addresses = matching;
+        }
+        Ok(connector)
+    }
+
+    pub fn resolve_system_from_config(
+        profile_id: &str,
+        profile_revision: u64,
+        generation: u64,
+        config: &serde_json::Value,
+        campus_dns: &[Ipv4Addr],
+        selected: Option<(&str, IpAddr)>,
+    ) -> Result<Self> {
+        let base_url = config["base_url"]
+            .as_str()
+            .ok_or_else(|| configuration_error("engine Gateway connector origin is invalid"))?;
+        let private_allowed = config["gateway_connector"]["reviewed_private_gateway_allowed"]
+            .as_bool()
+            .ok_or_else(|| configuration_error("engine Gateway connector policy is invalid"))?;
+        let public_fallbacks = Self::configured_reviewed_public_fallbacks(config)?;
+        Self::resolve_system_for_underlay_with_fallbacks(
             profile_id,
             profile_revision,
             generation,
-            &origin,
-            reviewed_private_gateway_allowed,
-            resolved,
+            base_url,
+            private_allowed,
+            &public_fallbacks,
+            campus_dns,
+            selected,
         )
     }
 
@@ -181,14 +417,39 @@ impl GatewayConnectorGeneration {
         campus_dns: &[Ipv4Addr],
         selected: Option<(&str, IpAddr)>,
     ) -> Result<Self> {
-        #[cfg(not(target_os = "macos"))]
-        let _ = campus_dns;
-        let connector = Self::resolve_with(
+        Self::resolve_system_for_underlay_with_fallbacks(
             profile_id,
             profile_revision,
             generation,
             origin,
             reviewed_private_gateway_allowed,
+            &[],
+            campus_dns,
+            selected,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn resolve_system_for_underlay_with_fallbacks(
+        profile_id: &str,
+        profile_revision: u64,
+        generation: u64,
+        origin: &str,
+        reviewed_private_gateway_allowed: bool,
+        reviewed_public_fallbacks: &[IpAddr],
+        campus_dns: &[Ipv4Addr],
+        selected: Option<(&str, IpAddr)>,
+    ) -> Result<Self> {
+        #[cfg(not(target_os = "macos"))]
+        let _ = campus_dns;
+        Self::resolve_with_fallbacks(
+            profile_id,
+            profile_revision,
+            generation,
+            origin,
+            reviewed_private_gateway_allowed,
+            reviewed_public_fallbacks,
+            selected,
             |host, port| {
                 #[cfg(target_os = "macos")]
                 if reviewed_private_gateway_allowed
@@ -198,15 +459,17 @@ impl GatewayConnectorGeneration {
                 {
                     return peers;
                 }
+                #[cfg(target_os = "macos")]
+                if let Some(peers) =
+                    macos_bootstrap::resolve_selected_physical(host, port, selected)
+                {
+                    return Ok(peers);
+                }
                 (host, port)
                     .to_socket_addrs()
                     .map(|values| values.collect())
             },
-        )?;
-        match selected {
-            Some((interface, address)) => connector.with_underlay(interface, address),
-            None => Ok(connector),
-        }
+        )
     }
 
     pub fn resolve_system(
@@ -305,6 +568,7 @@ impl GatewayConnectorGeneration {
             reviewed_private_gateway_allowed,
             source_interface: None,
             source_address: None,
+            selected_http_peer: None,
         })
     }
 
@@ -361,10 +625,33 @@ impl GatewayConnectorGeneration {
         self.addresses.contains(&peer)
     }
 
+    /// Returns a connector for the same Profile, origin, generation and allowed
+    /// peer set with `peer` rotated to the front and pinned for HTTPS session
+    /// affinity.
+    pub fn with_preferred_peer(&self, peer: SocketAddr) -> Result<Self> {
+        let Some(index) = self
+            .addresses
+            .iter()
+            .position(|candidate| *candidate == peer)
+        else {
+            return Err(Error::classified(
+                ErrorKind::GatewayProtocolInvalid,
+                "requested Gateway peer is outside the connector generation",
+            ));
+        };
+        let mut next = self.clone();
+        next.addresses.rotate_left(index);
+        next.selected_http_peer = Some(peer);
+        Ok(next)
+    }
+
     pub fn apply_to_reqwest_builder(&self, builder: ClientBuilder) -> ClientBuilder {
-        let mut builder = builder
-            .no_proxy()
-            .resolve_to_addrs(&self.host, &self.addresses);
+        let addresses = self
+            .selected_http_peer
+            .as_ref()
+            .map(std::slice::from_ref)
+            .unwrap_or(self.addresses.as_slice());
+        let mut builder = builder.no_proxy().resolve_to_addrs(&self.host, addresses);
         if let Some(address) = self.source_address {
             builder = builder.local_address(address);
         }
@@ -471,7 +758,7 @@ impl GatewayConnectorGeneration {
     }
 }
 
-fn per_peer_connect_timeout(remaining: Duration, remaining_peers: usize) -> Duration {
+pub(crate) fn per_peer_connect_timeout(remaining: Duration, remaining_peers: usize) -> Duration {
     let peers = u32::try_from(remaining_peers.max(1)).unwrap_or(u32::MAX);
     let share = remaining / peers;
     if share.is_zero() {
@@ -913,5 +1200,196 @@ mod tests {
             })
             .unwrap_err();
         assert_eq!(out_of_set.kind(), ErrorKind::GatewayProtocolInvalid);
+    }
+
+    #[test]
+    fn reviewed_public_fallbacks_preserve_dns_first_and_never_mix_with_private_campus_peers() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../config/hkustgz.json")).unwrap();
+        let fallbacks =
+            GatewayConnectorGeneration::configured_reviewed_public_fallbacks(&config).unwrap();
+        assert!(fallbacks.len() >= 4);
+        assert!(fallbacks.contains(&"183.234.63.35".parse::<IpAddr>().unwrap()));
+        assert!(fallbacks.contains(&"218.107.35.197".parse::<IpAddr>().unwrap()));
+
+        // Public DNS answer stays first; reviewed public fallbacks follow without duplication.
+        let public_dns = GatewayConnectorGeneration::resolve_with_fallbacks(
+            "hkustgz",
+            1,
+            1,
+            "https://remote.hkust-gz.edu.cn",
+            true,
+            &fallbacks,
+            None,
+            |_host, _port| Ok(vec![public("118.143.41.194")]),
+        )
+        .unwrap();
+        assert_eq!(public_dns.resolved_addresses()[0], public("118.143.41.194"));
+        assert_eq!(public_dns.resolved_addresses()[1], public("183.234.63.35"));
+        assert_eq!(public_dns.resolved_addresses().len(), fallbacks.len());
+
+        // Campus private split-DNS stays strictly private; public fallbacks are never mixed in.
+        let campus_private = GatewayConnectorGeneration::resolve_with_fallbacks(
+            "hkustgz",
+            1,
+            1,
+            "https://remote.hkust-gz.edu.cn",
+            true,
+            &fallbacks,
+            None,
+            |_host, _port| Ok(vec![public("10.90.58.3")]),
+        )
+        .unwrap();
+        assert_eq!(campus_private.resolved_addresses(), &[public("10.90.58.3")]);
+        assert!(!campus_private.peer_allowed(public("183.234.63.35")));
+    }
+
+    #[test]
+    fn reviewed_public_fallbacks_recover_from_fake_ip_and_dns_errors_without_weakening_other_forbidden_peers()
+     {
+        let fallbacks = vec![
+            "183.234.63.35".parse::<IpAddr>().unwrap(),
+            "218.107.35.197".parse::<IpAddr>().unwrap(),
+        ];
+
+        // Proxy TUN Fake-IP (198.18.0.0/15) is discarded and replaced by reviewed public fallbacks.
+        let recovered_fake_ip = GatewayConnectorGeneration::resolve_with_fallbacks(
+            "hkustgz",
+            1,
+            1,
+            "https://remote.hkust-gz.edu.cn",
+            true,
+            &fallbacks,
+            None,
+            |_host, _port| Ok(vec![public("198.18.0.55")]),
+        )
+        .unwrap();
+        assert!(!recovered_fake_ip.peer_allowed(public("198.18.0.55")));
+        assert_eq!(
+            recovered_fake_ip.resolved_addresses(),
+            &[public("183.234.63.35"), public("218.107.35.197")]
+        );
+
+        // DNS failure on a reviewed profile also recovers using reviewed public fallbacks.
+        let recovered_dns_err = GatewayConnectorGeneration::resolve_with_fallbacks(
+            "hkustgz",
+            1,
+            1,
+            "https://remote.hkust-gz.edu.cn",
+            true,
+            &fallbacks,
+            None,
+            |_host, _port| Err(std::io::Error::other("dns unavailable")),
+        )
+        .unwrap();
+        assert_eq!(
+            recovered_dns_err.resolved_addresses(),
+            &[public("183.234.63.35"), public("218.107.35.197")]
+        );
+
+        // Unreviewed profiles (empty fallbacks) still fail closed on Fake-IP and DNS errors.
+        let fake_ip_unreviewed = GatewayConnectorGeneration::resolve_with_fallbacks(
+            "custom-a",
+            1,
+            1,
+            "https://vpn.example.edu",
+            false,
+            &[],
+            None,
+            |_host, _port| Ok(vec![public("198.18.0.55")]),
+        )
+        .unwrap_err();
+        assert_eq!(fake_ip_unreviewed.kind(), ErrorKind::GatewayAddressRejected);
+
+        // Loopback, link-local, multicast and mixed scopes STILL fail closed even with fallbacks!
+        for forbidden in [
+            vec![public("127.0.0.1")],
+            vec![public("169.254.1.1")],
+            vec![public("224.0.0.1")],
+            vec![public("10.90.58.3"), public("8.8.8.8")],
+        ] {
+            let error = GatewayConnectorGeneration::resolve_with_fallbacks(
+                "hkustgz",
+                1,
+                1,
+                "https://remote.hkust-gz.edu.cn",
+                true,
+                &fallbacks,
+                None,
+                |_host, _port| Ok(forbidden),
+            )
+            .unwrap_err();
+            assert_eq!(error.kind(), ErrorKind::GatewayAddressRejected);
+        }
+
+        // Non-public fallback configuration is rejected before startup.
+        for bad_config in [
+            serde_json::json!({"gateway_connector": {"reviewed_public_fallback_addresses": ["10.0.0.1"]}}),
+            serde_json::json!({"gateway_connector": {"reviewed_public_fallback_addresses": ["198.18.0.1"]}}),
+            serde_json::json!({"gateway_connector": {"reviewed_public_fallback_addresses": ["127.0.0.1"]}}),
+            serde_json::json!({"gateway_connector": {"reviewed_public_fallback_addresses": "183.234.63.35"}}),
+        ] {
+            assert_eq!(
+                GatewayConnectorGeneration::configured_reviewed_public_fallbacks(&bad_config)
+                    .unwrap_err()
+                    .kind(),
+                ErrorKind::Configuration
+            );
+        }
+
+        // IP literal origins ignore domain fallbacks.
+        let ip_literal = GatewayConnectorGeneration::resolve_with_fallbacks(
+            "hkustgz",
+            1,
+            1,
+            "https://8.8.8.8",
+            true,
+            &fallbacks,
+            None,
+            |_host, _port| unreachable!("IP literal skips resolver"),
+        )
+        .unwrap();
+        assert_eq!(ip_literal.resolved_addresses(), &[public("8.8.8.8")]);
+    }
+
+    #[test]
+    fn preferred_peer_rotates_and_pins_only_allowed_peers_and_underlay_prefers_matching_family() {
+        let connector = GatewayConnectorGeneration::resolve_with_fallbacks(
+            "hkustgz",
+            1,
+            1,
+            "https://remote.hkust-gz.edu.cn",
+            false,
+            &["183.234.63.35".parse().unwrap()],
+            Some(("en0", "192.168.3.116".parse().unwrap())),
+            |_host, _port| {
+                Ok(vec![
+                    public("2606:4700:4700::1111"),
+                    public("118.143.41.194"),
+                ])
+            },
+        )
+        .unwrap();
+        // Matching IPv4 peers are placed ahead of IPv6 when IPv4 underlay is bound.
+        assert_eq!(connector.resolved_addresses()[0], public("118.143.41.194"));
+        assert_eq!(connector.resolved_addresses()[1], public("183.234.63.35"));
+        assert_eq!(
+            connector.resolved_addresses()[2],
+            public("2606:4700:4700::1111")
+        );
+
+        let preferred = connector
+            .with_preferred_peer(public("183.234.63.35"))
+            .unwrap();
+        assert_eq!(preferred.resolved_addresses()[0], public("183.234.63.35"));
+        assert_eq!(preferred.selected_http_peer, Some(public("183.234.63.35")));
+        assert!(preferred.peer_allowed(public("118.143.41.194")));
+        assert_eq!(
+            connector
+                .with_preferred_peer(public("9.9.9.9"))
+                .unwrap_err()
+                .kind(),
+            ErrorKind::GatewayProtocolInvalid
+        );
     }
 }
