@@ -18,6 +18,7 @@ let campusActionBusy = false;
 const pendingFavorites = new Map();
 let campusResources = [], resourceGroups = [], serviceDeskData = null, portalServiceDeskData = null;
 let serviceDeskProfileId = null;
+let activeLoginRequest = null;
 let loginPending = false;
 let usabilityFeature = null, serviceWorkspace = null, groupDialogFeature = null, favoriteDialogFeature = null, campusDataFeature = null;
 let proxyAuthFeature = null, browserNewTabSettings = null, addWebsiteFeature = null, connectionOverviewFeature = null;
@@ -139,8 +140,9 @@ async function openDeepLink(resourceId, fallbackUrl) {
   if (fallbackUrl) await openCampus(fallbackUrl);
 }
 
-async function refreshState({ preserveTower = false } = {}) {
+async function refreshState({ preserveTower = false, loginRequest = null } = {}) {
   const s = await window.api.getState();
+  if (loginRequest && loginRequest !== activeLoginRequest) return;
   applyLocale(s.locale);
   document.dispatchEvent(new CustomEvent('app-state-refreshed', { detail: { schoolProfile: s.schoolProfile, loggedIn: s.loggedIn } }));
   const nextProfileId = s.schoolProfile?.profileId || null;
@@ -174,8 +176,13 @@ async function init() {
 }
 
 // login
+function retireLoginRequest() {
+  activeLoginRequest = null;
+  loginPending = false;
+}
+window.addEventListener('pagehide', retireLoginRequest);
 $('lgBtn').addEventListener('click', async () => {
-  if (loginPending) return;
+  if (activeLoginRequest || loginPending) return;
   const expectedProfileId = activeLoginProfileId();
   if (!expectedProfileId) {
     $('lgErr').textContent = t('school.activateBeforeLogin');
@@ -184,29 +191,34 @@ $('lgBtn').addEventListener('click', async () => {
   const u = $('lgUser').value.trim(), p = $('lgPass').value;
   if (!u) { $('lgErr').textContent = t('login.needAccount'); $('lgUser').focus(); return; }
   if (!p) { $('lgErr').textContent = t('login.needPassword'); $('lgPass').focus(); return; }
+  // A connection status push can arrive before this save returns.
+  const request = {};
+  activeLoginRequest = request;
+  $('lgBtn').disabled = true;
   let saved;
   try {
     saved = await window.api.save({ username: u, password: p, expectedProfileId });
-  } catch (error) {
-    $('lgErr').textContent = error?.message || t('login.passwordSaveFailed');
-    return;
-  }
-  if (!saved.ok) { $('lgErr').textContent = saved.error || t('login.passwordSaveFailed'); return; }
-  if (saved.outcome === 'saved_memory_only' && saved.warning) {
-    usabilityFeature?.toast(saved.warning, 'info');
-  }
-  loginPending = true;
-  $('lgBtn').disabled = true;
-  $('lgBtn').textContent = t('connect.connecting');
-  $('lgErr').textContent = t('login.connecting');
-  try {
+    if (activeLoginRequest !== request || activeLoginProfileId() !== expectedProfileId) return;
+    if (!saved?.ok) { $('lgErr').textContent = saved?.error || t('login.passwordSaveFailed'); return; }
+    if (saved.outcome === 'saved_memory_only' && saved.warning) {
+      usabilityFeature?.toast(saved.warning, 'info');
+    }
+    loginPending = true;
+    $('lgBtn').textContent = t('connect.connecting');
+    $('lgErr').textContent = t('login.connecting');
     await window.api.connect();
-    await refreshState();
+    if (activeLoginRequest === request) await refreshState({ loginRequest: request });
   } catch (error) {
+    if (activeLoginRequest !== request) return;
     loginPending = false;
-    $('lgBtn').disabled = activeLoginProfileId() === null;
-    $('lgBtn').textContent = t('login.submit');
-    $('lgErr').textContent = error?.message || t('login.connectFailed');
+    if (activeLoginProfileId() !== expectedProfileId) return;
+    $('lgErr').textContent = error?.message || t(saved?.ok ? 'login.connectFailed' : 'login.passwordSaveFailed');
+  } finally {
+    if (activeLoginRequest === request) {
+      activeLoginRequest = null;
+      $('lgBtn').disabled = loginPending || activeLoginProfileId() === null;
+      if (!loginPending) $('lgBtn').textContent = t('login.submit');
+    }
   }
 });
 for (const field of [$('lgUser'), $('lgPass')]) {
@@ -317,7 +329,7 @@ $('openAdvancedSettings').addEventListener('click', () => setPage('tower'));
 
 // settings
 $('logoutBtn').addEventListener('click', async () => {
-  loginPending = false;
+  retireLoginRequest();
   const result = await window.api.logout();
   if (!result?.ok) {
     const message = result?.error || t('settings.logoutFailed');
@@ -336,6 +348,7 @@ $('logoutBtn').addEventListener('click', async () => {
   }
   await refreshState();
   $('lgPass').value = '';
+  $('lgErr').textContent = '';
   $('lgBtn').disabled = activeLoginProfileId() === null;
   $('lgBtn').textContent = t('login.submit');
   show('login');
