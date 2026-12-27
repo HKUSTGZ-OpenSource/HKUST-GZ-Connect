@@ -28,12 +28,18 @@ const APPLICATION_DATA: u8 = 23;
 const ALERT: u8 = 21;
 const HEARTBEAT: u8 = 24;
 const MAX_RECORD_PAYLOAD: usize = 18_432;
+const MAX_APPLICATION_PAYLOAD: usize = 16 * 1024;
 const MAX_SERVER_FLIGHT: usize = 64 * 1024;
 const MAX_HEARTBEAT_PAYLOAD: usize = 4 * 1024;
 const MIN_HEARTBEAT_PADDING: usize = 16;
 const MAX_CONTROL_RECORDS_PER_READ: usize = 16;
 const SHA1_MAC_LEN: usize = 20;
 const TLS_RECORD_HEADER_LEN: usize = 5;
+// Fixed receive buffer strictly larger than TLS_RECORD_HEADER_LEN + MAX_RECORD_PAYLOAD
+// so a single kernel read can drain a burst of records without reallocation.
+const RX_BUFFER_BYTES: usize = 32 * 1024;
+const TX_INITIAL_BUFFER_BYTES: usize = 4 * 1024;
+const MAX_TX_BATCH_WIRE_BYTES: usize = 32 * 1024;
 
 type HmacMd5 = Hmac<Md5>;
 type HmacSha1 = Hmac<Sha1>;
@@ -90,11 +96,41 @@ impl RecordCipher {
         Ok(mac.finalize().into_bytes().into())
     }
 
+    fn append_encrypted_record(
+        &mut self,
+        content_type: u8,
+        plaintext: &[u8],
+        output: &mut Zeroizing<Vec<u8>>,
+    ) -> Result<()> {
+        let encrypted_length = plaintext
+            .len()
+            .checked_add(SHA1_MAC_LEN)
+            .filter(|length| *length <= MAX_RECORD_PAYLOAD)
+            .ok_or_else(|| Error("TLS record payload exceeds limit".into()))?;
+        let wire_length = u16::try_from(encrypted_length)
+            .map_err(|_| Error("TLS record payload exceeds limit".into()))?;
+        let next_sequence = self
+            .sequence
+            .checked_add(1)
+            .ok_or_else(|| Error("TLS record sequence exhausted".into()))?;
+        let mac = Zeroizing::new(self.mac(content_type, plaintext)?);
+
+        output.reserve(TLS_RECORD_HEADER_LEN + encrypted_length);
+        output.extend_from_slice(&[content_type, TLS11_VERSION[0], TLS11_VERSION[1]]);
+        output.extend_from_slice(&wire_length.to_be_bytes());
+        let payload_start = output.len();
+        output.extend_from_slice(plaintext);
+        output.extend_from_slice(mac.as_ref());
+        self.cipher.apply_keystream(&mut output[payload_start..]);
+        self.sequence = next_sequence;
+        Ok(())
+    }
+
     fn encrypt(&mut self, content_type: u8, plaintext: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
-        let mac = self.mac(content_type, plaintext)?;
+        let mac = Zeroizing::new(self.mac(content_type, plaintext)?);
         let mut ciphertext = Zeroizing::new(Vec::with_capacity(plaintext.len() + mac.len()));
         ciphertext.extend_from_slice(plaintext);
-        ciphertext.extend_from_slice(&mac);
+        ciphertext.extend_from_slice(mac.as_ref());
         self.cipher.apply_keystream(&mut ciphertext);
         self.sequence = self
             .sequence
@@ -103,23 +139,29 @@ impl RecordCipher {
         Ok(ciphertext)
     }
 
-    fn decrypt(&mut self, content_type: u8, ciphertext: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
-        if ciphertext.len() < SHA1_MAC_LEN {
+    fn decrypt_in_place(&mut self, content_type: u8, buffer: &mut [u8]) -> Result<usize> {
+        if buffer.len() < SHA1_MAC_LEN {
             return Err(Error("encrypted TLS record is too short".into()));
         }
-        let mut decoded = Zeroizing::new(ciphertext.to_vec());
-        self.cipher.apply_keystream(&mut decoded);
-        let plaintext_length = decoded.len() - SHA1_MAC_LEN;
-        let received_mac = decoded[plaintext_length..].to_vec();
-        decoded.truncate(plaintext_length);
-        let expected_mac = self.mac(content_type, &decoded)?;
-        if !constant_time_equal(&received_mac, &expected_mac) {
+        self.cipher.apply_keystream(buffer);
+        let plaintext_length = buffer.len() - SHA1_MAC_LEN;
+        let mut received_mac = Zeroizing::new([0_u8; SHA1_MAC_LEN]);
+        received_mac.copy_from_slice(&buffer[plaintext_length..]);
+        let expected_mac = Zeroizing::new(self.mac(content_type, &buffer[..plaintext_length])?);
+        if !constant_time_equal(received_mac.as_ref(), expected_mac.as_ref()) {
             return Err(Error("TLS record MAC verification failed".into()));
         }
         self.sequence = self
             .sequence
             .checked_add(1)
             .ok_or_else(|| Error("TLS record sequence exhausted".into()))?;
+        Ok(plaintext_length)
+    }
+
+    fn decrypt(&mut self, content_type: u8, ciphertext: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
+        let mut decoded = Zeroizing::new(ciphertext.to_vec());
+        let plaintext_length = self.decrypt_in_place(content_type, &mut decoded)?;
+        decoded.truncate(plaintext_length);
         Ok(decoded)
     }
 }
@@ -456,10 +498,93 @@ fn parse_server_flight(stream: &mut TcpStream) -> Result<ServerFlight> {
     }
 }
 
+struct RxRecordBuffer {
+    buf: Zeroizing<Vec<u8>>,
+    pos: usize,
+    len: usize,
+}
+
+impl RxRecordBuffer {
+    fn new() -> Self {
+        const { assert!(RX_BUFFER_BYTES >= TLS_RECORD_HEADER_LEN + MAX_RECORD_PAYLOAD) };
+        Self {
+            buf: Zeroizing::new(vec![0_u8; RX_BUFFER_BYTES]),
+            pos: 0,
+            len: 0,
+        }
+    }
+
+    fn fill_at_least<R: Read>(
+        &mut self,
+        stream: &mut R,
+        needed: usize,
+        context: &'static str,
+    ) -> Result<()> {
+        if self.len - self.pos >= needed {
+            return Ok(());
+        }
+        if self.buf.len() - self.pos < needed {
+            let available = self.len - self.pos;
+            if available == 0 {
+                self.pos = 0;
+                self.len = 0;
+            } else {
+                self.buf.copy_within(self.pos..self.len, 0);
+                self.buf[available..self.len].zeroize();
+                self.pos = 0;
+                self.len = available;
+            }
+        }
+        while self.len - self.pos < needed {
+            match stream.read(&mut self.buf[self.len..]) {
+                Ok(0) => {
+                    return Err(transient_data_plane_io(
+                        context,
+                        std::io::Error::new(
+                            std::io::ErrorKind::UnexpectedEof,
+                            "failed to fill whole buffer",
+                        ),
+                    ));
+                }
+                Ok(read) => self.len += read,
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(error) => return Err(transient_data_plane_io(context, error)),
+            }
+        }
+        Ok(())
+    }
+
+    fn read_record_mut<R: Read>(&mut self, stream: &mut R) -> Result<(u8, &mut [u8])> {
+        self.fill_at_least(
+            stream,
+            TLS_RECORD_HEADER_LEN,
+            "special TLS record header read failed",
+        )?;
+        let header_start = self.pos;
+        if self.buf[header_start + 1..header_start + 3] != TLS11_VERSION {
+            return Err(Error("special TLS record has an unexpected version".into()));
+        }
+        let length =
+            u16::from_be_bytes([self.buf[header_start + 3], self.buf[header_start + 4]]) as usize;
+        if length > MAX_RECORD_PAYLOAD {
+            return Err(Error("special TLS record exceeds limit".into()));
+        }
+        let record_total = TLS_RECORD_HEADER_LEN + length;
+        self.fill_at_least(stream, record_total, "special TLS record body read failed")?;
+        let content_type = self.buf[self.pos];
+        let payload_start = self.pos + TLS_RECORD_HEADER_LEN;
+        let payload_end = payload_start + length;
+        self.pos = payload_end;
+        Ok((content_type, &mut self.buf[payload_start..payload_end]))
+    }
+}
+
 pub struct SpecialTls11Stream {
     stream: TcpStream,
     client_cipher: RecordCipher,
     server_cipher: RecordCipher,
+    rx_buf: RxRecordBuffer,
+    tx_buf: Zeroizing<Vec<u8>>,
 }
 
 /// A cipher-free handle that can only close the underlying transport socket.
@@ -666,21 +791,92 @@ impl SpecialTls11Stream {
         if !constant_time_equal(&server_finished, &expected_finished) {
             return Err(Error("TLS server Finished verification failed".into()));
         }
-        Ok(Self {
+        Ok(Self::from_parts(stream, client_cipher, server_cipher))
+    }
+
+    fn from_parts(
+        stream: TcpStream,
+        client_cipher: RecordCipher,
+        server_cipher: RecordCipher,
+    ) -> Self {
+        Self {
             stream,
             client_cipher,
             server_cipher,
-        })
+            rx_buf: RxRecordBuffer::new(),
+            tx_buf: Zeroizing::new(Vec::with_capacity(TX_INITIAL_BUFFER_BYTES)),
+        }
+    }
+
+    fn write_encrypted_record(&mut self, content_type: u8, plaintext: &[u8]) -> Result<()> {
+        self.tx_buf.clear();
+        if let Err(error) =
+            self.client_cipher
+                .append_encrypted_record(content_type, plaintext, &mut self.tx_buf)
+        {
+            self.tx_buf.zeroize();
+            self.tx_buf.clear();
+            return Err(error);
+        }
+        self.flush_tx_buf()
+    }
+
+    fn flush_tx_buf(&mut self) -> Result<()> {
+        let result = self
+            .stream
+            .write_all(&self.tx_buf)
+            .map_err(|error| transient_data_plane_io("special TLS record write failed", error));
+        self.tx_buf.clear();
+        result
     }
 
     pub fn write_application_data(&mut self, plaintext: &[u8]) -> Result<()> {
-        if plaintext.is_empty() || plaintext.len() > 16 * 1024 {
+        if plaintext.is_empty() || plaintext.len() > MAX_APPLICATION_PAYLOAD {
             return Err(Error(
                 "TLS application payload has an invalid length".into(),
             ));
         }
-        let encrypted = self.client_cipher.encrypt(APPLICATION_DATA, plaintext)?;
-        write_record(&mut self.stream, APPLICATION_DATA, &encrypted)
+        self.write_encrypted_record(APPLICATION_DATA, plaintext)
+    }
+
+    /// Writes one or more already-queued application payloads as independent
+    /// TLS 1.1 ApplicationData records in bounded coalesced socket writes.
+    ///
+    /// A single payload executes one `write_all` call with no extra buffering
+    /// delay, preserving the single-write latency contract while reducing
+    /// syscall overhead during multi-packet bursts.
+    pub(crate) fn write_application_data_batch(&mut self, payloads: &[&[u8]]) -> Result<()> {
+        if payloads.is_empty() {
+            return Ok(());
+        }
+        for payload in payloads {
+            if payload.is_empty() || payload.len() > MAX_APPLICATION_PAYLOAD {
+                return Err(Error(
+                    "TLS application payload has an invalid length".into(),
+                ));
+            }
+        }
+        self.tx_buf.clear();
+        for payload in payloads {
+            let record_bytes = TLS_RECORD_HEADER_LEN + payload.len() + SHA1_MAC_LEN;
+            if !self.tx_buf.is_empty() && self.tx_buf.len() + record_bytes > MAX_TX_BATCH_WIRE_BYTES
+            {
+                self.flush_tx_buf()?;
+            }
+            if let Err(error) = self.client_cipher.append_encrypted_record(
+                APPLICATION_DATA,
+                payload,
+                &mut self.tx_buf,
+            ) {
+                self.tx_buf.zeroize();
+                self.tx_buf.clear();
+                return Err(error);
+            }
+        }
+        if !self.tx_buf.is_empty() {
+            self.flush_tx_buf()?;
+        }
+        Ok(())
     }
 
     pub fn peer_address(&self) -> std::io::Result<SocketAddr> {
@@ -697,50 +893,114 @@ impl SpecialTls11Stream {
         Ok(())
     }
 
-    pub fn read_application_data(&mut self, maximum: usize) -> Result<Zeroizing<Vec<u8>>> {
-        if maximum == 0 || maximum > 16 * 1024 {
+    pub(crate) fn read_application_data_into(
+        &mut self,
+        output: &mut Zeroizing<Vec<u8>>,
+        maximum: usize,
+    ) -> Result<usize> {
+        if maximum == 0 || maximum > MAX_APPLICATION_PAYLOAD {
             return Err(Error(
                 "TLS application response limit has an invalid length".into(),
             ));
         }
         for _ in 0..MAX_CONTROL_RECORDS_PER_READ {
-            let (content_type, ciphertext) = read_record(&mut self.stream)?;
-            match content_type {
-                APPLICATION_DATA => {
-                    let plaintext = self.server_cipher.decrypt(APPLICATION_DATA, &ciphertext)?;
-                    if plaintext.is_empty() || plaintext.len() > maximum {
-                        return Err(Error(
-                            "TLS application response has an invalid length".into(),
-                        ));
+            let heartbeat_response = {
+                let (content_type, payload) = self.rx_buf.read_record_mut(&mut self.stream)?;
+                match content_type {
+                    APPLICATION_DATA => {
+                        let decrypted = self
+                            .server_cipher
+                            .decrypt_in_place(APPLICATION_DATA, payload);
+                        let result = match decrypted {
+                            Ok(plaintext_length) => {
+                                if plaintext_length == 0 || plaintext_length > maximum {
+                                    Err(Error(
+                                        "TLS application response has an invalid length".into(),
+                                    ))
+                                } else {
+                                    output.extend_from_slice(&payload[..plaintext_length]);
+                                    Ok(plaintext_length)
+                                }
+                            }
+                            Err(error) => Err(error),
+                        };
+                        payload.zeroize();
+                        return result;
                     }
-                    return Ok(plaintext);
-                }
-                ALERT => {
-                    let plaintext = self.server_cipher.decrypt(ALERT, &ciphertext)?;
-                    let alert = parse_alert(&plaintext)?;
-                    return Err(peer_alert_error(&alert));
-                }
-                HEARTBEAT => {
-                    let plaintext = self.server_cipher.decrypt(HEARTBEAT, &ciphertext)?;
-                    match parse_heartbeat(&plaintext)? {
-                        HeartbeatMessage::Request(payload) => {
-                            let mut padding = Zeroizing::new([0_u8; MIN_HEARTBEAT_PADDING]);
-                            UnwrapErr(SysRng).fill_bytes(padding.as_mut());
-                            let response = build_heartbeat_response(payload, &padding)?;
-                            let encrypted = self.client_cipher.encrypt(HEARTBEAT, &response)?;
-                            write_record(&mut self.stream, HEARTBEAT, &encrypted)?;
-                        }
-                        HeartbeatMessage::Response(_) => {}
+                    ALERT => {
+                        let decrypted = self.server_cipher.decrypt_in_place(ALERT, payload);
+                        let result = match decrypted {
+                            Ok(plaintext_length) => parse_alert(&payload[..plaintext_length])
+                                .map(|a| peer_alert_error(&a)),
+                            Err(error) => Err(error),
+                        };
+                        payload.zeroize();
+                        return match result {
+                            Ok(alert_error) => Err(alert_error),
+                            Err(error) => Err(error),
+                        };
+                    }
+                    HEARTBEAT => {
+                        let decrypted = self.server_cipher.decrypt_in_place(HEARTBEAT, payload);
+                        let response = match decrypted {
+                            Ok(plaintext_length) => {
+                                match parse_heartbeat(&payload[..plaintext_length]) {
+                                    Ok(HeartbeatMessage::Request(request_payload)) => {
+                                        let mut padding =
+                                            Zeroizing::new([0_u8; MIN_HEARTBEAT_PADDING]);
+                                        UnwrapErr(SysRng).fill_bytes(padding.as_mut());
+                                        build_heartbeat_response(request_payload, &padding)
+                                            .map(Some)
+                                    }
+                                    Ok(HeartbeatMessage::Response(_)) => Ok(None),
+                                    Err(error) => Err(error),
+                                }
+                            }
+                            Err(error) => Err(error),
+                        };
+                        payload.zeroize();
+                        response?
+                    }
+                    _ => {
+                        payload.zeroize();
+                        return Err(Error("unexpected authenticated TLS record type".into()));
                     }
                 }
-                _ => {
-                    return Err(Error("unexpected authenticated TLS record type".into()));
-                }
+            };
+            if let Some(response) = heartbeat_response {
+                self.write_encrypted_record(HEARTBEAT, &response)?;
             }
         }
         Err(Error(
             "too many consecutive TLS control records before application data".into(),
         ))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn loopback_pair_for_test() -> (Self, Self) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let client_socket = TcpStream::connect(address).unwrap();
+        let (server_socket, _) = listener.accept().unwrap();
+        client_socket.set_nodelay(true).unwrap();
+        server_socket.set_nodelay(true).unwrap();
+        let client = Self::from_parts(
+            client_socket,
+            RecordCipher::new([17; 20], [19; 16]),
+            RecordCipher::new([23; 20], [29; 16]),
+        );
+        let server = Self::from_parts(
+            server_socket,
+            RecordCipher::new([23; 20], [29; 16]),
+            RecordCipher::new([17; 20], [19; 16]),
+        );
+        (client, server)
+    }
+
+    pub fn read_application_data(&mut self, maximum: usize) -> Result<Zeroizing<Vec<u8>>> {
+        let mut output = Zeroizing::new(Vec::new());
+        self.read_application_data_into(&mut output, maximum)?;
+        Ok(output)
     }
 }
 
@@ -1016,11 +1276,11 @@ mod tests {
             assert_eq!(plaintext.len(), 3 + payload.len() + MIN_HEARTBEAT_PADDING);
         });
 
-        let mut client = SpecialTls11Stream {
-            stream: client_socket,
-            client_cipher: RecordCipher::new([23; 20], [29; 16]),
-            server_cipher: RecordCipher::new([17; 20], [19; 16]),
-        };
+        let mut client = SpecialTls11Stream::from_parts(
+            client_socket,
+            RecordCipher::new([23; 20], [29; 16]),
+            RecordCipher::new([17; 20], [19; 16]),
+        );
         assert_eq!(
             client.read_application_data(128).unwrap().as_slice(),
             b"tunneled-packet"
@@ -1038,16 +1298,249 @@ mod tests {
             .set_write_timeout(Some(Duration::from_secs(7)))
             .unwrap();
 
-        let client = SpecialTls11Stream {
-            stream: client_socket,
-            client_cipher: RecordCipher::new([23; 20], [29; 16]),
-            server_cipher: RecordCipher::new([17; 20], [19; 16]),
-        };
+        let client = SpecialTls11Stream::from_parts(
+            client_socket,
+            RecordCipher::new([23; 20], [29; 16]),
+            RecordCipher::new([17; 20], [19; 16]),
+        );
         assert_eq!(
             client.stream.write_timeout().unwrap(),
             Some(Duration::from_secs(7))
         );
         client.set_write_timeout(None).unwrap();
         assert_eq!(client.stream.write_timeout().unwrap(), None);
+    }
+
+    #[test]
+    fn buffered_reader_coalesces_burst_reads_and_handles_partial_segments() {
+        struct ChunkedCountingReader {
+            data: Vec<u8>,
+            offset: usize,
+            max_chunk: usize,
+            reads: usize,
+        }
+        impl Read for ChunkedCountingReader {
+            fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+                self.reads += 1;
+                let remaining = self.data.len() - self.offset;
+                let count = remaining.min(out.len()).min(self.max_chunk);
+                out[..count].copy_from_slice(&self.data[self.offset..self.offset + count]);
+                self.offset += count;
+                Ok(count)
+            }
+        }
+
+        let mut wire = Vec::new();
+        for index in 0..12_u8 {
+            let payload = vec![index; 64];
+            write_record(&mut wire, APPLICATION_DATA, &payload).unwrap();
+        }
+
+        // Whole burst available in the kernel buffer -> drained in a single read() call.
+        let mut burst_reader = ChunkedCountingReader {
+            data: wire.clone(),
+            offset: 0,
+            max_chunk: usize::MAX,
+            reads: 0,
+        };
+        let mut rx = RxRecordBuffer::new();
+        for index in 0..12_u8 {
+            let (content_type, payload) = rx.read_record_mut(&mut burst_reader).unwrap();
+            assert_eq!(content_type, APPLICATION_DATA);
+            assert_eq!(payload, vec![index; 64].as_slice());
+        }
+        assert_eq!(burst_reader.reads, 1);
+
+        // Fragmented 7-byte reads across header/body boundaries still reconstruct exact records.
+        let mut trickle_reader = ChunkedCountingReader {
+            data: wire,
+            offset: 0,
+            max_chunk: 7,
+            reads: 0,
+        };
+        let mut trickle_rx = RxRecordBuffer::new();
+        for index in 0..12_u8 {
+            let (content_type, payload) = trickle_rx.read_record_mut(&mut trickle_reader).unwrap();
+            assert_eq!(content_type, APPLICATION_DATA);
+            assert_eq!(payload, vec![index; 64].as_slice());
+        }
+        let eof = trickle_rx.read_record_mut(&mut trickle_reader).unwrap_err();
+        assert_eq!(eof.kind(), ErrorKind::DataPlaneTransient);
+    }
+
+    #[test]
+    fn buffered_stream_handles_coalesced_heartbeat_and_multiple_application_records() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let client_socket = TcpStream::connect(address).unwrap();
+        let (mut server_socket, _) = listener.accept().unwrap();
+
+        let server = std::thread::spawn(move || {
+            let mut outbound = RecordCipher::new([17; 20], [19; 16]);
+            let mut burst = Zeroizing::new(Vec::new());
+            outbound
+                .append_encrypted_record(APPLICATION_DATA, b"first-packet", &mut burst)
+                .unwrap();
+            let mut heartbeat = vec![1, 0, 5];
+            heartbeat.extend_from_slice(b"probe");
+            heartbeat.extend_from_slice(&[0x33; MIN_HEARTBEAT_PADDING]);
+            outbound
+                .append_encrypted_record(HEARTBEAT, &heartbeat, &mut burst)
+                .unwrap();
+            outbound
+                .append_encrypted_record(APPLICATION_DATA, b"second-packet", &mut burst)
+                .unwrap();
+            outbound
+                .append_encrypted_record(APPLICATION_DATA, b"third-packet", &mut burst)
+                .unwrap();
+            server_socket.write_all(&burst).unwrap();
+
+            let (content_type, encrypted) = read_record(&mut server_socket).unwrap();
+            assert_eq!(content_type, HEARTBEAT);
+            let mut inbound = RecordCipher::new([23; 20], [29; 16]);
+            let plaintext = inbound.decrypt(HEARTBEAT, &encrypted).unwrap();
+            assert_eq!(
+                parse_heartbeat(&plaintext).unwrap(),
+                HeartbeatMessage::Response(b"probe")
+            );
+        });
+
+        let mut client = SpecialTls11Stream::from_parts(
+            client_socket,
+            RecordCipher::new([23; 20], [29; 16]),
+            RecordCipher::new([17; 20], [19; 16]),
+        );
+        assert_eq!(
+            client.read_application_data(128).unwrap().as_slice(),
+            b"first-packet"
+        );
+        assert_eq!(
+            client.read_application_data(128).unwrap().as_slice(),
+            b"second-packet"
+        );
+        assert_eq!(
+            client.read_application_data(128).unwrap().as_slice(),
+            b"third-packet"
+        );
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn write_application_data_batch_emits_independent_records_and_rejects_invalid_atomically() {
+        let (mut tx, mut rx) = SpecialTls11Stream::loopback_pair_for_test();
+
+        // An invalid element rejects the batch before mutating RC4/sequence state.
+        assert!(tx.write_application_data_batch(&[b"valid", b""]).is_err());
+
+        tx.write_application_data_batch(&[b"alpha", b"beta", b"gamma"])
+            .unwrap();
+        assert_eq!(rx.read_application_data(128).unwrap().as_slice(), b"alpha");
+        assert_eq!(rx.read_application_data(128).unwrap().as_slice(), b"beta");
+        assert_eq!(rx.read_application_data(128).unwrap().as_slice(), b"gamma");
+    }
+
+    #[test]
+    #[ignore = "offline data-plane loopback probe; run with --release --ignored --nocapture"]
+    fn offline_tls_loopback_probe() {
+        use std::time::Instant;
+
+        let (mut tx, mut rx) = SpecialTls11Stream::loopback_pair_for_test();
+        let count = 20_000_usize;
+        let mut pkt = vec![0_u8; 1400];
+        pkt[0] = 0x45;
+        pkt[2..4].copy_from_slice(&(1400_u16).to_be_bytes());
+        pkt[12..16].copy_from_slice(&[10, 0, 0, 2]);
+        pkt[16..20].copy_from_slice(&[10, 0, 0, 3]);
+        for (i, byte) in pkt[20..].iter_mut().enumerate() {
+            *byte = (i & 0xff) as u8;
+        }
+
+        // 1. Single-packet TX writes + buffered RX + O(1) Ipv4StreamFramer (apples-to-apples vs baseline)
+        let pkt_tx = pkt.clone();
+        let start = Instant::now();
+        let sender = std::thread::spawn(move || {
+            for _ in 0..count {
+                tx.write_application_data(&pkt_tx).unwrap();
+            }
+            tx
+        });
+        let mut framer = crate::engine::ip_packet::Ipv4StreamFramer::new();
+        let mut received = 0_usize;
+        while received < count {
+            if framer.next_packet_range().unwrap().is_some() {
+                received += 1;
+                continue;
+            }
+            rx.read_application_data_into(framer.buffer_mut_for_append(), 16 * 1024)
+                .unwrap();
+        }
+        let mut tx = sender.join().unwrap();
+        let stream_elapsed = start.elapsed();
+        let mib = (count * pkt.len()) as f64 / (1024.0 * 1024.0);
+        println!(
+            "STREAM_28MB_SINGLE_TX: elapsed_ms={:.2} throughput_mbs={:.2} kpps={:.2}",
+            stream_elapsed.as_secs_f64() * 1000.0,
+            mib / stream_elapsed.as_secs_f64(),
+            (count as f64 / 1000.0) / stream_elapsed.as_secs_f64()
+        );
+
+        // 2. Coalesced 16-packet TX bursts + buffered RX + O(1) Ipv4StreamFramer
+        let pkt_batch = pkt.clone();
+        let batch_start = Instant::now();
+        let batch_sender = std::thread::spawn(move || {
+            let batch = [pkt_batch.as_slice(); 16];
+            for _ in 0..(count / 16) {
+                tx.write_application_data_batch(&batch).unwrap();
+            }
+            tx
+        });
+        let mut batch_received = 0_usize;
+        while batch_received < count {
+            if framer.next_packet_range().unwrap().is_some() {
+                batch_received += 1;
+                continue;
+            }
+            rx.read_application_data_into(framer.buffer_mut_for_append(), 16 * 1024)
+                .unwrap();
+        }
+        let mut tx = batch_sender.join().unwrap();
+        let batch_elapsed = batch_start.elapsed();
+        println!(
+            "STREAM_28MB_BATCH16_TX: elapsed_ms={:.2} throughput_mbs={:.2} kpps={:.2}",
+            batch_elapsed.as_secs_f64() * 1000.0,
+            mib / batch_elapsed.as_secs_f64(),
+            (count as f64 / 1000.0) / batch_elapsed.as_secs_f64()
+        );
+
+        // 3. Interactive ping-pong: 3,000 single-packet round trips
+        let rtt_count = 3_000_usize;
+        let ping = pkt[..64].to_vec();
+        let pong_pkt = ping.clone();
+        let echo = std::thread::spawn(move || {
+            let mut scratch = Zeroizing::new(Vec::with_capacity(128));
+            for _ in 0..rtt_count {
+                scratch.clear();
+                rx.read_application_data_into(&mut scratch, 16 * 1024)
+                    .unwrap();
+                rx.write_application_data(&scratch).unwrap();
+            }
+        });
+        let mut scratch = Zeroizing::new(Vec::with_capacity(128));
+        let rtt_start = Instant::now();
+        for _ in 0..rtt_count {
+            tx.write_application_data(&pong_pkt).unwrap();
+            scratch.clear();
+            let length = tx
+                .read_application_data_into(&mut scratch, 16 * 1024)
+                .unwrap();
+            assert_eq!(length, pong_pkt.len());
+        }
+        echo.join().unwrap();
+        let rtt_elapsed = rtt_start.elapsed();
+        println!(
+            "PINGPONG_3000: elapsed_ms={:.2} avg_rtt_us={:.2}",
+            rtt_elapsed.as_secs_f64() * 1000.0,
+            rtt_elapsed.as_secs_f64() * 1_000_000.0 / (rtt_count as f64)
+        );
     }
 }

@@ -8,7 +8,7 @@ use crate::engine::provider::{
     TransportCapabilities, require_supported,
 };
 use crate::gateway_auth::AuthenticatedSessionId;
-use crate::gateway_connector::GatewayConnectorGeneration;
+use crate::gateway_connector::{GatewayConnectorGeneration, per_peer_connect_timeout};
 use crate::gateway_http::{DEFAULT_TIMEOUT_SECONDS, GatewaySession};
 use crate::gateway_tls::GatewayTlsTrust;
 use crate::modern::{
@@ -458,34 +458,16 @@ impl AuthenticatedGatewaySession {
             .unwrap_or("EasyConnect_windows");
         let logout_path = required_endpoint(config, "logout")?.to_owned();
         let trust = GatewayTlsTrust::from_config(config)?;
-        let http = if trust.is_some() {
-            GatewaySession::new_with_trust(
-                base_url.to_owned(),
-                user_agent.to_owned(),
-                timeout_seconds,
-                connector,
-                trust.as_ref(),
-            )
-            .map_err(classify_prelogin_gateway_error)?
-        } else {
-            match connector {
-                Some(connector) => GatewaySession::new_with_connector(
-                    connector,
-                    user_agent.to_owned(),
-                    timeout_seconds,
-                )
-                .map_err(classify_prelogin_gateway_error)?,
-                None => {
-                    GatewaySession::new(base_url.to_owned(), user_agent.to_owned(), timeout_seconds)
-                        .map_err(classify_prelogin_gateway_error)?
-                }
-            }
-        };
-
         let discovery_path = required_endpoint(config, "discovery")?;
-        let _ = http
-            .request(discovery_path, Method::GET, None)
-            .map_err(classify_prelogin_gateway_error)?;
+        let http = open_prelogin_discovery_session(
+            base_url,
+            user_agent,
+            timeout_seconds,
+            connector,
+            trust.as_ref(),
+            discovery_path,
+            cancellation,
+        )?;
         cancel_partial_authentication_if_requested(&http, &logout_path, cancellation)?;
         let password_config_path = required_endpoint(config, "password_config")?;
         let (password_config, _, _) = http
@@ -632,6 +614,120 @@ impl AuthenticatedGatewaySession {
                 )
             })
     }
+}
+
+fn build_gateway_session(
+    base_url: &str,
+    user_agent: &str,
+    timeout_seconds: u64,
+    connector: Option<Arc<GatewayConnectorGeneration>>,
+    trust: Option<&GatewayTlsTrust>,
+) -> Result<GatewaySession> {
+    if trust.is_some() {
+        GatewaySession::new_with_trust(
+            base_url.to_owned(),
+            user_agent.to_owned(),
+            timeout_seconds,
+            connector,
+            trust,
+        )
+    } else {
+        match connector {
+            Some(connector) => GatewaySession::new_with_connector(
+                connector,
+                user_agent.to_owned(),
+                timeout_seconds,
+            ),
+            None => {
+                GatewaySession::new(base_url.to_owned(), user_agent.to_owned(), timeout_seconds)
+            }
+        }
+    }
+}
+
+fn prelogin_discovery_budget(timeout_seconds: u64, peer_count: usize) -> Duration {
+    let base = timeout_seconds.max(1);
+    if base >= 15 && peer_count > 1 {
+        Duration::from_secs(base.max((peer_count as u64).min(5) * 4))
+    } else {
+        Duration::from_secs(base)
+    }
+}
+
+fn select_prelogin_peer_with<T, F>(
+    peers: &[std::net::SocketAddr],
+    timeout_seconds: u64,
+    cancellation: Option<&AuthenticationCancellation>,
+    mut probe: F,
+) -> ProviderResult<T>
+where
+    F: FnMut(std::net::SocketAddr, Duration) -> Result<T>,
+{
+    let total_budget = prelogin_discovery_budget(timeout_seconds, peers.len());
+    let deadline = Instant::now() + total_budget;
+    let mut last_error = None;
+    for (index, &peer) in peers.iter().enumerate() {
+        ensure_authentication_active(cancellation)?;
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            break;
+        }
+        let attempt_timeout = per_peer_connect_timeout(remaining, peers.len() - index);
+        match probe(peer, attempt_timeout) {
+            Ok(session) => return Ok(session),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    ErrorKind::GatewayHttp | ErrorKind::GatewayHttpIndeterminate
+                ) =>
+            {
+                last_error = Some(error);
+            }
+            Err(error) => return Err(classify_prelogin_gateway_error(error).into()),
+        }
+    }
+    let error = last_error.unwrap_or_else(|| {
+        Error::classified(
+            ErrorKind::GatewayHttpIndeterminate,
+            "gateway pre-login request timed out across all candidates",
+        )
+    });
+    Err(classify_prelogin_gateway_error(error).into())
+}
+
+fn open_prelogin_discovery_session(
+    base_url: &str,
+    user_agent: &str,
+    timeout_seconds: u64,
+    connector: Option<Arc<GatewayConnectorGeneration>>,
+    trust: Option<&GatewayTlsTrust>,
+    discovery_path: &str,
+    cancellation: Option<&AuthenticationCancellation>,
+) -> ProviderResult<GatewaySession> {
+    let connector = match connector {
+        Some(connector) if connector.resolved_addresses().len() > 1 => connector,
+        single => {
+            let http = build_gateway_session(base_url, user_agent, timeout_seconds, single, trust)
+                .map_err(classify_prelogin_gateway_error)?;
+            let _ = http
+                .request(discovery_path, Method::GET, None)
+                .map_err(classify_prelogin_gateway_error)?;
+            return Ok(http);
+        }
+    };
+    let peers = connector.resolved_addresses().to_vec();
+    select_prelogin_peer_with(&peers, timeout_seconds, cancellation, |peer, timeout| {
+        let candidate = Arc::new(connector.with_preferred_peer(peer)?);
+        let http = build_gateway_session(
+            base_url,
+            user_agent,
+            timeout_seconds,
+            Some(candidate),
+            trust,
+        )?;
+        let _ = http.request_with_timeout(discovery_path, Method::GET, None, timeout)?;
+        Ok(http)
+    })
 }
 
 fn ensure_transport_active(cancellation: Option<&OperationCancellation>) -> Result<()> {
@@ -1039,5 +1135,64 @@ mod tests {
             wrapper_error.to_string(),
             "engine configuration is missing base_url"
         );
+    }
+
+    #[test]
+    fn prelogin_discovery_failover_selects_first_reachable_peer_and_respects_protocol_and_cancel() {
+        let dead: std::net::SocketAddr = "118.143.41.194:443".parse().unwrap();
+        let live: std::net::SocketAddr = "183.234.63.35:443".parse().unwrap();
+        let backup: std::net::SocketAddr = "218.107.35.197:443".parse().unwrap();
+
+        assert_eq!(prelogin_discovery_budget(15, 5), Duration::from_secs(20));
+        assert_eq!(prelogin_discovery_budget(3, 2), Duration::from_secs(3));
+
+        // Dead peer 0 fails over sequentially to live peer 1 without touching peer 2.
+        let mut tried = Vec::new();
+        let selected = select_prelogin_peer_with(&[dead, live, backup], 15, None, |peer, _| {
+            tried.push(peer);
+            if peer == dead {
+                Err(Error::classified(
+                    ErrorKind::GatewayHttpIndeterminate,
+                    "synthetic timeout",
+                ))
+            } else {
+                Ok(peer)
+            }
+        })
+        .unwrap();
+        assert_eq!(selected, live);
+        assert_eq!(tried, vec![dead, live]);
+
+        // Protocol errors (e.g. HTTP 500/403) fail closed without hiding behind fallbacks.
+        let mut tried_proto = Vec::new();
+        let proto_err = Error::from(
+            select_prelogin_peer_with(&[dead, live], 15, None, |peer, _| {
+                tried_proto.push(peer);
+                Err::<(), _>(Error::classified(
+                    ErrorKind::GatewayProtocolInvalid,
+                    "synthetic HTTP 500",
+                ))
+            })
+            .unwrap_err(),
+        );
+        assert_eq!(proto_err.kind(), ErrorKind::AuthenticationProtocolInvalid);
+        assert_eq!(tried_proto, vec![dead]);
+
+        // Cancellation interrupts before probing the next candidate.
+        let cancellation = AuthenticationCancellation::default();
+        let mut tried_cancel = Vec::new();
+        let cancel_err = Error::from(
+            select_prelogin_peer_with(&[dead, live], 15, Some(&cancellation), |peer, _| {
+                tried_cancel.push(peer);
+                cancellation.cancel();
+                Err::<(), _>(Error::classified(
+                    ErrorKind::GatewayHttpIndeterminate,
+                    "synthetic timeout",
+                ))
+            })
+            .unwrap_err(),
+        );
+        assert_eq!(cancel_err.kind(), ErrorKind::Lifecycle);
+        assert_eq!(tried_cancel, vec![dead]);
     }
 }
