@@ -410,16 +410,22 @@ jobs:
           try {
             # NSIS requires /D and _? to be the last argument, without embedded quotes.
             Invoke-HkustInstaller $installer.FullName "/S /currentuser /D=$installDir"
-            node build/verify-package.js (Join-Path $installDir 'resources') win32 x64
-            if ($LASTEXITCODE -ne 0) { throw 'Installed Windows package failed verification' }
-            $guide = Join-Path $installDir 'resources\network-integration.md'
-            Get-FileHash -Algorithm SHA256 -LiteralPath @($installer.FullName, $guide) |
-              ForEach-Object { "$($_.Hash)  $($_.Path)" }
-            Test-HkustLaunch (Join-Path $installDir 'hkustgzconnect.exe')
-          } finally {
-            if (Test-Path -LiteralPath $uninstaller -PathType Leaf) {
+            try {
+              node build/verify-package.js (Join-Path $installDir 'resources') win32 x64
+              if ($LASTEXITCODE -ne 0) { throw 'Installed Windows package failed verification' }
+              $guide = Join-Path $installDir 'resources\network-integration.md'
+              Get-FileHash -Algorithm SHA256 -LiteralPath @($installer.FullName, $guide) |
+                ForEach-Object { "$($_.Hash)  $($_.Path)" }
+              Test-HkustLaunch (Join-Path $installDir 'hkustgzconnect.exe')
+            } finally {
+              node build/verify-package.js --windows-uninstall before $installDir
+              if ($LASTEXITCODE -ne 0) { throw 'Windows uninstaller is missing or invalid' }
+              # Run in place so WaitForExit observes the actual uninstaller.
               Invoke-HkustInstaller $uninstaller "/S _?=$installDir"
+              node build/verify-package.js --windows-uninstall after $installDir
+              if ($LASTEXITCODE -ne 0) { throw 'Windows uninstall left application files' }
             }
+          } finally {
             if (Test-Path -LiteralPath $installDir) {
               Remove-Item -LiteralPath $installDir -Recurse -Force
             }
@@ -466,9 +472,10 @@ jobs:
           sudo chmod 4755 "$sandbox_helper"
           test "$(stat -c '%u:%g:%a' "$sandbox_helper")" = "0:0:4755"
           set +e
-          timeout --kill-after=2s 3s xvfb-run -a env \
+          # Keep timeout in control of the entire process group. Map every early exit to 1.
+          xvfb-run -a timeout --kill-after=2s 3s env \
             HKUSTGZ_USER_DATA_DIR="$smoke_profile" \
-            release/linux-unpacked/hkustgzconnect \
+            bash -c 'set +e; trap : TERM; "$@"; exit 1' smoke release/linux-unpacked/hkustgzconnect \
             >"$smoke_profile/stdout.log" 2>"$smoke_profile/stderr.log"
           smoke_status=$?
           set -e
@@ -543,7 +550,7 @@ jobs:
           status=0
           xvfb-run -a timeout --kill-after=2s 3s env \
             HKUSTGZ_USER_DATA_DIR="$profile/user-data" APPDIR="$volume" APPIMAGE="$image" \
-            "$volume/AppRun" >"$profile/launch.log" 2>&1 || status=$?
+            bash -c 'set +e; trap : TERM; "$@"; exit 1' smoke "$volume/AppRun" >"$profile/launch.log" 2>&1 || status=$?
           if [ "$status" -ne 124 ]; then
             echo "Mounted AppImage exited during launch smoke ($status)" >&2
             tail -n 120 "$profile/launch.log" >&2

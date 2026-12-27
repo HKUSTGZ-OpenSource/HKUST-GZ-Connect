@@ -292,6 +292,23 @@ function assertNoTestOnlyEngineMarker(executable) {
   }
 }
 
+function assertWindowsUninstall(root, phase) {
+  const inspect = name => fs.lstatSync(path.join(root, name), { throwIfNoEntry: false });
+  const directory = inspect('.');
+  if (directory && !directory.isDirectory()) throw new Error('invalid Windows install directory');
+  if (phase === 'before') {
+    const file = inspect('Uninstall hkustgzconnect.exe');
+    if (!file?.isFile() || !file.size || file.nlink !== 1) {
+      throw new Error('missing or invalid Windows uninstaller');
+    }
+    return;
+  }
+  if (phase !== 'after') throw new Error('unknown Windows uninstall check');
+  for (const name of ['hkustgzconnect.exe', 'resources/app.asar']) {
+    if (inspect(name)) throw new Error(name + ' remains after uninstall');
+  }
+}
+
 function parseArguments(argv) {
   const positional = [];
   let requireAppleSignature = false;
@@ -725,6 +742,7 @@ module.exports = {
   assertNoTestOnlyNativeResources,
   assertNoTestOnlyPackageEntries,
   assertRequiredPackageEntries,
+  assertWindowsUninstall,
   parseArguments,
   parseMachODylibDependencies,
   readMacSignature,
@@ -734,5 +752,10 @@ module.exports = {
 };
 
 if (require.main === module) {
-  process.stdout.write(`${verifyPackage(parseArguments(process.argv.slice(2)))}\n`);
+  const args = process.argv.slice(2);
+  if (args[0] === '--windows-uninstall' && args.length === 3) {
+    assertWindowsUninstall(args[2], args[1]);
+  } else {
+    process.stdout.write(`${verifyPackage(parseArguments(args))}\n`);
+  }
 }

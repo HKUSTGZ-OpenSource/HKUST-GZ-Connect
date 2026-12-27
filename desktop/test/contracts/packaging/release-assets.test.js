@@ -270,7 +270,7 @@ test('release builds strictly verify macOS signatures and smoke-test unpacked ap
   assert.match(workflow, /smoke_app release\/mac\/hkustgzconnect\.app x64/u);
   assert.doesNotMatch(workflow, /launch smoke skipped/u);
   assert.match(workflow, /softwareupdate --install-rosetta --agree-to-license/u);
-  assert.match(workflow, /timeout --kill-after=2s 3s xvfb-run -a/u);
+  assert.equal(workflow.match(/xvfb-run -a timeout --kill-after=2s 3s env/gu)?.length, 2);
   assert.match(workflow, /HKUSTGZ_USER_DATA_DIR/u);
 });
 
@@ -312,6 +312,41 @@ test('release jobs verify and launch the final four installers before uploading 
     assert.match(run, /network-integration\.md/u);
     assert.match(run, /shasum -a 256|sha256sum|Get-FileHash/u);
   }
+});
+
+test('only the Linux launch deadline may return 124', { skip: process.platform !== 'linux' }, () => {
+  const { spawnSync } = require('node:child_process');
+  const steps = yaml.load(workflow).jobs.build.steps;
+  const wrappers = ['Smoke-test packaged Linux application', 'Verify and launch the mounted AppImage'].map(name => {
+    const run = steps.find(step => step.name === name).run;
+    assert.match(run, /xvfb-run -a timeout --kill-after=2s 3s env/u);
+    assert.match(run, /-ne 124/u);
+    const wrapper = run.match(/bash -c '([^']+)' smoke /u);
+    assert.ok(wrapper, name);
+    return wrapper[1];
+  });
+  assert.equal(wrappers[0], wrappers[1]);
+  for (const [command, expected] of [['exit 0', 1], ['exit 1', 1], ['exit 124', 1], ['exec sleep 10', 124]]) {
+    const result = spawnSync('timeout', [
+      '--kill-after=2s', '3s', 'bash', '-e', '-c', wrappers[0], 'smoke', 'bash', '-c', command,
+    ], { timeout: 8000 });
+    assert.ifError(result.error);
+    assert.equal(result.status, expected, command);
+  }
+});
+
+test('Windows uninstall evidence is checked before fallback cleanup', () => {
+  const step = yaml.load(workflow).jobs.build.steps.find(s => s.name === 'Smoke-test packaged Windows application');
+  const before = step.run.indexOf('node build/verify-package.js --windows-uninstall before $installDir');
+  const uninstall = step.run.indexOf('Invoke-HkustInstaller $uninstaller "/S _?=$installDir"');
+  const after = step.run.indexOf('node build/verify-package.js --windows-uninstall after $installDir');
+  const cleanup = step.run.indexOf('Remove-Item -LiteralPath $installDir');
+  assert.ok(before > 0 && before < uninstall && uninstall < after && after < cleanup);
+  for (const body of [step.run.slice(before, uninstall), step.run.slice(after, cleanup)]) {
+    assert.match(body, /if \(\$LASTEXITCODE -ne 0\) \{ throw /u);
+  }
+  assert.match(step.run.slice(after, cleanup), /\} finally \{/u);
+  assert.doesNotMatch(step.run, /if \(Test-Path -LiteralPath \$uninstaller/u);
 });
 
 test('macOS native release binaries cannot depend on Homebrew libraries', () => {
