@@ -128,8 +128,10 @@ class ConnectionTelemetryCoordinator {
   }
 
   current(generation) {
-    return this.probeController !== null && this.generation === generation && this.isConnected() &&
-      this.isEngineCurrent(generation, this.contextToken);
+    const controller = this.probeController;
+    const token = this.contextToken;
+    return controller !== null && this.generation === generation && this.isConnected() &&
+      this.isEngineCurrent(generation, token) && controller === this.probeController;
   }
 
   start(generation, contextToken) {

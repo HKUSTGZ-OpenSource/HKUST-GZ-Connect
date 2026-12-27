@@ -54,8 +54,9 @@ class TelemetryService {
   }
 
   current(runId, generation) {
-    return runId === this.runId && generation === this.generation &&
-      (typeof this.isGenerationCurrent !== 'function' || this.isGenerationCurrent(generation));
+    if (runId !== this.runId || generation !== this.generation) return false;
+    if (typeof this.isGenerationCurrent === 'function' && !this.isGenerationCurrent(generation)) return false;
+    return runId === this.runId;
   }
 
   start(generation) {
@@ -139,6 +140,7 @@ class TelemetryService {
     try {
       const visible = Boolean(this.isVisible());
       const timestamp = this.now();
+      if (this.busy !== busyRecord) return;
       // Process enumeration is a user-facing control-tower feature. Stop it
       // entirely while the window is hidden instead of polling from the tray.
       if (visible && typeof this.collectApps === 'function' &&

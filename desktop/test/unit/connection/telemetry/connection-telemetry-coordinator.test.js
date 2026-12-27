@@ -274,3 +274,21 @@ test('a recovery notification that retires the run cannot launch a reconnect', a
   await coordinator.checkHealth(1);
   assert.deepEqual(calls, []);
 });
+
+test('a context check cannot lend a replacement controller to retired health work', async () => {
+  let replace = true;
+  let probes = 0;
+  const { coordinator } = fixture({
+    isEngineCurrent: () => {
+      if (replace) { replace = false; coordinator.start(1, {}); }
+      return true;
+    },
+    runHealthRound: async () => { probes++; return { kind: 'healthy' }; },
+  });
+  coordinator.start(1, CONTEXT_TOKEN);
+  assert.equal(await coordinator.checkHealth(1), undefined);
+  assert.equal(probes, 0);
+  assert.equal((await coordinator.checkHealth(1)).kind, 'healthy');
+  assert.equal(probes, 1);
+  coordinator.stop();
+});

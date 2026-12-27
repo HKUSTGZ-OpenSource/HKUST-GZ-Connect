@@ -264,3 +264,18 @@ test('success received while cancelling a probe cannot count as pre-deadline evi
   assert.equal(result.kind, 'tunnel-failure');
   assert.equal(result.deadlineExpired, true);
 });
+
+test('retirement during deadline allocation prevents probes from opening', async () => {
+  const owner = new AbortController();
+  let probes = 0;
+  const result = await runConcurrentHealthRound({
+    generation: 7, signal: owner.signal, isGenerationCurrent: () => true,
+    targets, proxyPort: 6180, timeoutMs: 12000,
+    probe: () => { probes++; return true; },
+    setTimeoutFn: () => { owner.abort(); return {}; },
+    clearTimeoutFn: () => {},
+  });
+  assert.equal(result.kind, 'stale');
+  assert.equal(probes, 0);
+  assert.equal(getEventListeners(owner.signal, 'abort').length, 0);
+});

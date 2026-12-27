@@ -13,7 +13,9 @@ function healthDeadline(signal, setTimeoutFn, clearTimeoutFn, timeoutMs) {
   };
   const timer = setTimeoutFn(cancel, Math.max(1, timeoutMs));
   timer?.unref?.();
-  signal?.addEventListener('abort', cancel, { once: true });
+  // Timer setup may retire the owner before the listener is attached.
+  if (signal?.aborted) cancel();
+  else signal?.addEventListener('abort', cancel, { once: true });
   return {
     cancel,
     promise,

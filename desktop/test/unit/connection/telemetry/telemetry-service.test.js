@@ -277,3 +277,27 @@ test('health emission errors are reported once and release the active collector'
   assert.equal(service.healthInFlight, null);
   service.stop();
 });
+
+test('restart during the first generation, visibility or clock check retires the old pump', async () => {
+  for (const hook of ['generation', 'visibility', 'clock']) {
+    const launches = [];
+    let replaced = false;
+    const restart = phase => {
+      if (replaced || phase !== hook) return;
+      replaced = true;
+      service.start(2);
+    };
+    const service = new TelemetryService({
+      isGenerationCurrent: () => { restart('generation'); return true; },
+      isVisible: () => { restart('visibility'); return false; },
+      now: () => { restart('clock'); return 1; },
+      collectLatency: generation => { launches.push(generation); return 5; },
+      setTimeoutFn: () => ({}),
+      clearTimeoutFn: () => {},
+    });
+    service.start(1);
+    await flush();
+    service.stop();
+    assert.deepEqual(launches, [2], hook);
+  }
+});
