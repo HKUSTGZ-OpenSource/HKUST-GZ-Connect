@@ -4,7 +4,7 @@
 - Authority: project maintainer
 - Baseline: `main@15738338ff2a280300b66e98a1823659f24630a4`
 - Started: 2026-09-04
-- Last verified: 2026-12-12 (source ownership and issue scope)
+- Last verified: 2026-12-27 (M2 Browser ownership on main)
 - Development main at handoff baseline: `e6dfca371ad5e910858832dea8dcd783a1fa020f`
 - Post-baseline code integration: `771f2ac14a2fa05b350efc0219c3d2b779a93689` (#289 closes #273)
 - Historical 2026-11-07 runtime checkpoint: `v2.0.6` / `main@541091d7422132a98e0eca534f58e80c4f0fe931`
@@ -34,7 +34,15 @@ high-risk rules. No instruction file is treated as a substitute for review or te
   cross-platform artifacts.
 - User data and installed application state are outside repository-governance migrations.
 
-## Current findings — 2026-12-12
+## Current findings — 2026-12-27
+
+At `main@bbe403eedbc131cb18abd4e9c092d068d4e775f9`, the Campus Browser meets the
+[M2 ownership and lifecycle criteria](docs/architecture/modularization-plan.md#m2-exit-evidence)
+for #80. M1/#79, M5/#83 and the overall goal #60 remain open. The M2 review covers this
+source tree only. Release approval, live campus access and the newer browser changes in #394
+require separate verification.
+
+## Historical findings — 2026-12-12
 
 At `main@2a8c16ced6f353005c2a12baa5d1257c365b3997`, #353 and #354 integrated the
 reviewed change queue. #355 tightened browser session retirement. #356 consolidated workspace

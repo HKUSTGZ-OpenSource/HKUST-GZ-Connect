@@ -1,8 +1,8 @@
 # Modularization plan
 
-- Status: Active execution plan; M3/M4 source outcomes completed, M1/M2/M5 open
+- Status: Active execution plan. M2/M3/M4 source outcomes completed, M1/M5 open
 - Owner: architecture maintainers
-- Last verified: 2026-10-13 (`main@d14e10e78756678f73f1120ab086cbe7ccb5be26`)
+- Last verified: 2026-12-27 (M2 at `main@bbe403eedbc131cb18abd4e9c092d068d4e775f9`)
 - Applies to: development `main` after published 2.0.4; merged source is not a new release
 - Supersedes: ad-hoc file-by-file extraction without an ownership receipt
 
@@ -20,18 +20,20 @@ exhausted: Main has 36 direct dependencies, 170 transitive dependencies and 1,71
 Renderer has 563 lines. At that baseline, the gate could not see the main Renderer page's ordered
 global-script graph; #110 later added a static boundary policy for new changes.
 
-At the verification commit, Renderer `app.js` is 420 lines, Campus Browser 751 source lines
+At the 2026-10-13 checkpoint (`d14e10e78756678f73f1120ab086cbe7ccb5be26`),
+Renderer `app.js` was 420 lines, Campus Browser 751 source lines
 (592 root-class lines),
 Desktop Main 662 (20 direct / 35 effective / 170 transitive dependencies) and
 `ec-engine.rs` 498. M3's [whole-root receipt](../engineering/desktop-main-m3-exit.md)
-accepts its source outcome; M4/#82 is closed through #148. M1/M2/M5 remain open.
+accepts its source outcome. M4/#82 closed through #148. M1/M2/M5 were open at that checkpoint.
 Counts are debt evidence, not a substitute for ownership/lifecycle gates.
 Per-wave size counts below are historical extraction receipts, not competing current totals.
 All three M3 numerical stages and semantic/platform criteria are met at the receipt checkpoint.
-Current static-JS debt inventory/cap is 89 (90 at the earlier M3 checkpoint), and the frozen legacy Renderer list has 24 files.
-The [current convergence checkpoint](../engineering/2026-10-13-convergence-checkpoint.md)
-records the latest release/source evidence and outstanding M1/M2/M5 requirements. A sub-600-line
-Browser root class does not by itself establish independent lifecycle ownership or whole-module completion.
+The [October checkpoint](../engineering/2026-10-13-convergence-checkpoint.md) recorded a static-JS
+inventory and cap of 89 (90 at the earlier M3 checkpoint) and 24 frozen legacy Renderer files.
+
+On 2026-12-27, the [M2 exit review](#m2-exit-evidence) confirmed Browser ownership on
+`main@bbe403e`. M1 and M5 remain open.
 
 Primary concurrency hot spots:
 
@@ -105,6 +107,9 @@ Exit:
 - `app.js` is a bootstrap rather than a feature implementation.
 
 ## Wave M2 — Campus Browser ownership
+
+The following extraction records describe each step at the time it landed. See the
+[M2 exit evidence](#m2-exit-evidence) for the later review of the complete Browser.
 
 The [download owner](browser-download-owner.md) from #112 and its
 [native timing/context retirement](../engineering/native-browser-downloads.md) from #113 are
@@ -239,6 +244,26 @@ the M2 exit audit, not a new numerical extraction: accepted Session activation c
 readiness after a vetoed Browser close. Coordination generation/context fences now retire the
 old completion without cancelling independently owned Session IO. The unused alternate Root
 refresh entry is retired; Root757->751/class598->592. Whole-M2 acceptance remains pending.
+
+### M2 exit evidence
+
+On 2026-12-27, #80 met its source criteria at `main@bbe403eedbc131cb18abd4e9c092d068d4e775f9`.
+`CampusBrowser` composes owners for window and tab lifetimes, shared Session, navigation,
+routing, certificates, credentials and MFA popups, downloads, toolbar and workspace.
+The [class-size check](../../desktop/test/unit/browser/session/browser-owner-ceiling.test.js)
+covers 29 Browser classes. The largest spans 592 lines against the unchanged limit of 600.
+
+On this commit, 576 Browser tests, 63 portal and integration tests and eight offline Electron
+scenarios passed on Linux. The scenarios covered tab retirement, toolbar, native downloads,
+ordinary and popup MFA, strict proxy authentication, session expiry and repeated tab creation.
+The merged #379 head `1e78ebeea21bca61e418df7fde736dde1013551e` had the same Git tree and
+passed all seven required checks. The [post-merge Electron job](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/actions/runs/52054239949/job/160952239633)
+was cancelled before its tests ran.
+
+Linux and the [matching macOS job](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/actions/runs/52054231670/job/160952142440)
+each completed 100 timed switches and 30 create-close cycles, retiring all 50 views. Switch
+p95 was 9.1 ms on Linux and 151.6 ms on macOS. The latter passed the 250 ms guard but missed
+the 100 ms product target. This review excludes later PRs, live campus use and release approval.
 
 ## Wave M3 — Desktop Main composition
 
