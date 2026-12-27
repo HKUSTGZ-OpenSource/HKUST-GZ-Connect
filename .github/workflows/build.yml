@@ -491,15 +491,14 @@ jobs:
           sudo chmod 4755 "$sandbox_helper"
           test "$(stat -c '%u:%g:%a' "$sandbox_helper")" = "0:0:4755"
           set +e
-          # Keep timeout in control of the entire process group. Map every early exit to 1.
-          xvfb-run -a timeout --kill-after=2s 3s env \
+          xvfb-run -a env \
             HKUSTGZ_USER_DATA_DIR="$smoke_profile" \
-            bash -c 'set +e; trap : TERM; "$@"; exit 1' smoke release/linux-unpacked/hkustgzconnect \
+            node build/smoke-linux-launch.js release/linux-unpacked/hkustgzconnect \
             >"$smoke_profile/stdout.log" 2>"$smoke_profile/stderr.log"
           smoke_status=$?
           set -e
-          if [ "$smoke_status" -ne 124 ]; then
-            echo "packaged Linux application exited during launch smoke (${smoke_status})" >&2
+          if [ "$smoke_status" -ne 0 ]; then
+            echo "packaged Linux application failed launch smoke (${smoke_status})" >&2
             echo "--- packaged Linux stdout (tail) ---" >&2
             tail -n 80 "$smoke_profile/stdout.log" >&2 || true
             echo "--- packaged Linux stderr (tail) ---" >&2
@@ -567,11 +566,11 @@ jobs:
           fi
           mkdir -m 700 "$profile/user-data"
           status=0
-          xvfb-run -a timeout --kill-after=2s 3s env \
+          xvfb-run -a env \
             HKUSTGZ_USER_DATA_DIR="$profile/user-data" APPDIR="$volume" APPIMAGE="$image" \
-            bash -c 'set +e; trap : TERM; "$@"; exit 1' smoke "$volume/AppRun" >"$profile/launch.log" 2>&1 || status=$?
-          if [ "$status" -ne 124 ]; then
-            echo "Mounted AppImage exited during launch smoke ($status)" >&2
+            node build/smoke-linux-launch.js "$volume/AppRun" >"$profile/launch.log" 2>&1 || status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "Mounted AppImage failed launch smoke ($status)" >&2
             tail -n 120 "$profile/launch.log" >&2
             exit 1
           fi
