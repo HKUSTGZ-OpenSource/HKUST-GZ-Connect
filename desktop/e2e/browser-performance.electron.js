@@ -167,19 +167,27 @@ function toolbarSwitchRoundTrip(browser, tabId) {
   // The duration starts in the sandboxed toolbar immediately before its typed
   // IPC command and ends only after the returned state has rendered the new
   // active tab. This includes IPC, CampusBrowser.switchTab/layout, the 20-tab
-  // state projection, and renderer DOM replacement—not just a direct method
-  // call in the main process.
+  // state projection, and renderer DOM updates.
   return browser.window.webContents.executeJavaScript(`(() => new Promise((resolve, reject) => {
     const target = ${JSON.stringify(String(tabId))};
     const startedAt = performance.now();
     let timeout = null;
-    const active = () => document.querySelector('.tab.active')?.dataset.tabId === target;
-    const observer = new MutationObserver(() => {
-      if (!active()) return;
+    const previous = document.querySelector('.tab.active');
+    const button = document.querySelector('.tab[data-tab-id="' + target + '"]');
+    const checkSelection = () => {
+      const selected = document.querySelector('.tab.active');
+      if (selected?.dataset.tabId !== target) return;
       observer.disconnect();
       clearTimeout(timeout);
+      if (selected !== button || !previous?.isConnected ||
+          selected.getAttribute('aria-selected') !== 'true' ||
+          previous.getAttribute('aria-selected') !== 'false') {
+        reject(new Error('toolbar replaced a tab or lost accessible selection for ' + target));
+        return;
+      }
       resolve(performance.now() - startedAt);
-    });
+    };
+    const observer = new MutationObserver(checkSelection);
     observer.observe(document.getElementById('tabs'), {
       attributes: true,
       attributeFilter: ['aria-selected', 'class'],
@@ -196,11 +204,7 @@ function toolbarSwitchRoundTrip(browser, tabId) {
       reject(new Error('sandbox toolbar rejected switch-tab ' + target));
       return;
     }
-    if (active()) {
-      observer.disconnect();
-      clearTimeout(timeout);
-      resolve(performance.now() - startedAt);
-    }
+    checkSelection();
   }))()`);
 }
 
@@ -213,14 +217,20 @@ function nextDifferentTabId(tabIds, iteration, currentId) {
 }
 
 async function settleOnErrorPage(tab, expectedUrl) {
+  // Electron clears view.webContents during destruction, including when the
+  // watchdog exits while this wait is outstanding.
+  const contents = tab.view.webContents;
   await waitForMain(
-    () => !tab.view.webContents.isDestroyed() &&
-      tab.failedUrl === expectedUrl &&
-      tab.loading === false &&
-      tab.slowTimer === null &&
-      tab.view.webContents.getURL().startsWith('data:text/html'),
+    () => {
+      if (!contents || contents.isDestroyed() || tab.view.webContents !== contents) {
+        throw new Error(`offline tab ${tab.id} lost its WebContents before settlement`);
+      }
+      return tab.failedUrl === expectedUrl && tab.loading === false &&
+        tab.slowTimer === null && contents.getURL().startsWith('data:text/html');
+    },
     `offline tab ${tab.id} to settle on its local error page`,
   );
+  return contents;
 }
 
 async function createBaselineTabs(browser) {
@@ -268,10 +278,12 @@ async function measureTabSwitches(browser) {
   }
 
   const samples = [];
+  enterStage('switches');
   for (let index = 0; index < SWITCH_SAMPLES; index += 1) {
     const target = nextDifferentTabId(tabIds, index + SWITCH_WARMUPS, browser.activeTabId);
     samples.push(await toolbarSwitchRoundTrip(browser, target));
     assert.equal(browser.activeTabId, target, 'toolbar and main process active tab diverged');
+    progress.switches++;
   }
 
   const p50 = percentile(samples, 0.5);
@@ -306,19 +318,19 @@ async function runSoak(browser, viewTracker, slowTimers, cycles) {
   const slowTimersBefore = slowTimers.scheduled;
 
   for (let index = 0; index < cycles; index += 1) {
+    enterStage('create');
     const url = offlineUrl('soak', index);
     const tab = browser.createTab(url, 'campus');
     assert.ok(tab, `soak cycle ${index + 1} could not create a tab`);
-    await settleOnErrorPage(tab, url);
-    // Electron clears WebContentsView.webContents after destruction. Keep the
-    // real WebContents handle so the close assertion observes the object that
-    // was actually attached, rather than reading the now-empty view property.
-    const contents = tab.view.webContents;
+    enterStage('settle');
+    const contents = await settleOnErrorPage(tab, url);
+    enterStage('destroy');
     assert.equal(browser.closeTab(tab.id), true, `soak cycle ${index + 1} could not close its tab`);
     await waitForMain(
       () => contents.isDestroyed() && viewTracker.live.size === TAB_COUNT,
       `soak cycle ${index + 1} view destruction`,
     );
+    progress.destroyed++;
 
     if ((index + 1) % 25 === 0 || index + 1 === cycles) {
       assert.deepEqual(
@@ -358,6 +370,7 @@ async function runSoak(browser, viewTracker, slowTimers, cycles) {
 async function run() {
   assert.ok(TAB_COUNT < MAX_TABS, 'soak needs one free slot above its baseline tabs');
   await app.whenReady();
+  enterStage('baseline');
 
   const cycles = positiveIntegerFromEnvironment('HKUSTGZ_BROWSER_SOAK_CYCLES', DEFAULT_SOAK_CYCLES);
   const slowTimers = installSlowTimerTracker();
@@ -390,9 +403,11 @@ async function run() {
     assert.equal(viewTracker.live.size, TAB_COUNT);
     assert.equal(slowTimers.live.size, 0, 'baseline tabs left slow-load timers alive');
 
+    enterStage('warmup');
     switchMetrics = await measureTabSwitches(browser);
     soakMetrics = await runSoak(browser, viewTracker, slowTimers, cycles);
     assert.deepEqual(errors, [], `unexpected CampusBrowser errors: ${errors.join('; ')}`);
+    enterStage('cleanup');
   } finally {
     browser.close();
     await waitForMain(
@@ -444,19 +459,45 @@ async function run() {
   writePerformanceReport(report);
 }
 
+// Keep these diagnostic totals independent of the versioned performance report.
+const startedAt = performance.now();
+const progress = { switches: 0, destroyed: 0, stageMs: {} };
+let stage = 'ready', stageStarted = startedAt, timedOut = false;
+function enterStage(next) {
+  const now = performance.now();
+  progress.stageMs[stage] = (progress.stageMs[stage] || 0) + now - stageStarted;
+  stage = next;
+  stageStarted = now;
+}
+function reportProgress() {
+  const current = stage;
+  enterStage('finished');
+  const stageMs = Object.fromEntries(Object.entries(progress.stageMs).map(
+    ([name, value]) => [name, roundMilliseconds(value)],
+  ));
+  process.stderr.write(`browser performance progress: ${JSON.stringify({
+    ...progress, stageMs, current, elapsedMs: roundMilliseconds(stageStarted - startedAt),
+  })}\n`);
+}
 const hardTimeout = setTimeout(() => {
+  timedOut = true;
   process.stderr.write(`browser performance exceeded ${HARD_TIMEOUT_MS}ms hard timeout\n`);
+  reportProgress();
   app.exit(1);
 }, HARD_TIMEOUT_MS);
 hardTimeout.unref?.();
 
 run().then(
   () => {
+    if (timedOut) return;
     clearTimeout(hardTimeout);
+    reportProgress();
     app.quit();
   },
   (error) => {
+    if (timedOut) return;
     clearTimeout(hardTimeout);
+    reportProgress();
     process.stderr.write(`${error.stack || error}\n`);
     app.exit(1);
   },

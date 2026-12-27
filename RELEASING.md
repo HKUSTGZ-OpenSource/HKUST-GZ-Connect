@@ -133,7 +133,9 @@ workflow_dispatch 手动触发）：
   当前架构的Engine/helper，再分别运行`electron-builder --mac dmg --arm64`和
   `electron-builder --mac dmg --x64`（每个架构最多重试3次）；最后用
   `build/verify-package.js`校验两个app包的内容和引擎架构。还要只读挂载两个最终DMG，
-  校验应用并分别在Apple Silicon和Rosetta下启动。
+  校验镜像内的应用，再用 `ditto` 将每个应用复制到独立临时目录。只有正常卸载镜像后，
+  才会复核安装副本的架构、资源和签名，并在 Apple Silicon 上原生启动 arm64 版本，
+  通过 Rosetta 启动 x64 版本。
 - **Windows 作业**：编译引擎后运行 `npm run dist:win`，生成 x64 NSIS
   安装程序。校验并启动解包应用后，在一次性GitHub托管环境中静默安装到独占临时目录，
   校验并启动已安装的应用，随后卸载。
@@ -287,7 +289,10 @@ started manually via workflow_dispatch):
   and `electron-builder --mac dmg --x64` separately (up to three attempts per
   architecture). It then verifies both app bundles and engine architectures
   with `build/verify-package.js`. It mounts both final DMGs read-only, verifies
-  their contents, and launches the arm64 app natively and the x64 app via Rosetta.
+  the app on each image, and copies each app to its own temporary directory
+  with `ditto`. After successfully detaching the image, it rechecks the installed
+  copy’s architecture, resources and signature. It launches the arm64 copy
+  natively on Apple Silicon and the x64 copy through Rosetta.
 - **Windows job**: builds the engine, runs `npm run dist:win` to produce the
   x64 NSIS installer, and verifies and launches the unpacked app. A disposable
   GitHub-hosted runner silently installs the EXE in a private temporary directory,

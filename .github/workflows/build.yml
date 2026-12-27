@@ -298,8 +298,16 @@ jobs:
           smoke_app release/mac/hkustgzconnect.app x64
 
           version="$(node -p "require('./package.json').version")"
-          verify_dmg() (
-            local arch="$1"
+          verify_mac_app() {
+            local app="$1" arch="$2" expected=arm64
+            [[ -d "$app" && ! -L "$app" ]]
+            if [ "$arch" = x64 ]; then expected=x86_64; fi
+            test "$(lipo -archs "$app/Contents/MacOS/hkustgzconnect")" = "$expected"
+            node build/verify-package.js "$app" darwin "$arch"
+            codesign --verify --deep --strict --verbose=2 "$app"
+          }
+          copy_dmg_app() (
+            local arch="$1" installed="$2"
             local dmg="release/hkustgzconnect-${version}-mac-${arch}.dmg"
             local volume mounted=0
             [[ -f "$dmg" && -s "$dmg" && ! -L "$dmg" ]] || {
@@ -321,14 +329,25 @@ jobs:
             hdiutil attach -readonly -nobrowse -mountpoint "$volume" "$dmg"
             mounted=1
             local app="$volume/hkustgzconnect.app"
-            [[ -d "$app" && ! -L "$app" ]]
-            local expected=arm64
-            if [ "$arch" = x64 ]; then expected=x86_64; fi
-            test "$(lipo -archs "$app/Contents/MacOS/hkustgzconnect")" = "$expected"
-            node build/verify-package.js "$app" darwin "$arch"
-            codesign --verify --deep --strict --verbose=2 "$app"
+            verify_mac_app "$app" "$arch"
             shasum -a 256 "$dmg" "$app/Contents/Resources/network-integration.md"
-            smoke_app "$app" "$arch"
+            ditto "$app" "$installed"
+          )
+          verify_dmg() (
+            local arch="$1" install_dir
+            install_dir="$(mktemp -d "${RUNNER_TEMP}/hkustgz-install-${arch}.XXXXXX")"
+            cleanup_install() {
+              case "$install_dir" in
+                "${RUNNER_TEMP}"/hkustgz-install-"${arch}".*) rm -rf -- "$install_dir" ;;
+                *) echo "Unexpected macOS installation directory" >&2; exit 1 ;;
+              esac
+            }
+            trap cleanup_install EXIT
+            local installed="$install_dir/hkustgzconnect.app"
+            # The copy subshell must detach the image before any process opens the installed app.
+            copy_dmg_app "$arch" "$installed"
+            verify_mac_app "$installed" "$arch"
+            smoke_app "$installed" "$arch"
           )
           verify_dmg arm64
           verify_dmg x64
