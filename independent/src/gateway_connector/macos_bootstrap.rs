@@ -162,6 +162,156 @@ fn addresses(reply: &str, host: &str, kind: &str) -> io::Result<Vec<IpAddr>> {
     Ok(items)
 }
 
+fn usable_underlay_resolver(ip: Ipv4Addr) -> bool {
+    let octets = ip.octets();
+    !ip.is_unspecified()
+        && !ip.is_loopback()
+        && !ip.is_multicast()
+        && !ip.is_broadcast()
+        && octets[0] != 0
+        && octets[0] < 240
+        && !(octets[0] == 198 && (18..=19).contains(&octets[1]))
+}
+
+fn discover_selected_physical_resolvers(
+    interface: &str,
+    source: Ipv4Addr,
+    read: impl Fn(&str, &[&str]) -> io::Result<String>,
+) -> Option<Vec<Ipv4Addr>> {
+    if !physical(interface) {
+        return None;
+    }
+    let current: Ipv4Addr = read("/usr/sbin/ipconfig", &["getifaddr", interface])
+        .ok()?
+        .trim()
+        .parse()
+        .ok()?;
+    if current != source {
+        return None;
+    }
+    let lease = read(
+        "/usr/sbin/ipconfig",
+        &["getoption", interface, "domain_name_server"],
+    )
+    .ok()?;
+    let mut resolvers = Vec::new();
+    for word in lease.split_ascii_whitespace() {
+        let Ok(ip) = word.parse::<Ipv4Addr>() else {
+            continue;
+        };
+        if usable_underlay_resolver(ip) && !resolvers.contains(&ip) {
+            resolvers.push(ip);
+            if resolvers.len() == 2 {
+                break;
+            }
+        }
+    }
+    (!resolvers.is_empty()).then_some(resolvers)
+}
+
+fn resolve_selected_physical_with(
+    host: &str,
+    port: u16,
+    interface: &str,
+    source: Ipv4Addr,
+    read: impl Fn(&str, &[&str]) -> io::Result<String>,
+) -> Option<Vec<SocketAddr>> {
+    let resolvers = discover_selected_physical_resolvers(interface, source, &read)?;
+    let source_text = source.to_string();
+    let owner = format!("{host}.");
+    for resolver in resolvers {
+        let server = format!("@{resolver}");
+        let mut reply = read(
+            "/usr/bin/dig",
+            &[
+                "-b",
+                &source_text,
+                &server,
+                &owner,
+                "A",
+                "+notcp",
+                "+time=1",
+                "+tries=1",
+                "+noall",
+                "+comments",
+                "+answer",
+            ],
+        );
+        let needs_tcp = match &reply {
+            Ok(text) => text
+                .lines()
+                .find_map(|l| l.strip_prefix(";; flags: "))
+                .and_then(|l| l.split_once(';'))
+                .is_some_and(|(flags, _)| flags.split_ascii_whitespace().any(|f| f == "tc")),
+            Err(_) => true,
+        };
+        if needs_tcp {
+            reply = read(
+                "/usr/bin/dig",
+                &[
+                    "-b",
+                    &source_text,
+                    &server,
+                    &owner,
+                    "A",
+                    "+tcp",
+                    "+time=1",
+                    "+tries=1",
+                    "+noall",
+                    "+comments",
+                    "+answer",
+                ],
+            );
+        }
+        let Ok(reply) = reply else {
+            continue;
+        };
+        let Ok(ips) = addresses(&reply, host, "A") else {
+            continue;
+        };
+        if ips.is_empty()
+            || !ips
+                .iter()
+                .all(|ip| super::address_scope(*ip) == super::AddressScope::Public)
+        {
+            continue;
+        }
+        // Re-verify the physical interface still holds the bound source address.
+        let confirmed = read("/usr/sbin/ipconfig", &["getifaddr", interface])
+            .ok()
+            .and_then(|value| value.trim().parse::<Ipv4Addr>().ok());
+        if confirmed != Some(source) {
+            return None;
+        }
+        return Some(
+            ips.into_iter()
+                .map(|ip| SocketAddr::new(ip, port))
+                .collect(),
+        );
+    }
+    None
+}
+
+/// Off-campus physical underlay bootstrap: when a physical en* IPv4 underlay is
+/// explicitly selected and not on the reviewed campus split-DNS link, query that
+/// interface's own DHCP DNS bound to its local source address so an external
+/// TUN/proxy DNS override cannot redirect resolution to an unreachable or
+/// Fake-IP peer. Only strictly public IPv4 peers are accepted; any failure
+/// falls back cleanly to system resolution and reviewed fallbacks.
+pub(super) fn resolve_selected_physical(
+    host: &str,
+    port: u16,
+    selected: Option<(&str, IpAddr)>,
+) -> Option<Vec<SocketAddr>> {
+    let (interface, IpAddr::V4(source)) = selected? else {
+        return None;
+    };
+    let deadline = Instant::now() + Duration::from_secs(3);
+    resolve_selected_physical_with(host, port, interface, source, |program, args| {
+        output(program, args, deadline)
+    })
+}
+
 pub(super) fn resolve(
     host: &str,
     port: u16,
@@ -271,5 +421,87 @@ mod tests {
         assert!(physical("en0"));
         assert!(!physical("utun9"));
         assert!(!physical("en0\n-x"));
+    }
+
+    #[test]
+    fn selected_physical_underlay_uses_dhcp_dns_and_accepts_only_public_peers() {
+        let source = Ipv4Addr::new(192, 168, 3, 116);
+        let header = ";; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 1\n;; flags: qr rd ra; QUERY: 1, ANSWER: 1, AUTHORITY: 0";
+        let public_row = "remote.hkust-gz.edu.cn. 300 IN A 218.107.35.197";
+        let peers = resolve_selected_physical_with(
+            "remote.hkust-gz.edu.cn",
+            443,
+            "en0",
+            source,
+            |program, args| match program {
+                "/usr/sbin/ipconfig" if args[0] == "getifaddr" => Ok(source.to_string()),
+                "/usr/sbin/ipconfig" if args[0] == "getoption" => {
+                    Ok("198.18.0.2 127.0.0.1 192.168.3.1".into())
+                }
+                "/usr/bin/dig" => {
+                    assert!(args.contains(&"@192.168.3.1"));
+                    assert!(args.contains(&"-b"));
+                    Ok(format!("{header}\n{public_row}"))
+                }
+                _ => unreachable!(),
+            },
+        )
+        .unwrap();
+        assert_eq!(peers, vec!["218.107.35.197:443".parse().unwrap()]);
+    }
+
+    #[test]
+    fn selected_physical_underlay_retries_tcp_and_ignores_private_or_virtual_links() {
+        let source = Ipv4Addr::new(192, 168, 3, 116);
+        let header = ";; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 1\n;; flags: qr rd ra; QUERY: 1, ANSWER: 1, AUTHORITY: 0";
+        let public_row = "remote.hkust-gz.edu.cn. 300 IN A 218.107.35.197";
+        let tcp_calls = std::cell::Cell::new(0usize);
+        let peers = resolve_selected_physical_with(
+            "remote.hkust-gz.edu.cn",
+            443,
+            "en0",
+            source,
+            |program, args| match program {
+                "/usr/sbin/ipconfig" if args[0] == "getifaddr" => Ok(source.to_string()),
+                "/usr/sbin/ipconfig" if args[0] == "getoption" => Ok("192.168.3.1".into()),
+                "/usr/bin/dig" if args.contains(&"+notcp") => Ok(format!(
+                    "{}\n{public_row}",
+                    header.replace("qr rd", "qr tc rd")
+                )),
+                "/usr/bin/dig" if args.contains(&"+tcp") => {
+                    tcp_calls.set(tcp_calls.get() + 1);
+                    Ok(format!("{header}\n{public_row}"))
+                }
+                _ => unreachable!(),
+            },
+        )
+        .unwrap();
+        assert_eq!(tcp_calls.get(), 1);
+        assert_eq!(peers, vec!["218.107.35.197:443".parse().unwrap()]);
+
+        // Captive-portal private or Fake-IP answers are never accepted here.
+        for non_public in ["10.90.58.3", "192.168.1.1", "198.18.0.10", "127.0.0.1"] {
+            let rejected = resolve_selected_physical_with(
+                "remote.hkust-gz.edu.cn",
+                443,
+                "en0",
+                source,
+                |program, args| match program {
+                    "/usr/sbin/ipconfig" if args[0] == "getifaddr" => Ok(source.to_string()),
+                    "/usr/sbin/ipconfig" if args[0] == "getoption" => Ok("192.168.3.1".into()),
+                    "/usr/bin/dig" => Ok(format!(
+                        "{header}\nremote.hkust-gz.edu.cn. 60 IN A {non_public}"
+                    )),
+                    _ => unreachable!(),
+                },
+            );
+            assert!(rejected.is_none(), "{non_public}");
+        }
+
+        // Virtual interfaces (utun*) are never queried as physical underlays.
+        assert!(
+            discover_selected_physical_resolvers("utun9", source, |_, _| Ok(source.to_string()))
+                .is_none()
+        );
     }
 }
