@@ -293,7 +293,26 @@ test('release jobs verify and launch the final four installers before uploading 
   }
   const mac = smoke('mac', 'Smoke-test packaged macOS application');
   assert.match(mac, /release\/hkustgzconnect-\$\{version\}-mac-\$\{arch\}\.dmg/u);
-  assert.match(mac, /hdiutil attach -readonly -nobrowse[\s\S]*node build\/verify-package\.js "\$app" darwin "\$arch"[\s\S]*smoke_app "\$app" "\$arch"/u);
+  const commands = mac.split('\n').map(line => line.trim()).join('\n');
+  assert.match(mac, /verify_mac_app\(\)[\s\S]*lipo -archs "\$app\/Contents\/MacOS\/hkustgzconnect"/u);
+  assert.ok(commands.includes([
+    'node build/verify-package.js "$app" darwin "$arch"',
+    'codesign --verify --deep --strict --verbose=2 "$app"',
+  ].join('\n')));
+  assert.match(mac, /copy_dmg_app\(\) \([\s\S]*trap cleanup_dmg EXIT\s+hdiutil attach -readonly -nobrowse/u);
+  assert.ok(commands.includes([
+    'verify_mac_app "$app" "$arch"',
+    'shasum -a 256 "$dmg" "$app/Contents/Resources/network-integration.md"',
+    'ditto "$app" "$installed"',
+    ')',
+  ].join('\n')));
+  assert.match(mac, /mktemp -d "\$\{RUNNER_TEMP\}\/hkustgz-install-[\s\S]*trap cleanup_install EXIT/u);
+  assert.ok(commands.includes([
+    'copy_dmg_app "$arch" "$installed"',
+    'verify_mac_app "$installed" "$arch"',
+    'smoke_app "$installed" "$arch"',
+  ].join('\n')));
+  assert.doesNotMatch(mac, /hdiutil detach [^\n]*-force|smoke_app "\$app" "\$arch"/u);
   assert.match(mac, /verify_dmg arm64\s+verify_dmg x64/u);
   assert.match(mac, /hdiutil detach "\$volume"/u);
   const win = smoke('win', 'Smoke-test packaged Windows application');
