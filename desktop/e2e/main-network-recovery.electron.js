@@ -22,17 +22,53 @@ fs.writeFileSync(networkFile, 'online\n');
 app.disableHardwareAcceleration();
 
 const engine = require('../lib/connection/engine/engine-supervisor');
+const { EngineConnectionRuntime } = require('../lib/connection/engine/engine-connection-runtime');
 const originalSchedule = engine.EngineSupervisor.prototype.schedule;
 const delays = [];
 const startedAt = performance.now();
 const elapsedMs = () => Math.round(performance.now() - startedAt);
-const waits = [], retries = [];
+const waits = [], retries = [], children = [];
 let observedState;
 function reportProgress() {
   process.stderr.write(`main network recovery progress: ${JSON.stringify({
-    elapsedMs: elapsedMs(), attempts: attempts(), waits, retries, observedState,
+    elapsedMs: elapsedMs(), attempts: attempts(), waits, retries, children, observedState,
   })}\n`);
 }
+
+// A successful retry callback only hands off a child. Observe its OS lifecycle
+// and Main's accepted hello separately, without reading either pipe or retaining
+// launch parameters, event payloads or errors.
+const startChild = engine.EngineSupervisor.prototype.start;
+engine.EngineSupervisor.prototype.start = function observedStart(request) {
+  const requestedMs = elapsedMs();
+  const started = startChild.call(this, request);
+  const record = { generation: started.generation, requestedMs, returnedMs: elapsedMs(), ok: started.ok };
+  children.push(record);
+  if (children.length > 8) children.shift();
+  if (started.ok) {
+    for (const name of ['spawn', 'error', 'exit', 'close']) {
+      started.child.once(name, () => { record[`${name}Ms`] = elapsedMs(); });
+    }
+  }
+  return started;
+};
+const startRuntime = EngineConnectionRuntime.prototype.start;
+EngineConnectionRuntime.prototype.start = function observedRuntime(stdout) {
+  const record = children.findLast(child => child.ok && child.generation === this.generation);
+  if (record && !this.started) {
+    record.runtimeMs = elapsedMs();
+    const { onDiagnostic, onProtocolTimeout } = this.handlers;
+    this.handlers.onDiagnostic = function (event) {
+      if (event.type === 'hello') record.helloMs = elapsedMs();
+      return onDiagnostic.call(this, event);
+    };
+    this.handlers.onProtocolTimeout = function () {
+      record.timeoutMs = elapsedMs();
+      return onProtocolTimeout.call(this);
+    };
+  }
+  return startRuntime.call(this, stdout);
+};
 engine.EngineSupervisor.prototype.schedule = function acceleratedSchedule(generation, delayMs, callback) {
   delays.push(delayMs);
   // Count accepted timers separately from fired timers. Only record public
@@ -47,6 +83,7 @@ engine.EngineSupervisor.prototype.schedule = function acceleratedSchedule(genera
       retry.returnedMs = elapsedMs();
       retry.ok = result?.ok === true;
       retry.stale = result?.stale === true;
+      if (Number.isSafeInteger(result?.generation)) retry.childGeneration = result.generation;
       return result;
     } catch (error) {
       retry.rejectedMs = elapsedMs();
@@ -74,6 +111,7 @@ async function waitFor(condition, description) {
     }
     await new Promise(resolve => setTimeout(resolve, 25));
   }
+  wait.timedOutMs = elapsedMs();
   throw new Error(`timed out waiting for ${description}`);
 }
 
@@ -165,8 +203,11 @@ run().then(() => {
   app.exit(0);
 }, error => {
   clearTimeout(timeout);
-  process.stderr.write(`${error.stack || error.message}\n`);
-  process.stderr.write(`synthetic attempts=${attempts()} delays=${JSON.stringify(delays)}\n`);
+  const wait = waits.at(-1);
+  const reason = wait?.timedOutMs != null ? `timed out waiting for ${wait.description}`
+    : error?.code === 'ERR_ASSERTION' ? 'assertion failed' : 'operation failed';
+  process.stderr.write(`main network recovery: ${reason}\n`);
+  process.stderr.write(`synthetic attempts=${attempts()} delays=${JSON.stringify(delays.slice(0, 8))}\n`);
   reportProgress();
   app.exit(1);
 });
