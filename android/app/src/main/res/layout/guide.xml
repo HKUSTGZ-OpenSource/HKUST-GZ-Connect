@@ -1,0 +1,36 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/guide_scroll" android:layout_width="match_parent"
+    android:layout_height="wrap_content" android:scrollbarStyle="insideInset"
+    android:importantForAutofill="noExcludeDescendants">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:paddingHorizontal="20dp" android:paddingVertical="16dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center_vertical" android:orientation="horizontal">
+            <TextView style="@style/Title" android:layout_width="0dp" android:layout_weight="1"
+                android:text="@string/guide_title" />
+            <ImageButton android:id="@+id/guide_close" android:layout_width="48dp"
+                android:layout_height="48dp" android:contentDescription="@string/done"
+                android:src="@drawable/close" android:background="?android:attr/selectableItemBackgroundBorderless" />
+        </LinearLayout>
+        <TextView style="@style/Body" android:text="@string/guide_intro"
+            android:layout_marginTop="6dp" android:lineSpacingExtra="2dp" />
+        <LinearLayout android:id="@+id/guide_actions" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="14dp"
+            android:orientation="vertical">
+            <Button style="@style/GuideAction" android:id="@+id/guide_copy"
+                android:text="@string/copy_guide" />
+            <Button style="@style/GuideAction" android:id="@+id/guide_save"
+                android:layout_marginTop="8dp" android:text="@string/export_guide" />
+        </LinearLayout>
+        <Button style="@style/GuideAction" android:id="@+id/guide_notifications"
+            android:layout_marginTop="8dp" android:visibility="gone"
+            android:text="@string/allow_notifications" android:background="?android:attr/selectableItemBackground" />
+        <Button style="@style/GuideAction" android:id="@+id/guide_jump"
+            android:text="@string/guide_jump" android:background="?android:attr/selectableItemBackground" />
+        <TextView style="@style/Body" android:id="@+id/guide_body" android:layout_marginTop="8dp"
+            android:textIsSelectable="true" android:textColor="@color/ink" android:lineSpacingExtra="3dp"
+            android:breakStrategy="simple" android:hyphenationFrequency="none" />
+        <Button style="@style/GuideAction" android:id="@+id/guide_done"
+            android:layout_marginTop="12dp" android:text="@string/done" />
+    </LinearLayout>
+</ScrollView>

@@ -1,0 +1,7 @@
+<resources>
+    <dimen name="brand_size">17sp</dimen>
+    <dimen name="title_size">22sp</dimen>
+    <dimen name="gutter">14dp</dimen>
+    <dimen name="card_padding">16dp</dimen>
+    <dimen name="brand_gap">8dp</dimen>
+</resources>

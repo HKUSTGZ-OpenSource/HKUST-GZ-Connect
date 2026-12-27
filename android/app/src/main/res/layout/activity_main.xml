@@ -1,38 +1,43 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/page" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:fillViewport="true" android:clipToPadding="false" android:background="@color/warm">
+    android:fillViewport="true" android:clipToPadding="true" android:background="@color/warm">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:paddingHorizontal="18dp" android:paddingTop="18dp" android:paddingBottom="24dp"
+        android:paddingHorizontal="@dimen/gutter" android:paddingTop="14dp" android:paddingBottom="24dp"
         android:orientation="vertical">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="horizontal" android:gravity="center_vertical">
-            <ImageView android:layout_width="42dp" android:layout_height="42dp"
+            <ImageView android:layout_width="38dp" android:layout_height="38dp"
                 android:importantForAccessibility="no" android:src="@mipmap/ic_launcher" />
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1" android:orientation="vertical" android:layout_marginStart="12dp">
-                <TextView style="@style/Title" android:text="@string/app_name" />
+                android:layout_weight="1" android:orientation="vertical" android:layout_marginStart="@dimen/brand_gap" android:layout_marginEnd="6dp">
+                <TextView style="@style/Title" android:text="@string/app_name"
+                    android:textSize="@dimen/brand_size" android:hyphenationFrequency="none" />
                 <TextView style="@style/Body" android:text="@string/tagline" android:textSize="13sp" />
             </LinearLayout>
-            <ImageButton android:id="@+id/help" android:layout_width="48dp" android:layout_height="48dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:src="@drawable/help" android:contentDescription="@string/help" />
+            <Button style="@style/GuideAction" android:id="@+id/help" android:layout_width="wrap_content"
+                android:minHeight="48dp" android:minWidth="58dp" android:text="@string/guide_link"
+                android:paddingHorizontal="10dp" android:textSize="14sp" android:drawableStart="@drawable/help"
+                android:drawablePadding="6dp" android:contentDescription="@string/help" />
         </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="20dp" android:padding="20dp" android:background="@drawable/card"
+            android:layout_marginTop="16dp" android:padding="@dimen/card_padding" android:background="@drawable/card"
             android:orientation="vertical">
-            <TextView style="@style/Body" android:textColor="@color/gold" android:text="@string/network" />
+            <TextView style="@style/Body" android:id="@+id/network" android:textColor="@color/gold"
+                android:text="@string/network" android:gravity="center_vertical"
+                android:drawableStart="@drawable/indicator" android:drawablePadding="8dp" />
             <TextView style="@style/Title" android:id="@+id/phase" android:layout_marginTop="4dp"
-                android:textColor="@color/white" android:textSize="28sp" android:accessibilityLiveRegion="polite" />
+                android:textColor="@color/white" android:textSize="@dimen/title_size" android:hyphenationFrequency="none" android:accessibilityLiveRegion="polite" />
             <TextView style="@style/Body" android:id="@+id/detail" android:layout_marginTop="8dp"
                 android:textColor="#EAF0FC" android:lineSpacingExtra="3dp" android:accessibilityLiveRegion="polite" />
             <Button android:id="@+id/connection" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:layout_marginTop="18dp"
+                android:layout_height="wrap_content" android:layout_marginTop="15dp"
                 android:background="@drawable/action" android:textColor="@color/navy"
                 android:padding="14dp" android:minHeight="52dp" android:textSize="17sp"
                 android:textAllCaps="false" android:singleLine="false" android:stateListAnimator="@null" />
         </LinearLayout>
-        <TextView style="@style/Title" android:layout_marginTop="23dp" android:text="@string/services" />
+        <TextView style="@style/Title" android:layout_marginTop="20dp" android:text="@string/services" />
         <EditText style="@style/Field" android:id="@+id/search" android:hint="@string/search"
+            android:drawableStart="@drawable/search" android:drawablePadding="9dp"
             android:inputType="textNoSuggestions" android:imeOptions="actionSearch|flagNoPersonalizedLearning"
             android:maxLength="100" />
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"

@@ -1,6 +1,7 @@
 package org.hkustgz.connect;
 
 import android.Manifest;
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
@@ -13,14 +14,14 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.WindowInsets;
+import android.view.accessibility.AccessibilityManager;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.Button;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.IOException;
-import java.io.OutputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -30,7 +31,7 @@ public final class MainActivity extends Activity implements CampusConnection.Lis
     private TextView phase;
     private TextView detail;
     private Button action;
-    private ServiceCatalog catalog;
+    private GuideDocument guide;
     private AlertDialog dialog;
     private boolean awaitingConsent;
     private boolean exporting;
@@ -50,7 +51,7 @@ public final class MainActivity extends Activity implements CampusConnection.Lis
             if (CampusConnection.snapshot().phase == CampusConnection.Phase.IDLE) askConsent();
             else CampusConnection.disconnect(this);
         });
-        catalog = new ServiceCatalog(this, this::askConsent);
+        new ServiceCatalog(this, this::askConsent);
     }
 
     private void fitWindow() {
@@ -119,15 +120,32 @@ public final class MainActivity extends Activity implements CampusConnection.Lis
                 explanation = R.string.wait_detail;
                 command = R.string.cancel;
         }
-        phase.setText(title);
+        updateTitle(title, snapshot.phase == CampusConnection.Phase.CONNECTED);
         String message = getString(explanation);
         if (snapshot.cleanupUnconfirmed && snapshot.phase == CampusConnection.Phase.IDLE) {
             message = (snapshot.failure == CampusConnection.Failure.NONE ? "" : message + "\n")
                     + getString(R.string.cleanup_warning);
         }
-        detail.setText(message);
-        action.setText(command);
+        if (!message.contentEquals(detail.getText())) detail.setText(message);
+        if (!getString(command).contentEquals(action.getText())) action.setText(command);
         action.setEnabled(!awaitingConsent && snapshot.phase != CampusConnection.Phase.STOPPING);
+    }
+
+    private void updateTitle(int title, boolean connected) {
+        findViewById(R.id.network).setActivated(connected);
+        String next = getString(title);
+        if (next.contentEquals(phase.getText())) return;
+        boolean changed = phase.length() != 0;
+        phase.animate().cancel();
+        phase.setTranslationY(0);
+        phase.setAlpha(1);
+        phase.setText(next);
+        if (!changed || !phase.isShown() || !ValueAnimator.areAnimatorsEnabled()
+                || getSystemService(AccessibilityManager.class).isTouchExplorationEnabled()) return;
+        phase.setAlpha(0.84f);
+        phase.setTranslationY(3f * getResources().getDisplayMetrics().density);
+        phase.animate().alpha(1f).translationY(0f).setDuration(140)
+                .setInterpolator(new DecelerateInterpolator()).start();
     }
 
     private int failureMessage(CampusConnection.Failure failure) {
@@ -185,17 +203,22 @@ public final class MainActivity extends Activity implements CampusConnection.Lis
         toast(R.string.consent_denied);
     }
 
+    private GuideDocument document() throws IOException {
+        if (guide == null) guide = GuideDocument.read(this);
+        return guide;
+    }
+
     private void showGuide() {
-        AlertDialog.Builder guide = new AlertDialog.Builder(this)
-                .setTitle(R.string.guide_title).setMessage(R.string.guide_text)
-                .setPositiveButton(R.string.done, null)
-                .setNegativeButton(R.string.export_guide, (d, b) -> chooseFile());
+        Runnable notify = null;
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED) {
-            guide.setNeutralButton(R.string.allow_notifications, (d, b) ->
-                    requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, NOTIFICATIONS));
+            notify = () -> requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, NOTIFICATIONS);
         }
-        dialog = guide.show();
+        try {
+            dialog = GuidePanel.show(this, document(), this::chooseFile, notify);
+        } catch (IOException unavailable) {
+            toast(R.string.guide_unavailable);
+        }
     }
 
     @Override public void onRequestPermissionsResult(int request, String[] names, int[] grants) {
@@ -206,10 +229,8 @@ public final class MainActivity extends Activity implements CampusConnection.Lis
 
     private void chooseFile() {
         if (exporting) return;
-        Intent picker = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                .setType("text/plain").putExtra(Intent.EXTRA_TITLE, "HKUSTGZ-Connect-guide.txt");
         try {
-            startActivityForResult(picker, EXPORT);
+            startActivityForResult(GuideDocument.destination(), EXPORT);
         } catch (ActivityNotFoundException | SecurityException unavailable) {
             toast(R.string.export_failed);
         }
@@ -230,13 +251,19 @@ public final class MainActivity extends Activity implements CampusConnection.Lis
     }
 
     private void exportGuide(Uri location) {
+        GuideDocument source;
+        try {
+            // Android may recreate the activity while its document picker is open.
+            source = document();
+        } catch (IOException unavailable) {
+            toast(R.string.guide_unavailable);
+            return;
+        }
         exporting = true;
-        byte[] guide = catalog.guide().getBytes(StandardCharsets.UTF_8);
         exports.execute(() -> {
-            boolean saved = false;
-            try (OutputStream output = getContentResolver().openOutputStream(location, "wt")) {
-                if (output == null) throw new IOException();
-                output.write(guide);
+            boolean saved;
+            try {
+                source.save(getContentResolver(), location);
                 saved = true;
             } catch (IOException | RuntimeException unavailable) {
                 saved = false;
