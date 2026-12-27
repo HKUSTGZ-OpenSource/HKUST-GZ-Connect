@@ -13,6 +13,8 @@ const FIRST_EPHEMERAL_PORT: u16 = 49_152;
 const LAST_EPHEMERAL_PORT: u16 = 65_535;
 const TCP_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const SHUTDOWN_POLL_INTERVAL: Duration = Duration::from_millis(10);
+const MAX_TX_BATCH_PACKETS: usize = 16;
+const MAX_TX_BATCH_BYTES: usize = 32 * 1024;
 
 enum NetstackTransportShutdown {
     DataPlane(DataPlaneShutdown),
@@ -72,25 +74,28 @@ impl VirtualNetstack {
             assigned_address,
             NetstackTransportShutdown::DataPlane(data_plane_shutdown),
             lease,
-            move |packet| sender.send_ipv4(packet),
-            move || receiver.receive_ipv4(),
+            move |packets| sender.send_ipv4_batch(packets),
+            move |emit| {
+                let packet = receiver.receive_ipv4_slice()?;
+                emit(packet);
+                Ok(())
+            },
             mtu,
         )
     }
 
-    fn start_from_packet_io<L, S, R, P>(
+    fn start_from_packet_io<L, S, R>(
         assigned_address: Ipv4Addr,
         transport_shutdown: NetstackTransportShutdown,
         lease: L,
-        mut send_ipv4: S,
-        mut receive_ipv4: R,
+        mut send_ipv4_batch: S,
+        mut receive_ipv4_into: R,
         mtu: usize,
     ) -> Result<Self>
     where
         L: Send + 'static,
-        S: FnMut(&[u8]) -> Result<()> + Send + 'static,
-        R: FnMut() -> Result<P> + Send + 'static,
-        P: AsRef<[u8]> + Send + 'static,
+        S: FnMut(&[&[u8]]) -> Result<()> + Send + 'static,
+        R: FnMut(&mut dyn FnMut(&[u8])) -> Result<()> + Send + 'static,
     {
         let config = ts_netstack_smoltcp::netcore::Config {
             command_channel_capacity: Some(256),
@@ -133,17 +138,14 @@ impl VirtualNetstack {
         let receive_bridge = std::thread::spawn(move || {
             let _lease = lease;
             loop {
-                match receive_ipv4() {
-                    Ok(packet) => tx.send(packet.as_ref()),
-                    Err(error) => {
-                        // The gateway closed or reset the data plane. Record the
-                        // underlying cause so tunnel drops are diagnosable from
-                        // engine.log instead of a bare "disconnected" line.
-                        if !receive_shutdown.load(Ordering::Acquire) {
-                            eprintln!("VPN data plane receive failed: {error}");
-                        }
-                        break;
+                if let Err(error) = receive_ipv4_into(&mut |packet| tx.send(packet)) {
+                    // The gateway closed or reset the data plane. Record the
+                    // underlying cause so tunnel drops are diagnosable from
+                    // engine.log instead of a bare "disconnected" line.
+                    if !receive_shutdown.load(Ordering::Acquire) {
+                        eprintln!("VPN data plane receive failed: {error}");
                     }
+                    break;
                 }
             }
             receive_health.store(false, Ordering::Release);
@@ -151,8 +153,29 @@ impl VirtualNetstack {
         let send_health = Arc::clone(&healthy);
         let send_shutdown = Arc::clone(&shutdown_requested);
         let send_bridge = std::thread::spawn(move || {
-            while let Some(packet) = rx.recv() {
-                if let Err(error) = send_ipv4(&packet) {
+            let mut queued = Vec::with_capacity(MAX_TX_BATCH_PACKETS);
+            while let Some(first) = rx.recv() {
+                queued.clear();
+                let mut batch_bytes = first.len();
+                queued.push(first);
+                // Drain packets already queued in the single-consumer pipe
+                // without waiting for new ones so interactive single-packet
+                // traffic pays zero extra delay while bursts coalesce writes.
+                while queued.len() < MAX_TX_BATCH_PACKETS
+                    && batch_bytes < MAX_TX_BATCH_BYTES
+                    && rx.rx_ready()
+                {
+                    let Some(next) = rx.recv() else {
+                        break;
+                    };
+                    batch_bytes += next.len();
+                    queued.push(next);
+                }
+                let mut slices = [&[][..]; MAX_TX_BATCH_PACKETS];
+                for (slot, packet) in slices.iter_mut().zip(queued.iter()) {
+                    *slot = packet.as_ref();
+                }
+                if let Err(error) = send_ipv4_batch(&slices[..queued.len()]) {
                     if !send_shutdown.load(Ordering::Acquire) {
                         eprintln!("VPN data plane send failed: {error}");
                     }
@@ -193,8 +216,8 @@ impl VirtualNetstack {
                 wake_receiver: Mutex::new(Some(wake_receiver)),
             }),
             (),
-            |_packet| Ok(()),
-            move || -> Result<Vec<u8>> {
+            |_packets| Ok(()),
+            move |_emit| {
                 let _ = receiver_wake.recv();
                 Err(shutdown_error("lifecycle fixture packet receiver stopped"))
             },

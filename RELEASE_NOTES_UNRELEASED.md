@@ -2,8 +2,29 @@
 
 - Status: Current release-history index
 - Owner: Project maintainers
-- Last verified: 2026-12-12
-- Applies to: 2.0.5 through 2.1.0
+- Last verified: 2026-12-27
+- Applies to: 2.0.5 through 2.1.2 and pending changes
+
+## 待发布的课表和门户改进 / Unreleased timetable and portal changes
+
+- 按校园时间（UTC+8）进入周一后，工作台读取本周课表时不再复用上周未完成的请求。上周的结果晚到也不会覆盖本周课表。
+- Starting at midnight on Monday in campus time (UTC+8), the workspace requests the new week's timetable separately. A late response from the previous week can no longer replace it.
+- 待发布的门户读取改进会在单独刷新课表时复用已校验的其他模块。课表或资讯响应格式异常时，错误信息不含响应正文。链接编码后超出长度限制时，只有对应模块读取失败。
+- In the upcoming update, timetable refreshes reuse validated data from other modules. Errors for malformed timetable or news responses omit the response body. A link that exceeds the length limit after encoding affects only its own module.
+
+## 2.1.2
+
+[2.1.2 发布说明](RELEASE_NOTES_2.1.2.md)汇总了校外物理出口 DHCP DNS 解析、已审核的官方多运营商公网备用网关池与登录前串行容灾（#377 / #378），并包含 [2.1.1](RELEASE_NOTES_2.1.1.md) 的引擎数据面与 DNS 缓存优化。
+安装包、签名和下载状态以 [GitHub Releases](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/releases) 为准。
+
+The [2.1.2 notes](RELEASE_NOTES_2.1.2.md) cover off-campus physical underlay DHCP DNS resolution, the digest-verified reviewed public fallback gateway pool, and sequential pre-login discovery failover (#377 / #378), building on the [2.1.1](RELEASE_NOTES_2.1.1.md) engine improvements. Consult the tagged release for installer evidence.
+
+## 2.1.1
+
+[2.1.1 发布说明](RELEASE_NOTES_2.1.1.md)汇总了独立 Rust 引擎的数据面收发与分帧热路径优化（#371）、多 IP 网关串行公平超时修复（#374）和 VPN DNS 缓存大小写归一化与防全清淘汰（#375）。
+安装包、签名和下载状态以 [GitHub Releases](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/releases) 为准。
+
+The [2.1.1 notes](RELEASE_NOTES_2.1.1.md) cover the Rust Engine data-plane and proxy relay optimizations (#371), sequential multi-IP gateway timeout fairness (#374), and VPN DNS cache normalization and earliest-expiry eviction (#375). Consult the tagged release for installer evidence.
 
 ## 2.1.0
 
@@ -144,15 +165,7 @@ This index also retains historical fixes from 2.0.5 and 2.0.6. Consult the tagge
 - On a matching physical campus link, use the reviewed DHCP resolver for the built-in VPN gateway only.
   Other networks retain system resolution; address and certificate checks remain enforced.
 
-## 待发布：课表跨周刷新 / Unreleased: timetable week rollover
-
-- 按校园时间（UTC+8）进入周一后，工作台读取本周课表时不再复用上周未完成的请求。上周的结果晚到也不会覆盖本周课表。
-- Starting at midnight on Monday in campus time (UTC+8), the workspace requests the new week's timetable separately. A late response from the previous week can no longer replace it.
-
 ## 门户读取 / Portal reads
-
-- 待发布的门户读取改进会在单独刷新课表时复用已校验的其他模块。课表或资讯响应格式异常时，错误信息不含响应正文。链接编码后超出长度限制时，只有对应模块读取失败。
-- In the upcoming update, timetable refreshes reuse validated data from other modules. Errors for malformed timetable or news responses omit the response body. A link that exceeds the length limit after encoding affects only its own module.
 
 - 门户 API 跟随重定向进入已知学校登录页时，正确提示会话过期并清除课表缓存；用户自行完成
   登录（以及学校要求的二次验证）后，返回工作台即可重新读取。不会把未知 HTML 或一般网络失败

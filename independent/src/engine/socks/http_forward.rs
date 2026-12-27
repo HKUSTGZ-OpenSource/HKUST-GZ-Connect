@@ -25,6 +25,7 @@ const MAX_HTTP_REQUEST_BODY_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_HTTP_CHUNKS: usize = 262_144;
 const MAX_HTTP_CHUNK_LINE_BYTES: usize = 1_024;
 const HTTP_STREAM_BUFFER_BYTES: usize = 16 * 1024;
+const HTTP_UPGRADE_COPY_BUFFER_BYTES: usize = 64 * 1024;
 const HTTP_REQUEST_BODY_TIMEOUT: Duration = Duration::from_secs(300);
 const HTTP_RESPONSE_IDLE_TIMEOUT: Duration = Duration::from_secs(300);
 
@@ -513,7 +514,14 @@ where
         .map_err(|_| Error("HTTP proxy upstream request write failed".into()))?;
 
     if request.upgrade {
-        return match tokio::io::copy_bidirectional(client, upstream).await {
+        return match tokio::io::copy_bidirectional_with_sizes(
+            client,
+            upstream,
+            HTTP_UPGRADE_COPY_BUFFER_BYTES,
+            HTTP_UPGRADE_COPY_BUFFER_BYTES,
+        )
+        .await
+        {
             Ok(_) => Ok(()),
             Err(error) if peer_departed(&error) => Ok(()),
             Err(_) => Err(Error("HTTP upgrade forwarding failed".into())),
