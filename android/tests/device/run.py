@@ -17,7 +17,7 @@ def require(condition, message):
 
 
 def adb(*args, binary=False, timeout=45):
-    data = subprocess.run(["adb", "-s", "emulator-5554", *map(str, args)],
+    data = subprocess.run(["adb", "-s", SERIAL, *map(str, args)],
                           capture_output=True, check=True, timeout=timeout)
     return data.stdout if binary else data.stdout.decode("utf-8", "replace").strip()
 
@@ -126,11 +126,11 @@ def layout(out, label, size, scale, expected):
 
 
 def run(api, packages, out):
+    require(adb("emu", "avd", "name").splitlines()[0] == "connect-qa-" + api,
+            "wrong emulator name")
     require(shell("getprop", "ro.kernel.qemu") == "1", "reserved for emulator only")
     require(shell("getprop", "ro.build.version.sdk") == api, "unexpected API")
     require(shell("getprop", "ro.product.cpu.abi") == "x86_64", "unexpected architecture")
-    require(adb("emu", "avd", "name").splitlines()[0] == "connect-qa-" + api,
-            "wrong emulator name")
     require(not shell("pm", "list", "packages", APP), "expected a clean emulator")
     out.mkdir(parents=True, exist_ok=False)
     for key in ["window_animation_scale", "transition_animation_scale", "animator_duration_scale"]:
@@ -198,5 +198,7 @@ if __name__ == "__main__":
     args.add_argument("api", choices=["29", "36"])
     args.add_argument("packages", type=Path)
     args.add_argument("report", type=Path)
+    args.add_argument("serial", choices=["emulator-5554", "emulator-5556"])
     values = args.parse_args()
+    SERIAL = values.serial
     run(values.api, values.packages, values.report)
