@@ -141,12 +141,18 @@ function createViewTracker() {
   const live = new Set();
   let created = 0;
   let destroyed = 0;
+  let singleErrorPages = 0;
 
   function TrackedWebContentsView(options) {
     const view = new WebContentsView(options);
     created += 1;
     live.add(view);
+    let errorPages = 0;
+    view.webContents.on('did-start-navigation', ({ isMainFrame, url }) => {
+      if (isMainFrame && url.startsWith('data:text/html')) errorPages += 1;
+    });
     view.webContents.once('destroyed', () => {
+      if (errorPages === 1) singleErrorPages += 1;
       destroyed += 1;
       live.delete(view);
     });
@@ -160,6 +166,7 @@ function createViewTracker() {
     live,
     get created() { return created; },
     get destroyed() { return destroyed; },
+    get singleErrorPages() { return singleErrorPages; },
   };
 }
 
@@ -423,6 +430,8 @@ async function run() {
   assert.equal(browser.tabs.length, 0, 'CampusBrowser retained tabs after close');
   assert.equal(viewTracker.live.size, 0, 'CampusBrowser retained WebContentsView instances');
   assert.equal(viewTracker.created, viewTracker.destroyed, 'created/destroyed view totals diverged');
+  assert.equal(viewTracker.singleErrorPages, viewTracker.created,
+    'each blocked navigation must start exactly one local error page');
   assert.equal(slowTimers.live.size, 0, 'CampusBrowser retained slow-load timers');
 
   const report = {
