@@ -49,7 +49,7 @@ const loginPage = `<!doctype html>
       event.preventDefault();
       document.cookie = 'synthetic_sso=ready; Domain=example.invalid; Path=/; SameSite=Lax; Secure';
       window.open(${JSON.stringify(CHALLENGE_URL)}, 'synthetic-mfa');
-      document.body.innerHTML = '<main id="waiting">Waiting for verification</main>';
+      document.body.innerHTML = '<main id="waiting">Waiting for second-factor verification in the popup</main>';
     });
   </script>`;
 
