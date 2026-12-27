@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const yaml = require('js-yaml');
 
 const desktopRoot = path.join(__dirname, '..', '..', '..');
 const manifest = JSON.parse(fs.readFileSync(path.join(desktopRoot, 'package.json'), 'utf8'));
@@ -147,12 +148,19 @@ test('ordinary CI gates popup MFA, exact-tree secrets and real Windows DACLs', (
     /secret-scan:[\s\S]*check-sensitive-patterns\.js --tree "\$GITHUB_SHA"/u,
   );
   assert.match(workflow, /check:secrets -- --tree "\$GITHUB_SHA"/u);
-  assert.match(ciWorkflow, /windows-private-file:[\s\S]*runs-on: windows-latest/u);
-  assert.match(
-    ciWorkflow,
-    /test\/unit\/platform\/storage\/windows-private-file\.test\.js/u,
-  );
-  assert.match(ciWorkflow, /test\/unit\/integrations\/external-proxy-config\.test\.js/u);
+  const windows = yaml.load(ciWorkflow).jobs['windows-private-file'];
+  assert.equal(windows['runs-on'], 'windows-latest');
+  assert.equal(windows.defaults.run['working-directory'], 'desktop');
+  const suite = windows.steps.filter(step => step.run === 'npm run test:windows');
+  assert.equal(suite.length, 1, 'ordinary CI must use the shared Windows suite once');
+  assert.equal(suite[0].if, undefined);
+  assert.equal(suite[0]['continue-on-error'], undefined);
+  assert.match(workflow, /if \[ "\$BUILD_PLATFORM" = win \]; then\s+npm run test:windows\s+else/u);
+  assert.equal(manifest.scripts['pretest:windows'], 'npm run build:windows-private-file');
+  assert.ok(!windows.steps.some(step => step.run === manifest.scripts['pretest:windows']),
+    'the pretest hook already builds the native helper');
+  assert.match(manifest.scripts['test:windows'], /test\/unit\/platform\/storage\/windows-private-file\.test\.js/u);
+  assert.ok(windows.steps.some(step => step.run === 'node --test test/unit/integrations/external-proxy-config.test.js'));
   assert.match(
     ciWorkflow,
     /cargo clippy --locked --all-targets --no-default-features --features engine-lifecycle-fixture -- -D warnings/u,

@@ -5,6 +5,11 @@
 - Last verified: 2026-12-27
 - Applies to: 2.0.5 through 2.1.2
 
+## Windows 长路径 / Long Windows paths (#383)
+
+- 在 Windows 上，配置目录较深时，升级迁移可能因私有文件或写入时的临时文件路径达到 260 个字符而中断。原生权限助手现在支持本机盘符下的长路径，仍会检查文件所有者、访问权限和链接。
+- On Windows, an upgrade could stop when a private file or its temporary copy reached a path length of 260 characters. The native helper now handles long local drive paths while retaining ownership, access control and link checks.
+
 ## 2.1.2
 
 [2.1.2 发布说明](RELEASE_NOTES_2.1.2.md)汇总了校外物理出口 DHCP DNS 解析、已审核的官方多运营商公网备用网关池与登录前串行容灾（#377 / #378），并包含 [2.1.1](RELEASE_NOTES_2.1.1.md) 的引擎数据面与 DNS 缓存优化。
