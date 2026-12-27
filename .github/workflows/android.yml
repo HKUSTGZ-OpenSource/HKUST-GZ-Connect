@@ -1,0 +1,95 @@
+name: android
+
+on:
+  workflow_call:
+    outputs:
+      unsigned-sha256:
+        description: SHA-256 of the exact dual-ABI APK verified before test signing
+        value: ${{ jobs.android-emulator.outputs.unsigned-sha256 }}
+  workflow_dispatch: {}
+  pull_request:
+    paths:
+      - android/**
+      - independent/**
+      - desktop/assets/profiles/manifest.json
+      - desktop/assets/profiles/hkustgz/**
+      - desktop/assets/hkust-gz-favicon.png
+      - desktop/package*.json
+      - .github/workflows/android.yml
+  push:
+    branches: [main]
+    paths:
+      - android/**
+      - independent/**
+      - desktop/assets/profiles/manifest.json
+      - desktop/assets/profiles/hkustgz/**
+      - desktop/assets/hkust-gz-favicon.png
+      - desktop/package*.json
+      - .github/workflows/android.yml
+
+permissions:
+  contents: read
+
+jobs:
+  android-emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    outputs:
+      unsigned-sha256: ${{ steps.package.outputs.unsigned-sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Record exact source, verify secrets and set up Android tools
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain)"
+          mkdir -p "$RUNNER_TEMP/android-qa"
+          git log -1 --format='%H %T' > "$RUNNER_TEMP/android-qa/source.txt"
+          node desktop/scripts/check-sensitive-patterns.js --tree "$GITHUB_SHA"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" \
+            "platform-tools" "emulator" "system-images;android-29;default;x86_64" "system-images;android-36;default;x86_64"
+          test -c /dev/kvm
+          if ! [[ -w /dev/kvm && -r /dev/kvm ]]; then
+            sudo chgrp "$(id -gn)" /dev/kvm
+            sudo chmod g+rw /dev/kvm
+          fi
+          cd android/native
+          rustup show active-toolchain
+          rustup target add aarch64-linux-android x86_64-linux-android
+      - name: Check host contracts and build a verified dual-ABI unsigned APK
+        id: package
+        run: |
+          set -euo pipefail
+          bash android/tests/host.sh
+          python3 android/tools/build.py "$RUNNER_TEMP/android-out" --device-tests
+          test -z "$(git status --porcelain)"
+          sha256sum "$RUNNER_TEMP/android-out/hkustgzconnect-android-unsigned.apk" \
+            | cut -d ' ' -f 1 > "$RUNNER_TEMP/android-qa/unsigned.sha256"
+          echo "unsigned-sha256=$(cat "$RUNNER_TEMP/android-qa/unsigned.sha256")" >> "$GITHUB_OUTPUT"
+      - name: Verify package rejection cases and prepare disposable test signatures
+        run: python3 android/tests/device/prepare.py "$RUNNER_TEMP/android-out" "$RUNNER_TEMP/android-test"
+      - name: Verify Android 10 install, upgrade, VPN consent, engine and service lifetime
+        run: bash android/tests/device/emulator.sh 29 "$RUNNER_TEMP/android-test" "$RUNNER_TEMP/android-qa/api29"
+      - name: Verify Android 16 install, bilingual UI, upgrade, VPN consent and cleanup
+        run: bash android/tests/device/emulator.sh 36 "$RUNNER_TEMP/android-test" "$RUNNER_TEMP/android-qa/api36"
+      - name: Keep only public catalog screenshots and sanitized test receipts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-qa
+          path: ${{ runner.temp }}/android-qa/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Hand off only the verified unsigned application
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-unsigned
+          path: ${{ runner.temp }}/android-out/hkustgzconnect-android-unsigned.apk
+          if-no-files-found: error
+          retention-days: 7

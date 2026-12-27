@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vpn_channel">校园网络连接</string>
+    <string name="vpn_starting">正在连接校园网…</string>
+    <string name="vpn_connected">校园网络分流已开启</string>
+    <string name="vpn_stopping">正在断开连接…</string>
+    <string name="vpn_disconnect">断开连接</string>
+</resources>

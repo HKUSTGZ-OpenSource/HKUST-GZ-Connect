@@ -43,3 +43,4 @@ intersection of compiled providers, active Profile policy and runtime evidence.
 - [0038: Retired source switch recovery](0038-retired-source-switch-recovery.md): proposed;
   startup-only credential-revision compatibility for #276, with unchanged ownership and cleanup gates.
 - [0040: macOS campus gateway bootstrap](0040-macos-campus-gateway-bootstrap.md): proposed; reviewed DHCP-matched split DNS for gateway startup only.
+- [0041: Android campus access](0041-android-campus-access.md) · proposed Android-only VPN, credential lifetime, routing and release gates for #396.

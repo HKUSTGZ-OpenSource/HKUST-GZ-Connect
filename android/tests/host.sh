@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+python3 tests/test_ui.py
+java -m jdk.compiler/com.sun.tools.javac.Main -d "$work" -encoding UTF-8 \
+  app/src/main/java/org/hkustgz/connect/CampusInput.java tests/InputContractTest.java
+java -cp "$work" org.hkustgz.connect.InputContractTest
+cd native
+cargo fmt --all -- --check
+cargo clippy --locked --all-targets --no-default-features -- -D warnings
+cargo test --locked --no-default-features

@@ -1,0 +1,53 @@
+<resources>
+    <color name="navy">#0B2A5B</color>
+    <color name="warm">#FBF9F3</color>
+    <color name="gold">#FFE59C</color>
+    <color name="gold_text">#805B0A</color>
+    <color name="muted">#566476</color>
+    <color name="ink">#192C45</color>
+    <color name="border">#DCE0E6</color>
+    <color name="focus">#15429B</color>
+    <color name="white">#FFFFFF</color>
+    <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">@color/focus</item>
+        <item name="android:windowBackground">@color/warm</item>
+        <item name="android:colorBackground">@color/warm</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:statusBarColor">@color/warm</item>
+        <item name="android:navigationBarColor">@color/warm</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:textColorPrimary">@color/ink</item>
+        <item name="android:textColorSecondary">@color/muted</item>
+    </style>
+    <style name="Title">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">20sp</item>
+        <item name="android:textColor">@color/navy</item>
+        <item name="android:accessibilityHeading">true</item>
+    </style>
+    <style name="Body">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textColor">@color/muted</item>
+    </style>
+    <style name="Field">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:background">@drawable/field</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:textColorHint">@color/muted</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:minHeight">52dp</item>
+        <item name="android:paddingHorizontal">14dp</item>
+        <item name="android:paddingVertical">10dp</item>
+        <item name="android:layout_marginTop">8dp</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:importantForAutofill">no</item>
+        <item name="android:importantForContentCapture">no</item>
+        <item name="android:saveEnabled">false</item>
+    </style>
+</resources>
