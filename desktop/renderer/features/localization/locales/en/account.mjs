@@ -59,7 +59,7 @@ export default [
   ["login.password","Password"],
   ["login.passwordPlaceholder","Campus password"],
   ["login.submit","Sign In & Connect"],
-  ["login.help","Campus sites only — no Clash needed and system DNS is untouched."],
+  ["login.help","Once connected, open internal sites in Campus Browser."],
   ["login.connecting","Connecting…"],
   ["login.needAccount","Please enter your account"],
   ["login.needPassword","Please enter your password"],

@@ -69,6 +69,42 @@ function assertCustomResourceAddAndOpen(result) {
   assert.equal(result.cardVisible, true, 'the added website did not appear in its category card');
 }
 
+async function exerciseRoutingResize(window) {
+  const result = await window.webContents.executeJavaScript(`(async () => {
+    const stacks = document.getElementById('routingRuleStacks');
+    const originalWidth = stacks.style.width;
+    const errors = [];
+    const onError = event => { if (event.message?.includes('ResizeObserver')) errors.push(event.message); };
+    const settle = async () => {
+      for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+    };
+    window.addEventListener('error', onError);
+    try {
+      const slots = [];
+      for (const width of [439, 440]) {
+        stacks.style.width = width + 'px';
+        await settle();
+        slots.push(stacks.dataset.stackColumns);
+      }
+      const first = stacks.firstElementChild;
+      document.querySelector('.nav[data-page="connect"]').click();
+      await settle();
+      document.querySelector('.nav[data-page="tower"]').click();
+      await settle();
+      const retained = first === stacks.firstElementChild;
+      stacks.style.width = '439px';
+      await settle();
+      slots.push(stacks.dataset.stackColumns);
+      return { slots, retained, errors };
+    } finally {
+      window.removeEventListener('error', onError);
+      stacks.style.width = originalWidth;
+    }
+  })()`);
+  assert.deepEqual(result, { slots: ['1', '2', '1'], retained: true, errors: [] },
+    'routing stacks must resize without observer loops or replacement when revisiting the same width');
+}
+
 async function exerciseIntegrationCenter(window) {
   window.setContentSize(500, 640);
   await waitFor(window, 'window.innerWidth === 500 && window.innerHeight === 640', 'compact Integration Center size');
@@ -76,6 +112,23 @@ async function exerciseIntegrationCenter(window) {
   await waitFor(window,
     `document.querySelectorAll('[data-integration-adapter]').length === 2`,
     'Integration Center rows');
+  const primary = await window.webContents.executeJavaScript(`(() => {
+    const details = document.querySelector('.integration-manual');
+    const button = document.getElementById('copyAiSetupPrompt');
+    const closed = !details.open;
+    button.focus(); button.click();
+    return { closed, primary: document.querySelector('.tower-grid').firstElementChild.id,
+      visible: button.getBoundingClientRect().width > 0, focused: document.activeElement === button };
+  })()`);
+  assert.deepEqual(primary, { closed: true, primary: 'towerToolsSection', visible: true, focused: true });
+  await waitFor(window, `document.getElementById('networkGuideStatus').dataset.kind === 'success'`, 'guide feedback');
+  assert.equal(await window.webContents.executeJavaScript(`(() => {
+    const fallback = document.getElementById('copyNetworkGuide');
+    if (!fallback.getClientRects().length || document.querySelector('.integration-manual').open) return false;
+    fallback.focus(); fallback.click();
+    return document.activeElement === fallback;
+  })()`), true, 'fallback must be accessible without manual setup');
+  await window.webContents.executeJavaScript(`document.querySelector('.integration-manual summary').click()`);
   const capabilityBoundary = await window.webContents.executeJavaScript(`(async () => {
     const state = await window.api.getState();
     return {
@@ -120,6 +173,7 @@ async function exerciseIntegrationCenter(window) {
     focusPreserved: true,
     legacyList: false,
   }, 'routing stacks must lead with the populated route and keep the empty route accessible');
+  await exerciseRoutingResize(window);
   // Keep selector resize coverage separate from the original compact routing-stack test.
   for (const [width, height] of [[500, 640], [840, 900], [1180, 900]]) {
     window.setContentSize(width, height);

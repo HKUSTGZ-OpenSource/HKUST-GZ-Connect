@@ -12,6 +12,7 @@ const {
   assertExactNativeResources,
   assertMacAppIcon,
   assertNoTestOnlyEngineMarker,
+  assertPackagedNetworkGuide,
   assertPackagedSchoolProfiles,
 } = require('./verify-package');
 
@@ -112,6 +113,7 @@ exports.discoverLocalAppleIdentity = discoverLocalAppleIdentity;
 exports.signMacPackage = signMacPackage;
 
 function checkedExecutables(resourcesDir, platform, arch) {
+  assertPackagedNetworkGuide(resourcesDir);
   const packagedEngineDirectory = path.join(resourcesDir, 'engine');
   const enginePath = assertEnginePresent(
     packagedEngineDirectory, platform, arch,

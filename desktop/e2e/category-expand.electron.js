@@ -33,6 +33,8 @@ async function main() {
       if(await window.webContents.executeJavaScript(`!document.getElementById('dash').hidden`))break;
       await new Promise(r=>setTimeout(r,30));
     }
+    assert.equal(await window.webContents.executeJavaScript('window.api.testState().cardBoardRequests.get'), 1,
+      'the control window shares one layout read for personal and pinned cards');
     await window.webContents.executeJavaScript(`(async()=>{
       document.querySelector('.nav[data-page="browser"]').click(); document.getElementById('serviceTabPersonal').click();
       await new Promise(r=>setTimeout(r,100));
@@ -111,6 +113,14 @@ async function main() {
       dialog.querySelector('.cb-overlay-close').click();
       return result;
     })()`),{connected:true,open:true,focus:true},'cross-breakpoint resize preserves the open modal and focus');
+    await resizeCategories(window, 1000);
+    await window.webContents.executeJavaScript(`
+      document.querySelector('#campusResources .cb-card.is-front .resource-favorite').focus()
+    `);
+    await resizeCategories(window, 440);
+    assert.equal(await window.webContents.executeJavaScript(`
+      document.activeElement.matches('#campusResources [data-card-resource-id="fixture-1"] .resource-favorite')
+    `), true, 'resizing keeps focus on the selected site action');
     const drawn = await window.webContents.executeJavaScript(`new Promise(resolve=>{
       const host=document.querySelector('#campusResources .cb-board-host');
       host.addEventListener('card-board-drawn',event=>resolve(event.detail),{once:true});

@@ -107,6 +107,11 @@ async function run() {
       while(!predicate() && Date.now()<deadline) await new Promise(resolve=>setTimeout(resolve,20));
       if(!predicate()) throw new Error('integration UI did not settle');
     };
+    const manual = document.querySelector('.integration-manual');
+    if (manual.open) throw new Error('manual controls opened automatically');
+    document.getElementById('copyAiSetupPrompt').click();
+    await until(() => document.getElementById('networkGuideStatus').dataset.kind === 'success');
+    manual.querySelector('summary').click();
     const copy = document.querySelector('[data-integration-adapter="clash_mihomo_yaml"] [data-integration-action="copy"]');
     copy.focus(); copy.click();
     await until(()=>document.getElementById('integrationDialog').open);

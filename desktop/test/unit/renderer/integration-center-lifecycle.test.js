@@ -109,3 +109,32 @@ test('repeated start binds once and disposed public actions produce no work',asy
   const retired=f.snapshot();await f.prepare();await f.owner.confirm();await f.owner.cancel();await f.owner.refresh();
   f.owner.setTranslator(()=>{throw new Error('retired translation');});assert.equal(f.snapshot(),retired);
 });
+
+test('guide actions preserve focus, localize feedback and ignore late completions across logout', async()=>{
+  const f = fixture({host:true}), gate = deferred(), actions = [];
+  const emit = (name, detail) => { for (const fn of f.document.listeners.get(name) || []) fn({ detail }); };
+  const click = id => [...f.nodes.get(id).listeners.get('click')][0]();
+  const status = f.nodes.get('networkGuideStatus');
+  f.api.networkGuide = action => { actions.push(action); return gate.promise; };
+  const pending = click('copyAiSetupPrompt');
+  await click('copyAiSetupPrompt');
+  assert.deepEqual(actions, ['prompt']);
+  assert.equal(f.nodes.get('copyAiSetupPrompt').disabled, false);
+  emit('app-state-refreshed', { loggedIn:false });
+  gate.resolve({ ok:true }); await pending;
+  assert.equal(status.textContent, '');
+  f.api.networkGuide = async action => { actions.push(action); return { ok:false, code:'INTEGRATION_LISTENER_UNAVAILABLE' }; };
+  await click('viewNetworkGuide');
+  assert.equal(status.textContent, 'zh:integration.guide.offline');
+  assert.equal(f.nodes.get('copyNetworkGuide').hidden, true);
+  f.document.documentElement.lang = 'en'; emit('app-locale-changed');
+  assert.equal(status.textContent, 'en:integration.guide.offline');
+  f.api.networkGuide = async action => { actions.push(action); return { ok:true }; };
+  await click('copyAiSetupPrompt');
+  assert.equal(f.nodes.get('copyNetworkGuide').hidden, false);
+  await click('copyNetworkGuide');
+  assert.equal(status.textContent, 'en:integration.guide.copyDone');
+  assert.deepEqual(actions, ['prompt', 'open', 'prompt', 'copy']);
+  f.owner.dispose();
+  assert.equal(f.nodes.get('copyNetworkGuide').listeners.get('click').size, 0);
+});

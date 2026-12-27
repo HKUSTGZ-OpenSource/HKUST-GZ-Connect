@@ -11,7 +11,7 @@ const boardModel = require('../../../../renderer/components/card-board/card-boar
 const boardView = require('../../../../renderer/components/card-board/card-board-view');
 const { localeStrings } = require('../../../../renderer/components/card-board/card-board-controller');
 
-function harness() {
+function harness(request) {
   const nodes = new Map(), boards = [];
   const node = id => {
     if (!nodes.has(id)) nodes.set(id, {
@@ -39,7 +39,7 @@ function harness() {
         isEditing: () => false, load: async () => null,
       };
     } },
-    campusWorkspace: { onState(fn) { receiveState = fn; }, onFocus() {}, command: () => true },
+    campusWorkspace: { request, onState(fn) { receiveState = fn; }, onFocus() {}, command: () => true },
     addEventListener() {},
   };
   const context = vm.createContext({
@@ -53,11 +53,56 @@ function harness() {
     { id: 'synthetic-course', name: 'Synthetic Course', category: 'courses', route: 'campus', builtin: true, favorite: true, lastOpenedAt: null },
     { id: 'synthetic-tool', name: 'Synthetic Tool', category: 'tools', route: 'direct', builtin: true, favorite: false, lastOpenedAt: null },
   ];
-  return { document, boards, repaint(locale) {
-    receiveState({ locale, schoolName: 'Synthetic School', resources,
+  return { document, boards, mutate: context.mutate, repaint(locale, sites = resources) {
+    receiveState({ locale, schoolName: 'Synthetic School', resources: sites,
       groups: [{ id: 'group_abcdefghijkl', name: 'Synthetic category', resourceIds: ['synthetic-course'] }] });
   } };
 }
+
+test('only simultaneous favorite requests for the same site share a promise', async () => {
+  const calls = [];
+  const { mutate } = harness(() => {
+    const request = Promise.withResolvers();
+    calls.push(request);
+    return request.promise;
+  });
+  const toggle = id => mutate('toggle-favorite', { resourceId: id });
+  const course = toggle('course');
+  assert.equal(toggle('course'), course);
+  const other = toggle('tool');
+  const rename = () => mutate('rename-resource', { resourceId: 'course', name: 'Course' });
+  const names = [rename(), rename()];
+  assert.equal(calls.length, 4);
+  for (const call of calls.slice(1)) call.resolve({ ok: true });
+  await Promise.all([other, ...names]);
+  assert.equal(toggle('course'), course);
+  calls[0].reject(new Error('Synthetic failure'));
+  assert.equal((await course).ok, false);
+  const retry = toggle('course');
+  assert.notEqual(retry, course);
+  assert.equal(calls.length, 5);
+  calls.at(-1).resolve({ ok: true });
+  assert.equal((await retry).ok, true);
+});
+
+test('browser categories use builtins, keep aliases together and preserve personal favorites', () => {
+  const fixture = harness();
+  let reads = 0;
+  const sites = ['services', 'gateway', 'learning', 'academic', 'unknown'].map((category, index) =>
+    Object.freeze({ id: 'site-' + index, builtin: true, reviewed: false, favorite: false,
+      get category() { reads += 1; return category; } }));
+  sites.push(Object.freeze({ id: 'personal', builtin: false, reviewed: true, favorite: true, category: 'courses' }));
+  fixture.repaint('en', Object.freeze(sites));
+  const [catalog, personal] = fixture.boards.map(board => board.categories);
+  assert.deepEqual(Array.from(catalog, ({ id }) => id), ['gateway', 'courses', 'tools', 'custom']);
+  assert.equal(catalog[0].name, 'Common Services');
+  assert.deepEqual(Array.from(catalog[1].items, ({ id }) => id), ['site-2', 'site-3']);
+  assert.equal(reads, 5);
+  assert.equal(personal[0].kind, 'system-widget');
+  assert.equal(personal[0].name, 'Uncategorized');
+  assert.equal(personal[0].items[0], sites[5]);
+  assert.equal(personal[1].items.length, 0);
+});
 
 test('Browser Workspace page and actual board bridge localize More after locale redraws', async () => {
   const { createT } = await import(pathToFileURL(path.join(renderer, 'features/localization/index.mjs')));

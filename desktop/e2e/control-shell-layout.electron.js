@@ -23,11 +23,17 @@ async function settle(window, width, height) {
 }
 
 async function shellSnapshot(window, page) {
-  return window.webContents.executeJavaScript(`(() => {
+  return window.webContents.executeJavaScript(`(async () => {
     document.querySelector('.nav[data-page="${page}"]').click();
     const root = document.querySelector('.content');
     const visible = document.querySelector('.page.active');
-    return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => resolve({
+    // Chromium may serialize interpolated transparent colors differently while a
+    // transition is running. Compare the settled chrome on every page.
+    await Promise.all([
+      new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 180)))),
+      ...document.querySelector('.sidebar').getAnimations({ subtree: true }).map(animation => animation.finished),
+    ]);
+    return {
       page: visible.dataset.page,
       viewport: { width: window.innerWidth, height: window.innerHeight },
       bodyOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -36,6 +42,10 @@ async function shellSnapshot(window, page) {
       contentScrollHeight: root.scrollHeight,
       contentClientHeight: root.clientHeight,
       navOrder: [...document.querySelectorAll('.nav')].map((node) => node.dataset.page),
+      chrome: ['.titlebar', '.titlebar span', '.sidebar', '.nav.active', '.nav:not(.active)'].map(selector => {
+        const style = getComputedStyle(document.querySelector(selector));
+        return [style.backgroundColor, style.backgroundImage, style.color, style.fontWeight, style.boxShadow];
+      }),
       activeNavIconOffset: (() => {
         const nav = document.querySelector('.nav.active');
         const icon = nav?.querySelector('svg');
@@ -132,7 +142,7 @@ async function shellSnapshot(window, page) {
       routingScopes: document.querySelectorAll('.routing-consumer-scope > div').length,
       towerRoutingWidth: document.getElementById('towerRoutingSection')?.getBoundingClientRect().width || 0,
       towerGridWidth: document.querySelector('.page[data-page="tower"] .tower-grid')?.getBoundingClientRect().width || 0,
-    }), 180))));
+    };
   })()`);
 }
 
@@ -149,6 +159,91 @@ async function capture(window, output, label) {
     })()`);
     fs.writeFileSync(path.join(output, 'launch.png'), (await window.webContents.capturePage(bounds)).toPNG());
   }
+}
+
+function keyboardFixture(window) {
+  window.show(); window.focus(); window.webContents.focus();
+  const execute = code => window.webContents.executeJavaScript(code);
+  const frame = () => execute('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+  const press = async (keyCode, modifiers = []) => {
+    window.webContents.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
+    window.webContents.sendInputEvent({ type: 'keyUp', keyCode, modifiers });
+    await frame();
+  };
+  return { execute, frame, press };
+}
+
+async function exerciseSignIn(window, output) {
+  await window.loadFile(renderer, { query: { fixture: 'sign-in' } });
+  const { execute: evaluate, press, frame } = keyboardFixture(window);
+  await settle(window, 440, 540);
+  const layout = await evaluate(`(() => {
+    const login = document.getElementById('login');
+    const fields = ['schoolProfileSelect', 'lgUser', 'lgPass'].map(id => document.getElementById(id));
+    return { visible: !login.hidden, labeled: fields.every(field => field.labels.length && !field.disabled),
+      overflow: Math.max(login.scrollWidth - login.clientWidth, login.scrollHeight - login.clientHeight) };
+  })()`);
+  assert.ok(layout.visible && layout.labeled, 'sign-in fields must be labeled and enabled');
+  assert.ok(layout.overflow <= 1, 'the initial sign-in form should fit the narrow window');
+  await capture(window, output, 'narrow-login');
+  await evaluate("document.getElementById('lgBtn').click()");
+  assert.equal(await evaluate('document.activeElement.id'), 'lgUser', 'focus the missing account');
+  await evaluate(`document.activeElement.value = 'fixture';
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true }))`);
+  assert.equal(await evaluate('document.activeElement.id'), 'lgUser', 'IME confirmation stays in the account');
+  await press('Return');
+  assert.equal(await evaluate('document.activeElement.id'), 'lgPass', 'Enter moves to password');
+  await evaluate("document.getElementById('lgBtn').focus()");
+  await press('Space');
+  assert.equal(await evaluate('document.activeElement.id'), 'lgPass', 'focus the missing password');
+  const progress = () => evaluate(`(() => {
+    const { loginSaves, loginConnects } = window.api.fixtureRequestCounts();
+    return [loginSaves, loginConnects, document.getElementById('lgBtn').disabled];
+  })()`);
+  const selectSchool = index => evaluate(`(() => {
+    const select = document.getElementById('schoolProfileSelect');
+    select.selectedIndex = ${index};
+    select.dispatchEvent(new Event('change'));
+  })()`);
+  await evaluate("document.getElementById('lgPass').value = 'fixture'");
+  for (const [index, outcome] of ['failure', 'reject', 'changed-school', 'success'].entries()) {
+    await evaluate("window.api.testHoldWebsiteRequest('sign-in')");
+    if (index === 0) {
+      await press('Return');
+      await press('Return');
+    } else {
+      await evaluate("document.getElementById('lgBtn').click(); document.getElementById('lgBtn').click()");
+    }
+    await evaluate("window.api.fixtureEmitStatus({ connecting: false, lastError: 'stale' })");
+    assert.deepEqual(await progress(), [index + 1, 0, true], 'save must survive repeated input and unrelated status');
+    await evaluate("window.api.fixtureEmitStatus({ lastError: null })");
+    if (outcome === 'changed-school') await selectSchool(1);
+    const response = outcome === 'changed-school' ? 'success' : outcome;
+    await evaluate(`window.api.testFinishWebsiteRequest(0, ${JSON.stringify(response)})`);
+    await frame();
+    if (outcome === 'changed-school') {
+      assert.deepEqual(await progress(), [index + 1, 0, true], 'a stale save cannot connect or enable an inactive school');
+      await selectSchool(0);
+    } else if (outcome !== 'success') {
+      assert.deepEqual(await progress(), [index + 1, 0, false], 'failed saves must enable another attempt');
+      assert.match(await evaluate("document.getElementById('lgErr').textContent"), /Synthetic/);
+    } else {
+      assert.deepEqual(await progress(), [index + 1, 1, true], 'only one connection follows the successful retry');
+    }
+  }
+  await evaluate(`window.api.fixtureEmitStatus({ connected: false, connecting: false, lastError: 'retry' });
+    window.api.testHoldWebsiteRequest('sign-in');
+    document.getElementById('lgBtn').click();
+    window.api.fixtureOpenSettings();
+    window.api.testHoldWebsiteRequest('logout');
+    document.getElementById('logoutBtn').click();`);
+  assert.deepEqual(await evaluate('window.api.testPendingWebsiteRequests()'), ['sign-in', 'logout']);
+  await evaluate('window.api.testFinishWebsiteRequest(0)');
+  await frame();
+  assert.equal((await progress())[1], 1, 'a save settling while logout is queued must not reconnect');
+  await evaluate('window.api.testFinishWebsiteRequest(0)');
+  await frame();
+  assert.equal(await evaluate("document.getElementById('lgErr').textContent"), '', 'logout clears old feedback');
 }
 
 async function exerciseNewTabSettings(window) {
@@ -612,14 +707,7 @@ async function notificationDrawerSnapshot(window, { reducedMotion = false } = {}
 }
 
 async function exerciseWorkspaceTabKeyboard(window) {
-  window.show(); window.focus(); window.webContents.focus();
-  const execute = code => window.webContents.executeJavaScript(code);
-  const frame = () => execute('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
-  const press = async (keyCode, modifiers = []) => {
-    window.webContents.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
-    window.webContents.sendInputEvent({ type: 'keyUp', keyCode, modifiers });
-    await frame();
-  };
+  const { execute, frame, press } = keyboardFixture(window);
   const original = await execute('window.api.getState().then(state => state.locale)');
   const locale = async language => {
     await execute(`(async () => {
@@ -712,6 +800,7 @@ async function main() {
   window.webContents.session.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*'] },
     (_details, reply) => reply({ cancel: true }));
   try {
+    if (!preview) await exerciseSignIn(window, output);
     await window.loadFile(renderer);
     await window.webContents.executeJavaScript("new Promise((resolve) => { const done = () => document.getElementById('dash').hidden ? setTimeout(done, 20) : resolve(); done(); })");
     if (preview) {
@@ -892,7 +981,12 @@ async function main() {
       assert.deepEqual(portalEntry, { request: { url: '' }, visible: true, focused: true },
         `${label}: Control Tower must open the default browser entry without serializing the click event`);
       await capture(window, output, `${label}-portal-button`);
-      await shellSnapshot(window, 'settings');
+      const settings = await shellSnapshot(window, 'settings');
+      for (const screen of [connect, tower, settings]) {
+        assert.equal(screen.quietCanvas, true, label + ': ' + screen.page + ' lost the warm canvas');
+        assert.deepEqual(screen.chrome, browser.chrome, label + ': ' + screen.page + ' changed the window chrome');
+        assert.ok(screen.contentOverflow <= 0, label + ': ' + screen.page + ' overflows horizontally');
+      }
       const notification = await notificationDrawerSnapshot(window);
       assert.equal(notification.opened, true, `${label}: notification drawer did not open`);
       assert.equal(notification.focusedClose, true, `${label}: drawer close button did not receive focus`);
@@ -1047,6 +1141,9 @@ async function main() {
     const zoomConnect = await shellSnapshot(window, 'connect');
     assert.ok(zoomConnect.bodyOverflow <= 0 && zoomConnect.contentOverflow <= 0 &&
       zoomConnect.underlayOverflow <= 0, '200% zoom: connection controls overflow horizontally');
+    const navigationFits = await window.webContents.executeJavaScript(`[...document.querySelectorAll('.nav')]
+      .every(button => button.getBoundingClientRect().bottom <= innerHeight)`);
+    assert.equal(navigationFits, true, '200% zoom: part of the sidebar is outside the viewport');
     const zoomWorkspace = await shellSnapshot(window, 'browser');
     assert.ok(zoomWorkspace.bodyOverflow <= 0 && zoomWorkspace.contentOverflow <= 0,
       '200% zoom: the workspace overflows horizontally');

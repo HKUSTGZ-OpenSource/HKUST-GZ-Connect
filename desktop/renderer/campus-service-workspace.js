@@ -1,15 +1,16 @@
 (function initializeCampusServiceWorkspace(root, factory) {
   const api = factory(
     typeof module !== 'undefined' && module.exports ? require('./campus-search-presenter') : root.campusSearchPresenter,
+    typeof module !== 'undefined' && module.exports ? require('./campus-workspace-model') : root.campusWorkspaceModel,
     typeof module !== 'undefined' && module.exports ? require('./components/card-board/card-board-motion') : root.cardBoardMotion,
     typeof module !== 'undefined' && module.exports ? require('./components/card-board/card-board-icons') : root.cardBoardIcons,
   );
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.campusServiceWorkspace = api;
-})(typeof self !== 'undefined' ? self : globalThis, function campusServiceWorkspaceFactory(searchPresenter, motion, icons) {
+})(typeof self !== 'undefined' ? self : globalThis, function campusServiceWorkspaceFactory(searchPresenter, workspaceModel, motion, icons) {
   'use strict';
 
-  if (!searchPresenter?.scoreEntry || !searchPresenter?.highlight) {
+  if (!searchPresenter?.scoreEntry || !searchPresenter?.highlight || !workspaceModel?.searchNavigation) {
     throw new TypeError('campus service workspace search dependencies are required');
   }
 
@@ -53,12 +54,15 @@
 
     let tab = 'official';
     let searching = false;
+    let searchQuery = '';
     let savedScrollTop = 0;
     let appsFilter = 'all';
     let deskFilter = 'all';
     let appsPage = 0;
     let deskPage = 0;
     let officialFront = 'apps';
+    let deckHeader = null;
+    const rowMarkup = new WeakMap();
     let expandedRegion = null;
     let expandedFilter = 'all';
     let started = false;
@@ -95,16 +99,19 @@
       ['collab', 'tools'], ['research', 'research'],
     ]);
 
-    function rowHtml(entry) {
+    function rowHtml(entry, { region, term, subtitle } = {}) {
       const category = categoryIcons.get(entry.id) || categoryIcons.get(entry.group || entry.groups?.[0]) || 'documents';
       const name = localized(entry, 'Name');
-      const useCase = localized(entry, 'UseCase');
-      return `<div class="orow" data-entry-id="${escapeHtml(entry.id)}">`
+      const useCase = subtitle || localized(entry, 'UseCase');
+      const label = [name, useCase].filter(Boolean).join(english() ? ', ' : '，');
+      return `<div class="orow${region ? ' srow' : ''}" data-entry-id="${escapeHtml(entry.id)}">`
         + `<button class="orow-open" type="button" data-entry-open="${escapeHtml(entry.id)}"`
-        + ` aria-label="${escapeHtml(`${name}，${useCase}`)}">`
+        + ` aria-label="${escapeHtml(label)}">`
         + `<span class="orow-icon" aria-hidden="true">${icons.siteIcon({ category })}</span>`
-        + `<span class="orow-main"><span class="orow-name">${escapeHtml(name)}</span>`
-        + `<span class="orow-sub">${escapeHtml(useCase)}</span></span></button>`
+        + `<span class="orow-main"><span class="orow-name">${searchPresenter.highlight(name, term, escapeHtml)}</span>`
+        + `<span class="orow-sub">${searchPresenter.highlight(useCase, term, escapeHtml)}</span></span></button>`
+        + (region ? `<span class="srow-aud">${escapeHtml(localized(entry, 'Audience'))}</span>`
+          + `<span class="srow-region">${escapeHtml(translate(region))}</span>` : '')
         + favoriteButtonHtml(entry)
         + '</div>';
     }
@@ -122,6 +129,15 @@
     function renderChips(el, groups, active) {
       const defs = [['all', translate('workspace.groupAll')],
         ...groups.map((group) => [group.id, group.name])];
+      const chips = [...(el.children || [])];
+      if (chips.length === defs.length && chips.every((chip, index) =>
+        chip.dataset.group === defs[index][0] && chip.textContent === defs[index][1])) {
+        for (const chip of chips) {
+          const pressed = String(chip.dataset.group === active);
+          if (chip.getAttribute('aria-pressed') !== pressed) chip.setAttribute('aria-pressed', pressed);
+        }
+        return;
+      }
       el.replaceChildren(...defs.map(([key, label]) => {
         const chip = doc.createElement('button');
         chip.type = 'button';
@@ -135,6 +151,14 @@
 
     function renderPager(element, total, page, pageSize) {
       const pageCount = Math.ceil(total / pageSize);
+      if (element.children?.length === pageCount) {
+        for (const button of element.children) {
+          const selected = Number(button.dataset.pageIndex) === page;
+          if (selected && !button.hasAttribute('aria-current')) button.setAttribute('aria-current', 'page');
+          if (!selected && button.hasAttribute('aria-current')) button.removeAttribute('aria-current');
+        }
+        return;
+      }
       element.hidden = pageCount <= 1;
       element.replaceChildren(...Array.from({ length: pageCount }, (_, index) => {
         const button = doc.createElement('button');
@@ -149,12 +173,18 @@
       }));
     }
 
-    function mainCardHtml({ region, title, count, shown, apps = false }) {
+    function renderRows(element, entries) {
+      const html = entries.length ? entries.map(entry => rowHtml(entry)).join('')
+        : `<div class="olist-empty">${escapeHtml(translate('workspace.emptyList'))}</div>`;
+      if (rowMarkup.get(element) === html) return;
+      refreshEntryFocus(element, input, () => { element.innerHTML = html; });
+      rowMarkup.set(element, html);
+    }
+
+    function mainCardHtml({ region, title, count, apps = false }) {
       const front = officialFront === region;
       const body = `<div class="official-main-card-body"><div class="chips" id="${region}Chips" role="group"></div>`
         + `<div class="orow-list${apps ? ' orow-list-apps' : ' orow-list-desk'}" id="${region}List">`
-        + (shown.length ? shown.map(rowHtml).join('')
-          : `<div class="olist-empty">${escapeHtml(translate('workspace.emptyList'))}</div>`)
         + `</div><div class="portal-pager" id="${region}Pager" role="navigation"`
         + ` aria-label="${escapeHtml(translate(apps ? 'workspace.appsPagination' : 'workspace.deskPagination'))}" hidden></div></div>`;
       return `<article class="official-main-card${front ? ' is-front' : ' is-back'}" data-official-region="${region}">`
@@ -169,8 +199,13 @@
       const next = region === 'desk' ? 'desk' : 'apps';
       if (next === officialFront) return;
       officialFront = next;
-      renderOfficial();
       const deck = $('officialMainDeck');
+      for (const card of deck.querySelectorAll('[data-official-region]')) {
+        const front = card.dataset.officialRegion === next;
+        card.classList.toggle('is-front', front);
+        card.classList.toggle('is-back', !front);
+        card.querySelector('.official-main-tab').setAttribute('aria-selected', String(front));
+      }
       void motion.animateSwitch(deck, { front: deck.querySelector('.is-front'), back: deck.querySelector('.is-back') });
     }
 
@@ -194,14 +229,17 @@
       const deskPageCount = Math.max(1, Math.ceil(itemList.length / DESK_PAGE_SIZE));
       deskPage = Math.min(deskPage, deskPageCount - 1);
       const shown = itemList.slice(deskPage * DESK_PAGE_SIZE, (deskPage + 1) * DESK_PAGE_SIZE);
-      const cards = {
-        apps: mainCardHtml({ region: 'apps', title: translate('workspace.apps'), count: apps.length,
-          shown: shownApps, apps: true }),
-        desk: mainCardHtml({ region: 'desk', title: translate('workspace.desk'), count: items.length,
-          shown }),
-      };
-      $('officialMainDeck').innerHTML = officialFront === 'apps'
-        ? cards.desk + cards.apps : cards.apps + cards.desk;
+      // Replace the frame only when totals or labels change. Filtering and
+      // favorite changes must not detach either tab or the user's focused chip.
+      const header = JSON.stringify([doc.documentElement.lang, apps.length, items.length]);
+      if (deckHeader !== header) {
+        const appCard = mainCardHtml({ region: 'apps', title: translate('workspace.apps'), count: apps.length, apps: true });
+        const deskCard = mainCardHtml({ region: 'desk', title: translate('workspace.desk'), count: items.length });
+        $('officialMainDeck').innerHTML = officialFront === 'apps' ? deskCard + appCard : appCard + deskCard;
+        deckHeader = header;
+      }
+      renderRows($('appsList'), shownApps);
+      renderRows($('deskList'), shown);
       renderChips($('appsChips'), appGroups, appsFilter);
       renderPager($('appsPager'), appList.length, appsPage, APPS_PAGE_SIZE);
       renderChips($('deskChips'), serviceGroups, deskFilter);
@@ -250,7 +288,7 @@
       });
       const list = $('officialCatalogList');
       refreshEntryFocus(list, $('closeOfficialCatalog'), () => {
-        list.innerHTML = entries.length ? entries.map(rowHtml).join('')
+        list.innerHTML = entries.length ? entries.map(entry => rowHtml(entry)).join('')
           : `<div class="olist-empty">${escapeHtml(translate('workspace.emptyList'))}</div>`;
       });
     }
@@ -266,6 +304,10 @@
     }
 
     /* ---------------- tabs (§5) ---------------- */
+
+    function updatePlaceholder() {
+      input.placeholder = translate(tab === 'official' ? 'workspace.searchOfficial' : 'workspace.searchPersonal');
+    }
 
     function setTab(next, { focus = true } = {}) {
       if (searching) exitSearch({ restore: false });
@@ -283,7 +325,7 @@
       // Toggling hidden restarts the entry transition without a forced layout.
       if (!isReduced()) showEl.classList.add('ws-view-enter');
       else showEl.classList.remove('ws-view-enter');
-      input.placeholder = translate(tab === 'official' ? 'workspace.searchOfficial' : 'workspace.searchPersonal');
+      updatePlaceholder();
       if (focus) {
         const target = tab === 'official'
           ? showEl.querySelector('.chip')
@@ -311,7 +353,7 @@
           if (match.value > 0) results.push({ score: match.value, term: match.term, entry, region });
         }
       }
-      return results.sort((a, b) => b.score - a.score).slice(0, SEARCH_RESULT_LIMIT);
+      return results;
     }
 
     function personalResults(query) {
@@ -319,7 +361,7 @@
       for (const category of getPersonalCategories()) {
         const categoryMatch = searchPresenter.scoreEntry({ name: category.name, aliases: [], useCase: '' }, query);
         if (categoryMatch.value > 0) {
-          results.push({ score: categoryMatch.value - 5, category });
+          results.push({ score: categoryMatch.value - 5, term: categoryMatch.term, category });
         }
         for (const site of category.items || []) {
           const siteMatch = searchPresenter.scoreEntry({
@@ -327,47 +369,28 @@
             aliases: Array.isArray(site.keywords) ? site.keywords : [],
             useCase: site.description || '',
           }, query);
-          if (siteMatch.value > 0) results.push({ score: siteMatch.value, site, category });
+          if (siteMatch.value > 0) results.push({ score: siteMatch.value, term: siteMatch.term, site, category });
         }
       }
-      return results.sort((a, b) => b.score - a.score).slice(0, SEARCH_RESULT_LIMIT);
+      return results;
     }
 
     function resultRowHtml(result) {
-      if (result.entry) {
-        const { entry, region } = result;
-        const name = localized(entry, 'Name');
-        const useCase = localized(entry, 'UseCase');
-        const audience = localized(entry, 'Audience');
-        return `<div class="orow srow" data-entry-id="${escapeHtml(entry.id)}">`
-          + `<button class="orow-open" type="button" data-entry-open="${escapeHtml(entry.id)}">`
-          + `<span class="orow-icon" aria-hidden="true">${escapeHtml(name.slice(0, 2))}</span>`
-          + `<span class="orow-main"><span class="orow-name">${escapeHtml(name)}</span>`
-          + `<span class="orow-sub">${escapeHtml(useCase)}</span></span></button>`
-          + `<span class="srow-aud">${escapeHtml(audience)}</span>`
-          + `<span class="srow-region">${escapeHtml(translate(region))}</span>`
-          + favoriteButtonHtml(entry)
-          + '</div>';
-      }
-      if (result.category && !result.site) {
-        const { category } = result;
-        return `<div class="orow srow" role="button" tabindex="0" data-personal-category="${escapeHtml(category.id)}">`
-          + `<span class="orow-icon" aria-hidden="true">${escapeHtml(category.name.slice(0, 2))}</span>`
-          + `<span class="orow-main"><span class="orow-name">${escapeHtml(category.name)}</span>`
-          + `<span class="orow-sub">${escapeHtml(translate('workspace.categoryResult', { count: (category.items || []).length }))}</span></span>`
-          + `<span class="srow-region">${escapeHtml(translate('workspace.regionPersonal'))}</span>`
-          + '</div>';
-      }
-      const { site, category } = result;
-      return `<div class="orow srow" role="button" tabindex="0" data-personal-site="${escapeHtml(site.id)}">`
-        + `<span class="orow-icon" aria-hidden="true">${escapeHtml(String(site.name || '').slice(0, 2))}</span>`
-        + `<span class="orow-main"><span class="orow-name">${escapeHtml(site.name)}</span>`
-        + `<span class="orow-sub">${escapeHtml(category.name)}</span></span>`
+      if (result.entry) return rowHtml(result.entry, result);
+      const { site, category, term } = result;
+      const item = site || category;
+      const subtitle = site ? category.name
+        : translate('workspace.categoryResult', { count: (category.items || []).length });
+      return `<button type="button" class="orow srow" data-personal-${site ? 'site' : 'category'}="${escapeHtml(item.id)}">`
+        + `<span class="orow-icon" aria-hidden="true">${icons.siteIcon({ category: site ? site.category : 'layers' })}</span>`
+        + `<span class="orow-main"><span class="orow-name">${searchPresenter.highlight(item.name, term, escapeHtml)}</span>`
+        + `<span class="orow-sub">${escapeHtml(subtitle)}</span></span>`
         + `<span class="srow-region">${escapeHtml(translate('workspace.regionPersonal'))}</span>`
-        + '</div>';
+        + '</button>';
     }
 
     function runSearch(query) {
+      searchQuery = query;
       if (!searching) {
         searching = true;
         savedScrollTop = doc.querySelector('.content')?.scrollTop || 0;
@@ -376,21 +399,18 @@
         searchView.hidden = false;
       }
       const results = tab === 'official' ? officialResults(query) : personalResults(query);
-      $('searchMeta').textContent = results.length
-        ? translate('workspace.searchMeta', { query, count: results.length })
-        : '';
+      const shown = results.sort((a, b) => b.score - a.score).slice(0, SEARCH_RESULT_LIMIT);
+      const message = !shown.length ? 'workspace.searchEmpty'
+        : shown.length < results.length ? 'workspace.searchLimited' : 'workspace.searchMeta';
+      $('searchMeta').textContent = translate(message, { query, count: results.length, shown: shown.length });
       if (results.length) {
-        $('searchResults').innerHTML = results.map(resultRowHtml).join('');
+        $('searchResults').innerHTML = shown.map(resultRowHtml).join('');
         return;
       }
       const portal = (getServiceDesk()?.applications || []).find((entry) => entry.id === 'app-myportal');
-      $('searchResults').innerHTML = `<div class="olist-empty">${escapeHtml(translate('workspace.searchEmpty', { query }))}</div>`
-        + (portal ? `<div class="orow srow" data-entry-id="app-myportal">`
-          + `<button class="orow-open" type="button" data-entry-open="app-myportal"><span class="orow-icon" aria-hidden="true">my</span>`
-          + `<span class="orow-main"><span class="orow-name">${escapeHtml(localized(portal, 'Name'))}</span>`
-          + `<span class="orow-sub">${escapeHtml(translate('workspace.portalFallback'))}</span></span></button>`
-          + favoriteButtonHtml(portal)
-          + '</div>' : '');
+      $('searchResults').innerHTML = portal ? rowHtml(portal, {
+        region: 'workspace.regionApp', subtitle: translate('workspace.portalFallback'),
+      }) : '';
     }
 
     function exitSearch({ restore = true, clear = true } = {}) {
@@ -405,6 +425,22 @@
       }
     }
 
+    function clearSearch() {
+      if (!searching) return;
+      exitSearch();
+      input.focus();
+    }
+
+    function onSearchKey(event) {
+      if (!searching) return;
+      const action = workspaceModel.searchNavigation(event, () =>
+        [input, ...$('searchResults').querySelectorAll('.orow-open, button.srow')]);
+      if (!action) return;
+      event.preventDefault();
+      if (action.clear) clearSearch();
+      else action.next?.focus();
+    }
+
     function activateResult(target) {
       const entryId = target.dataset.entryOpen || target.dataset.entryId;
       if (entryId) {
@@ -414,9 +450,10 @@
       }
       const categoryId = target.dataset.personalCategory;
       if (categoryId) {
+        const category = getPersonalCategories().find(item => item.id === categoryId);
         exitSearch();
         if (tab !== 'personal') setTab('personal', { focus: false });
-        focusPersonalCard(categoryId);
+        if (!category || !focusPersonalCard(category.kind, category.id)) input.focus();
         return;
       }
       const siteId = target.dataset.personalSite;
@@ -426,6 +463,7 @@
     /* ---------------- render + events ---------------- */
 
     function render() {
+      updatePlaceholder();
       renderOfficial();
       if (searching) refreshEntryFocus($('searchResults'), input, () => runSearch(input.value.trim()));
     }
@@ -507,32 +545,21 @@
         expandedRegion = null;
         expandedFilter = 'all';
       });
-      $('searchResults').addEventListener('keydown', (event) => {
-        if (event.key !== 'Enter' && event.key !== ' ') return;
-        if (event.target.closest('button')) return;
-        const row = event.target.closest('.srow');
-        if (!row) return;
-        event.preventDefault();
-        activateResult(row);
-      });
+      $('clearServiceSearch').addEventListener('click', clearSearch);
+      $('searchResults').addEventListener('keydown', onSearchKey);
       input.addEventListener('input', () => {
         const query = input.value.trim();
         if (!query) { exitSearch(); return; }
-        runSearch(query);
+        if (!searching || query !== searchQuery) runSearch(query);
       });
-      input.addEventListener('keydown', (event) => {
-        if (event.key !== 'Escape') return;
-        event.preventDefault();
-        exitSearch();
-        input.blur();
-      });
+      input.addEventListener('keydown', onSearchKey);
       render();
       return true;
     }
 
     return Object.freeze({
       activeTab: () => tab,
-      clearSearch: () => exitSearch(),
+      clearSearch,
       focusSearch: () => input.focus(),
       isSearching: () => searching,
       render,

@@ -115,7 +115,8 @@ function create({ document, translate = key => key, copy, save, refresh, getEnvi
     throw new TypeError('connection overview dependencies are incomplete');
   }
 
-  const latencyHistory = [];
+  // A closed session has no chart. Ignore late telemetry until a connected status arrives.
+  let latencyHistory = null;
   const unlisten = [];
   const pendingTimers = new Set();
   let started = false;
@@ -126,8 +127,15 @@ function create({ document, translate = key => key, copy, save, refresh, getEnvi
   let unsubscribeEnvironment = null;
   let connectedAt = null;
   let durationTimer = null;
+  let environmentView = null;
+  let applicationRows = '';
 
   const byId = id => document.getElementById(id);
+  function setText(id, value) {
+    const node = byId(id);
+    if (node.textContent !== value) node.textContent = value;
+  }
+
   function stopDuration() {
     if (durationTimer !== null) timers.clearInterval(durationTimer);
     durationTimer = null;
@@ -136,7 +144,7 @@ function create({ document, translate = key => key, copy, save, refresh, getEnvi
   function startDuration() {
     stopDuration();
     durationTimer = timers.setInterval(() => {
-      if (!disposed && connectedAt) byId('stDur').textContent = formatDuration(now() - connectedAt);
+      if (!disposed && connectedAt) setText('stDur', formatDuration(now() - connectedAt));
     }, 1000);
   }
 
@@ -153,6 +161,12 @@ function create({ document, translate = key => key, copy, save, refresh, getEnvi
     if (disposed || !environment || typeof environment !== 'object') return;
     const optionContainer = byId('underlayTreeOptions');
     const options = buildUnderlayOptions(environment, t);
+    const available = environment.selection?.available !== false;
+    const label = t('connect.treeUnderlay');
+    // Probe timestamps and provider diagnostics do not affect any rendered row.
+    const view = JSON.stringify([label, available, options], (key, value) =>
+      key === 'publicEgress' && value ? [value.status, value.address, value.relation] : value);
+    if (view === environmentView) return;
     const summary = networkPathSummary(options, t);
     const currentExit = byId('currentNetworkExit');
     const currentExitHint = byId('currentNetworkExitHint');
@@ -162,7 +176,7 @@ function create({ document, translate = key => key, copy, save, refresh, getEnvi
     if (detailsSummary) detailsSummary.textContent = t('connect.networkPathSummary', summary);
     const focusedAddress = document.activeElement?.dataset?.underlayAddress;
     optionContainer.setAttribute('role', 'radiogroup');
-    optionContainer.setAttribute('aria-label', t('connect.treeUnderlay'));
+    optionContainer.setAttribute('aria-label', label);
     optionContainer.replaceChildren(...options.map(option => {
       const card = document.createElement('section');
       card.className = `network-underlay-interface${option.selected ? ' active' : ''}`;
@@ -224,7 +238,8 @@ function create({ document, translate = key => key, copy, save, refresh, getEnvi
         .find(node => node.dataset.underlayAddress === focusedAddress);
       target?.focus?.({ preventScroll: true });
     }
-    optionContainer.dataset.available = String(environment.selection?.available !== false);
+    optionContainer.dataset.available = String(available);
+    environmentView = view;
   }
 
   function renderStatus(state = {}, t = translate) {
@@ -237,68 +252,84 @@ function create({ document, translate = key => key, copy, save, refresh, getEnvi
     const powerText = t(state.connecting ? 'connect.actionConnecting'
       : state.connected ? 'connect.actionDisconnect' : 'connect.actionConnect');
     power.disabled = state.connecting;
-    byId('powerLabel').textContent = powerText;
+    setText('powerLabel', powerText);
     power.setAttribute('aria-label', powerText);
     power.setAttribute('aria-checked', String(state.connected));
     const cardStatus = document.querySelector('.conn-status');
     cardStatus.classList.toggle('on', state.connected);
     cardStatus.classList.toggle('busy', state.connecting);
-    byId('connStatus').textContent = state.connecting
-      ? t('connect.connecting') : state.connected ? t('connect.connected') : t('connect.disconnected');
-    byId('connIp').textContent = state.connected && state.clientIp ? state.clientIp : '—';
+    setText('connStatus', state.connecting
+      ? t('connect.connecting') : state.connected ? t('connect.connected') : t('connect.disconnected'));
+    const address = state.connected && state.clientIp ? state.clientIp : '—';
+    setText('connIp', address);
     byId('connTop').classList.toggle('connected', state.connected);
-    byId('connErr').textContent = (!state.connected && !state.connecting && state.lastError)
-      ? state.lastError : '';
-    connectedAt = state.connected ? (state.connectedAt || connectedAt) : null;
+    setText('connErr', (!state.connected && !state.connecting && state.lastError)
+      ? state.lastError : '');
     const connected = state.connected === true;
     const busy = state.connecting === true;
+    const nextStart = connected ? (state.connectedAt || connectedAt) : null;
+    const newSession = nextStart !== connectedAt;
+    if (!connected || !latencyHistory || newSession) {
+      latencyHistory = connected ? [] : null;
+      setText('stPing', '—');
+      byId('latencyMetric').classList.toggle('is-empty', true);
+    }
+    connectedAt = nextStart;
     const tunnelNode = document.querySelector('[data-topology-node="tunnel"]');
     tunnelNode.dataset.status = connected ? 'healthy' : busy ? 'warning' : state.lastError ? 'error' : 'inactive';
-    byId('tunnelSummary').textContent = t(connected ? 'connect.tunnelReady' : busy ? 'connect.tunnelConnecting' : 'connect.tunnelInactive');
+    setText('tunnelSummary', t(connected ? 'connect.tunnelReady' : busy ? 'connect.tunnelConnecting' : 'connect.tunnelInactive'));
     byId('notificationAttention').hidden = !state.lastError && !state.notice;
     if (state.networkEnvironment) renderEnvironment(state.networkEnvironment, t);
 
     byId('statGrid').hidden = false;
     byId('appsCard').hidden = !state.connected;
-    byId('stIp').textContent = state.clientIp || '—';
-    byId('latencyMetric').classList.toggle('is-empty', !state.connected);
-    byId('latencyHint').hidden = state.connected || state.connecting;
-    byId('stDns').textContent = dnsModeLabel(state.dnsMode, t);
+    const copyButton = byId('copyTunnelIp');
+    if (byId('stIp').textContent !== address) copyButton.textContent = t('connect.copyIp');
+    setText('stIp', address);
+    copyButton.disabled = address === '—';
+    byId('latencyHint').hidden = connected || busy;
+    setText('stDns', dnsModeLabel(state.dnsMode, t));
     if (state.connected && connectedAt) {
-      startDuration();
-      byId('stDur').textContent = formatDuration(now() - connectedAt);
+      if (newSession || durationTimer === null) startDuration();
+      setText('stDur', formatDuration(now() - connectedAt));
     } else {
       stopDuration();
-      byId('stDur').textContent = '0:00';
-      byId('stPing').textContent = '—';
-      byId('stConn').textContent = '0';
+      setText('stDur', '0:00');
+      setText('stPing', '—');
+      setText('stConn', '0');
+      applicationRows = '';
       byId('appList').innerHTML = '';
     }
   }
 
   function renderTelemetry(telemetry = {}, t = translate) {
-    if (disposed) return;
+    if (disposed || !latencyHistory) return;
     if (telemetry.connectedAt) connectedAt = telemetry.connectedAt;
-    if (Number.isFinite(telemetry.latencyMs)) {
+    const latencyAvailable = Number.isFinite(telemetry.latencyMs);
+    if (latencyAvailable) {
       latencyHistory.push(telemetry.latencyMs);
       if (latencyHistory.length > 24) latencyHistory.shift();
     }
     const svg = byId('latencySparkline');
-    if (svg) svg.innerHTML = `<path d="${sparkline(latencyHistory)}"/>`;
-
-    const latencyAvailable = telemetry.latencyMs != null;
-    byId('stPing').textContent = latencyAvailable ? Math.round(telemetry.latencyMs) + ' ms' : '—';
-    byId('latencyMetric').classList.toggle('is-empty', !latencyAvailable);
-    byId('latencyHint').hidden = latencyAvailable;
-    byId('stConn').textContent = telemetry.connCount || 0;
-    const list = byId('appList');
-    if (!telemetry.apps || !telemetry.apps.length) {
-      list.innerHTML = `<div class="app-empty">${escapeHtml(t('stats.appsEmpty'))}</div>`;
-      return;
+    if (svg) {
+      const path = sparkline(latencyHistory);
+      const line = svg.firstElementChild;
+      if (!line) svg.innerHTML = `<path d="${path}"/>`;
+      else if (line.getAttribute('d') !== path) line.setAttribute('d', path);
     }
-    list.innerHTML = telemetry.apps.map(app =>
-      `<div class="app-row"><span class="app-dot"></span><span class="app-name">${escapeHtml(app.name)}</span>` +
-      `<span class="app-meta">${escapeHtml(t('stats.connectionCount', { count: app.count }))}</span></div>`).join('');
+
+    setText('stPing', latencyAvailable ? Math.round(telemetry.latencyMs) + ' ms' : '—');
+    byId('latencyMetric').classList.toggle('is-empty', !latencyAvailable);
+    setText('stConn', String(telemetry.connCount || 0));
+    const rows = !telemetry.apps?.length
+      ? `<div class="app-empty">${escapeHtml(t('stats.appsEmpty'))}</div>`
+      : telemetry.apps.map(app =>
+        `<div class="app-row"><span class="app-dot"></span><span class="app-name">${escapeHtml(app.name)}</span>` +
+        `<span class="app-meta">${escapeHtml(t('stats.connectionCount', { count: app.count }))}</span></div>`).join('');
+    if (rows !== applicationRows) {
+      byId('appList').innerHTML = rows;
+      applicationRows = rows;
+    }
   }
 
   function refreshEnvironment(enabled = true) {
@@ -324,7 +355,7 @@ function create({ document, translate = key => key, copy, save, refresh, getEnvi
     const value = byId('stIp').textContent.trim();
     if (!value || value === '—' || typeof copy !== 'function') return;
     await copy(value);
-    if (disposed) return;
+    if (disposed || byId('stIp').textContent.trim() !== value) return;
     const button = byId('copyTunnelIp');
     button.textContent = translate('connect.copied');
     let timer;
@@ -368,7 +399,9 @@ function create({ document, translate = key => key, copy, save, refresh, getEnvi
     savingUnderlay = false;
     environmentGeneration += 1;
     environmentRequest = null;
-    latencyHistory.length = 0;
+    latencyHistory = null;
+    environmentView = null;
+    applicationRows = '';
     const errors = [];
     const attempt = cleanup => { try { cleanup(); } catch (error) { errors.push(error); } };
     if (unsubscribeEnvironment) attempt(unsubscribeEnvironment);

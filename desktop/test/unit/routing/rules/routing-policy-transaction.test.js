@@ -9,7 +9,7 @@ const {
   runRoutingPolicyTransaction,
 } = require('../../../../lib/routing/rules/routing-policy-transaction');
 
-function coordinatorFixture() {
+function coordinatorFixture(onPolicySettled) {
   const calls = [];
   const token = Object.freeze({});
   let current = true, live = true, rules = [], strict = false;
@@ -23,7 +23,7 @@ function coordinatorFixture() {
     buildPac: (port, options) => JSON.stringify({ port, options, rules }),
   };
   const owner = new RoutingPolicyCoordinator({
-    policy, externalPacFile: '/synthetic/external.pac', browserPacFile: '/synthetic/browser.pac',
+    policy, onPolicySettled, externalPacFile: '/synthetic/external.pac', browserPacFile: '/synthetic/browser.pac',
     getSettings: () => ({ port: 6180, strictProxyAuth: strict }),
     getSocksPort: () => 6180, canResumeBrowser: () => live,
     getBrowser: () => ({
@@ -352,4 +352,14 @@ test('rollback uncertainty makes context drain fail closed permanently', async (
   });
   await assert.rejects(mutation, (error) => error.rollbackIncomplete === true);
   assert.equal(await queue.cancelAndDrain(), false);
+});
+
+test('the derived guide sees only the final routing state after apply or rollback', async () => {
+  const observed = [];
+  const f = coordinatorFixture(() => observed.push(f.policy.list()));
+  const rule = { host: 'first.invalid', route: 'campus' };
+  await f.owner.browserPolicy.upsert(rule);
+  f.owner.writePac = () => { throw new Error('disk failure'); };
+  await assert.rejects(f.owner.browserPolicy.remove(rule), /disk failure/u);
+  assert.deepEqual(observed, [[rule], [rule]]);
 });

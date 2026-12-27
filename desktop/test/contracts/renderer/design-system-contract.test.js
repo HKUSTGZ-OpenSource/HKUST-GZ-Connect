@@ -75,23 +75,33 @@ test('Campus Workspace keeps one official main-card deck separate from personal 
 });
 
 test('auxiliary copy retains AA contrast and legible compact metadata sizes', () => {
-  const muted = tokens.match(/--color-text-muted:\s*(#[0-9a-f]{6})/iu)?.[1];
-  const workspaceMuted = workspaceCss.match(/--workspace-muted:\s*(#[0-9a-f]{6})/iu)?.[1];
-  assert.ok(muted && contrastRatio(muted, '#f4f7fb') >= 4.5,
-    'control helper text must meet WCAG AA on the light field surface');
-  assert.ok(workspaceMuted && contrastRatio(workspaceMuted, '#f4f7fb') >= 4.5,
-    'workspace helper text must meet WCAG AA on its background');
-  assert.match(controlCss, /\.page-sub\s*\{[^}]*font-size:\s*12px/u);
-  assert.match(controlCss, /\.routing-rule-row \.category-site-copy small\s*\{[^}]*font-size:\s*10\.5px/u);
-  assert.match(controlCss, /\.routing-rule-edit\s*\{[^}]*font-size:\s*10\.5px/u);
-  assert.match(controlCss, /@media\s*\(max-width:\s*519px\)[\s\S]*\.category-site-copy small\s*\{[^}]*font-size:\s*10\.5px/u);
+  const color = name => {
+    const value = tokens.match(new RegExp('--color-' + name + ':\\s*(#[0-9a-f]{6})', 'iu'))?.[1];
+    assert.ok(value, 'missing color token ' + name);
+    return value;
+  };
+  for (const foreground of ['text-muted', 'success', 'danger', 'gold-text']) {
+    for (const surface of ['surface', 'background', 'field']) {
+      assert.ok(contrastRatio(color(foreground), color(surface)) >= 4.5,
+        foreground + ' must meet AA contrast on ' + surface);
+    }
+  }
+  for (const surface of ['selection', 'action', 'action-hover']) {
+    assert.ok(contrastRatio(color('brand-navy'), color(surface)) >= 4.5, 'low contrast on ' + surface);
+  }
+  assert.match(workspaceCss, /var\(--color-text-muted\)/u);
+  assert.match(controlCss, /\.page-sub\s*\{[^}]*font-size:\s*13px/u);
+  assert.match(controlCss, /\.routing-rule-row \.category-site-copy small\s*\{[^}]*font-size:\s*11\.5px/u);
+  assert.match(controlCss, /\.routing-rule-edit\s*\{[^}]*font-size:\s*11\.5px/u);
+  assert.match(controlCss, /@media\s*\(max-width:\s*519px\)[\s\S]*\.category-site-copy small\s*\{[^}]*font-size:\s*11\.5px/u);
   assert.match(workspaceCss, /\.resource-route\s*\{[^}]*font-size:\s*12px/u);
 });
 
 test('connection-first shell preserves restrained brand controls and progressive disclosure', () => {
-  assert.match(controlCss, /\.titlebar\s*\{[^}]*justify-content:\s*center[^}]*1\.5px solid var\(--gold\)/u);
-  assert.match(controlCss, /\.sidebar\s*\{[^}]*flex:\s*0 0 72px/u);
-  assert.match(controlCss, /\.nav\.active\s*\{[^}]*box-shadow:\s*0 6px 16px/u);
+  assert.match(controlCss, /\.titlebar\s*\{[^}]*justify-content:\s*center[^}]*border-bottom:\s*1px solid var\(--line\)/u);
+  assert.match(controlCss, /\.dash\s*\{[^}]*--sidebar-width:\s*72px/u);
+  assert.match(controlCss, /\.sidebar\s*\{[^}]*flex:\s*0 0 var\(--sidebar-width\)/u);
+  assert.match(controlCss, /\.nav\.active\s*\{[^}]*background:\s*var\(--color-selection\)/u);
   assert.match(controlCss, /\.connection-layout\s*\{[^}]*grid-template-columns:/u);
   assert.match(connectionOverviewCss, /:where\(\.connection-overview\) \.network-path-details\s*\{[^}]*border-radius:\s*14px/u);
   assert.match(controlHtml, /id="networkPathDetails"[^>]*class="network-path-details"/u);
@@ -118,6 +128,7 @@ test('workspace glass is local, scoped, and has legible static accessibility fal
     assert.match(html, /id="workspaceCrest"[^>]+src="\.\.\/assets\/logo\.svg"[^>]+hidden/u);
   }
   const css = fs.readFileSync(path.join(renderer, surface), 'utf8');
+  assert.doesNotMatch(css, /\.(?:sidebar|titlebar|nav|dash)\b/u, 'workspace must not restyle shared chrome');
   assert.match(css, /@supports \(backdrop-filter: blur/u);
   for (const rule of ['prefers-reduced-motion: reduce', 'prefers-reduced-transparency: reduce',
     'forced-colors: active', 'prefers-contrast: more']) assert.ok(css.includes(rule), rule);

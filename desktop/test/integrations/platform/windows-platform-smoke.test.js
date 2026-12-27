@@ -267,12 +267,16 @@ test('native Main context cleanup retires the Routing snapshot in the original e
   store.clearServerResources = () => { calls.push('resources'); return clear(); };
   const cleanup = vm.runInNewContext(`'use strict'; (${source.slice(start + prefix.length, end)})`, {
     domainRoutePolicy: store, vpnCredentialAccess: { clear: () => calls.push('credentials') }, state,
+    externalIntegrationRuntime: { guide: { retire: () => {
+      assert.deepEqual(reader(), []);
+      calls.push('guide');
+    } } },
     clearConnectionPresentation: () => { assert.equal(state.lastError, null);
       assert.equal(state.browserNotice, null); calls.push('presentation'); },
   });
   assert.equal(store.resolve('https://library.campus.example/').route, 'direct');
   assert.equal(cleanup(), true);
-  assert.deepEqual(calls, ['credentials', 'resources', 'presentation']);
+  assert.deepEqual(calls, ['credentials', 'resources', 'presentation', 'guide']);
   assert.equal(store.serverResources, reader);
   assert.deepEqual(reader(), []);
   assert.equal(store.resolve('https://library.campus.example/').route, 'campus');

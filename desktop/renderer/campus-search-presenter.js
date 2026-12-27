@@ -47,12 +47,24 @@
 
   function highlight(value, query, escapeHtml) {
     const source = String(value || '');
-    const needle = String(query || '').trim();
-    if (!needle || typeof escapeHtml !== 'function') return escapeHtml(source);
+    const needle = normalized(query);
+    if (!needle) return escapeHtml(source);
     const lower = source.toLocaleLowerCase();
-    const index = lower.indexOf(needle.toLocaleLowerCase());
-    if (index < 0) return escapeHtml(source);
-    return `${escapeHtml(source.slice(0, index))}<mark>${escapeHtml(source.slice(index, index + needle.length))}</mark>${escapeHtml(source.slice(index + needle.length))}`;
+    let start = lower.indexOf(needle);
+    let end = start + needle.length;
+    // Scoring ignores whitespace. Map a multi-word match back onto the original text.
+    if (start < 0 && /\s/u.test(source)) {
+      const index = lower.replace(/\s+/gu, '').indexOf(needle);
+      if (index < 0) return escapeHtml(source);
+      const offsets = [];
+      for (let i = 0; i < lower.length; i++) {
+        if (!/\s/u.test(lower[i])) offsets.push(i);
+      }
+      start = offsets[index];
+      end = offsets[index + needle.length - 1] + 1;
+    }
+    if (start < 0 || lower.length !== source.length) return escapeHtml(source);
+    return `${escapeHtml(source.slice(0, start))}<mark>${escapeHtml(source.slice(start, end))}</mark>${escapeHtml(source.slice(end))}`;
   }
 
   return Object.freeze({ highlight, normalized, scoreEntry, taskTerms });

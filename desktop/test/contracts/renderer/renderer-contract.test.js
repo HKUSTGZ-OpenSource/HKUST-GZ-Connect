@@ -319,7 +319,9 @@ test('Campus Workspace is a real local renderer with ID-only actions and modular
   assert.match(workspaceJs, /workspaceBoardFeature\.toggleEdit\(\)/u);
   assert.doesNotMatch(workspaceJs, /\$\('openManage'\)[\s\S]{0,160}normalizeNavigation\(\{\s*screen:\s*'manage'/u);
   assert.doesNotMatch(workspaceJs, /window\.open|location\.href|resource\.url/u);
-  assert.match(workspaceCss, /\.surface\s*\{[^}]*background:\s*var\(--workspace-surface\)/u);
+  assert.match(workspaceCss, /body\s*\{[^}]*background:\s*var\(--bg\)/u);
+  assert.doesNotMatch(workspaceCss, /--workspace-(?:surface|bg|navy|muted):/u,
+    'browser home uses the shared palette');
   assert.match(workspaceCss, /@media\s*\(min-width:\s*1100px\)[\s\S]*repeat\(3/u);
   assert.match(workspaceCss, /\.resource-icon\s*\{[^}]*width:\s*36px[^}]*height:\s*36px/u);
   assert.match(workspaceCss, /@media\s*\(max-width:\s*759px\)[\s\S]*grid-template-columns:\s*1fr/u);

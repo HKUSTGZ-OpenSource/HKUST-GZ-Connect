@@ -87,6 +87,67 @@ async function capture(window, label) {
   fs.writeFileSync(path.join(output, `${label}.png`), (await window.webContents.capturePage()).toPNG());
 }
 
+async function checkSearchNavigation(window, controller) {
+  const run = expression => window.webContents.executeJavaScript(expression);
+  const wait = () => new Promise(resolve => setTimeout(resolve, 80));
+  const key = async keyCode => {
+    for (const type of ['keyDown', 'keyUp']) window.webContents.sendInputEvent({ type, keyCode });
+    await wait();
+  };
+  window.setContentSize(660, 720);
+  window.focus(); window.webContents.focus();
+  await wait();
+  const recent = await run(`document.getElementById('primaryRecent').click();
+    document.querySelector('#servicePager .pager-range').textContent`);
+  assert.equal(controller.focus(window.webContents, 'search', '请假'), true);
+  await wait();
+  const before = await run(`(() => {
+    const rows = document.querySelectorAll('#searchGrid .resource-open');
+    const first = document.activeElement === rows[0];
+    document.activeElement.blur();
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    rows[1].focus();
+    return { first, recent: document.querySelector('#servicePager .pager-range').textContent };
+  })()`);
+  controller.sendState(window.webContents);
+  await wait();
+  const selected = "document.activeElement === document.querySelectorAll('#searchGrid .resource-open')";
+  assert.deepEqual({ ...before, restored: await run(selected + '[1]') },
+    { first: true, recent, restored: true }, 'search owns focus without paging the hidden recent list');
+  await key('Up');
+  assert.equal(await run(selected + '[0]'), true);
+  await key('Down');
+  assert.equal(await run(selected + '[1]'), true);
+  assert.equal(await run("getComputedStyle(document.activeElement).outlineStyle"), 'solid');
+  await capture(window, 'keyboard-search');
+  await key('Escape');
+  assert.equal(await run('document.activeElement.id'), 'primaryRecent');
+  assert.equal(await run("document.querySelector('#servicePager .pager-range').textContent"), recent);
+
+  assert.equal(controller.focus(window.webContents, 'search', 'courses'), true);
+  await wait();
+  await run("document.querySelector('#searchPager .pager-button:last-child').click()");
+  assert.equal(await run(selected + '[0]'), true);
+  const focusedSite = "document.activeElement.closest('[data-resource-id]')?.dataset.resourceId";
+  const seventh = await run(focusedSite);
+  assert.ok(seventh, 'selecting the next page focuses a site');
+  for (const width of [1040, 1360, 660]) {
+    window.setContentSize(width, 720);
+    await wait();
+    assert.equal(await run(focusedSite), seventh, `resize to ${width} lost the selected search result`);
+    assert.equal(await run('document.documentElement.scrollWidth <= innerWidth'), true);
+  }
+  await key('Escape');
+  assert.equal(controller.focus(window.webContents, 'search', 'x'.repeat(80)), true);
+  await wait();
+  assert.equal(await run('document.activeElement.id'), 'clearWorkspaceFilter');
+  assert.equal(await run('document.documentElement.scrollWidth <= innerWidth'), true);
+  await key('Escape');
+  assert.equal(await run('document.activeElement.id'), 'primaryRecent');
+  window.setContentSize(1040, 900);
+  await wait();
+}
+
 async function main() {
   await app.whenReady();
   session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
@@ -208,6 +269,7 @@ async function main() {
   window.webContents.setZoomFactor(1);
   await new Promise((resolve) => setTimeout(resolve, 80));
 
+  await checkSearchNavigation(window, controller);
   assert.equal(controller.focus(window.webContents, 'search', '请假'), true);
   await new Promise((resolve) => setTimeout(resolve, 80));
   const addressSearch = await window.webContents.executeJavaScript(`({

@@ -56,6 +56,7 @@ contextBridge.exposeInMainWorld('api', {
   cancelCustomGateway: () => ipcRenderer.invoke('cancel-custom-gateway'),
   deleteSchoolProfile: (request) => ipcRenderer.invoke('delete-school-profile', request),
   switchSchoolProfile: (request) => ipcRenderer.invoke('switch-school-profile', request),
+  networkGuide: (action) => ipcRenderer.invoke('network-guide', action),
   listIntegrations: () => ipcRenderer.invoke('list-integrations'),
   prepareIntegration: (request) => ipcRenderer.invoke('prepare-integration', request),
   confirmIntegration: (request) => ipcRenderer.invoke('confirm-integration', request),

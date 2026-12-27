@@ -49,7 +49,7 @@ const loginPage = `<!doctype html>
       event.preventDefault();
       document.cookie = 'synthetic_sso=ready; Domain=example.invalid; Path=/; SameSite=Lax; Secure';
       window.open(${JSON.stringify(CHALLENGE_URL)}, 'synthetic-mfa');
-      document.body.innerHTML = '<main id="waiting">Waiting for verification</main>';
+      document.body.innerHTML = '<main id="waiting">Waiting for second-factor verification in the popup</main>';
     });
   </script>`;
 
@@ -133,6 +133,13 @@ async function run() {
   browser.window.hide();
   const owner = browser.activeTab();
   const ownerContents = owner.view.webContents;
+  await waitFor(
+    () => ownerContents.getURL() === LOGIN_URL && !ownerContents.isLoadingMainFrame() &&
+      ownerContents.executeJavaScript(
+        "Boolean(document.querySelector('#login #username') && document.querySelector('#login #password'))",
+      ),
+    'ordinary login form readiness',
+  );
   ownerContents.send('campus-credential-fill', {
     origin: 'https://sso.example.invalid',
     username: 'synthetic-user',

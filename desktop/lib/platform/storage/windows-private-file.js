@@ -5,6 +5,9 @@ const fs = require('node:fs');
 const { execFileSync } = require('node:child_process');
 
 const PRIVATE_FILE_ENV = 'HKUSTGZ_PRIVATE_FILE';
+const MAX_PATH = 260; // Win32 includes the terminating NUL.
+const MAX_EXTENDED_PATH = 32_767;
+const RESERVED_DEVICE = /^(?:con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[1-9¹²³]) *(?:\.|$)/iu;
 const POWERSHELL_ARGS = Object.freeze(['-NoLogo', '-NoProfile', '-NonInteractive', '-Command']);
 // Windows hosted runners and freshly booted user sessions can occasionally
 // take more than fifteen seconds to cold-start Windows PowerShell. Keep the ACL
@@ -62,10 +65,21 @@ const VERIFY_SCRIPT = `${COMMON_PREFIX}
 ${VERIFY_SUFFIX}`;
 
 function validWindowsPath(filePath) {
-  return typeof filePath === 'string' && filePath.length > 0 && filePath.length <= 32_767 &&
+  return typeof filePath === 'string' && filePath.length > 0 && filePath.length <= MAX_EXTENDED_PATH &&
     !/[\0\r\n]/u.test(filePath) && (process.platform === 'win32'
       ? path.isAbsolute(filePath)
       : path.win32.isAbsolute(filePath));
+}
+
+function nativeFilePath(filePath) {
+  if (filePath.length < MAX_PATH || !/^[a-zA-Z]:\\/u.test(filePath)) return filePath;
+  // Only extend canonical drive paths. The extended namespace disables Win32
+  // normalization, so never reinterpret a device, stream or ambiguous component.
+  for (const part of filePath.slice(3).split('\\')) {
+    if (!part || /[\x00-\x1f<>:"/|?*]|[ .]$/u.test(part) || RESERVED_DEVICE.test(part)) return null;
+  }
+  const extended = path.win32.toNamespacedPath(filePath);
+  return extended.length <= MAX_EXTENDED_PATH ? extended : null;
 }
 
 // Resolve only our installed resource or source-tree build, never a PATH entry.
@@ -97,10 +111,12 @@ function runAclScript(filePath, script, operation, {
   }
   try {
     const helper = nativeHelper && process.platform === 'win32' ? nativeHelperPath() : null;
+    const target = helper ? nativeFilePath(filePath) : filePath;
+    if (!target) return false;
     const output = execute(helper || 'powershell.exe',
       helper ? [operation] : [...POWERSHELL_ARGS, script], {
       encoding: 'utf8',
-      env: { ...environment, [PRIVATE_FILE_ENV]: filePath },
+      env: { ...environment, [PRIVATE_FILE_ENV]: target },
       maxBuffer: 4096,
       timeout: POWERSHELL_ACL_TIMEOUT_MS,
       windowsHide: true,

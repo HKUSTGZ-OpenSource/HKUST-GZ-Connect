@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const yaml = require('js-yaml');
 
 const desktopRoot = path.join(__dirname, '..', '..', '..');
 const manifest = JSON.parse(fs.readFileSync(path.join(desktopRoot, 'package.json'), 'utf8'));
@@ -147,12 +148,19 @@ test('ordinary CI gates popup MFA, exact-tree secrets and real Windows DACLs', (
     /secret-scan:[\s\S]*check-sensitive-patterns\.js --tree "\$GITHUB_SHA"/u,
   );
   assert.match(workflow, /check:secrets -- --tree "\$GITHUB_SHA"/u);
-  assert.match(ciWorkflow, /windows-private-file:[\s\S]*runs-on: windows-latest/u);
-  assert.match(
-    ciWorkflow,
-    /test\/unit\/platform\/storage\/windows-private-file\.test\.js/u,
-  );
-  assert.match(ciWorkflow, /test\/unit\/integrations\/external-proxy-config\.test\.js/u);
+  const windows = yaml.load(ciWorkflow).jobs['windows-private-file'];
+  assert.equal(windows['runs-on'], 'windows-latest');
+  assert.equal(windows.defaults.run['working-directory'], 'desktop');
+  const suite = windows.steps.filter(step => step.run === 'npm run test:windows');
+  assert.equal(suite.length, 1, 'ordinary CI must use the shared Windows suite once');
+  assert.equal(suite[0].if, undefined);
+  assert.equal(suite[0]['continue-on-error'], undefined);
+  assert.match(workflow, /if \[ "\$BUILD_PLATFORM" = win \]; then\s+npm run test:windows\s+else/u);
+  assert.equal(manifest.scripts['pretest:windows'], 'npm run build:windows-private-file');
+  assert.ok(!windows.steps.some(step => step.run === manifest.scripts['pretest:windows']),
+    'the pretest hook already builds the native helper');
+  assert.match(manifest.scripts['test:windows'], /test\/unit\/platform\/storage\/windows-private-file\.test\.js/u);
+  assert.ok(windows.steps.some(step => step.run === 'node --test test/unit/integrations/external-proxy-config.test.js'));
   assert.match(
     ciWorkflow,
     /cargo clippy --locked --all-targets --no-default-features --features engine-lifecycle-fixture -- -D warnings/u,
@@ -165,7 +173,17 @@ test('ordinary CI gates popup MFA, exact-tree secrets and real Windows DACLs', (
 
 test('ordinary CI exposes a stable three-platform package-verifier gate', () => {
   assert.match(ciWorkflow, /package-verifier-platform:[\s\S]*os: macos-15-intel\s+platform: mac/u);
-  assert.match(ciWorkflow, /desktop-electron:\s+timeout-minutes: \d+\s+runs-on: macos-26-intel/u);
+  const electron = yaml.load(ciWorkflow).jobs['desktop-electron'];
+  assert.equal(electron['runs-on'], 'macos-15');
+  assert.equal(electron['timeout-minutes'], 15);
+  assert.equal(electron.if, undefined);
+  assert.equal(electron['continue-on-error'], undefined);
+  for (const command of ['npm run test:main-network-startup', 'npm run test:browser-performance']) {
+    const steps = electron.steps.filter(step => step.run === command);
+    assert.equal(steps.length, 1);
+    assert.equal(steps[0].if, undefined);
+    assert.equal(steps[0]['continue-on-error'], undefined);
+  }
   assert.match(ciWorkflow, /package-verifier-platform:[\s\S]*windows-latest/u);
   assert.match(ciWorkflow, /package-verifier-platform:[\s\S]*ubuntu-latest/u);
   assert.match(
@@ -262,8 +280,108 @@ test('release builds strictly verify macOS signatures and smoke-test unpacked ap
   assert.match(workflow, /smoke_app release\/mac\/hkustgzconnect\.app x64/u);
   assert.doesNotMatch(workflow, /launch smoke skipped/u);
   assert.match(workflow, /softwareupdate --install-rosetta --agree-to-license/u);
-  assert.match(workflow, /timeout --kill-after=2s 3s xvfb-run -a/u);
+  assert.equal(workflow.match(/node build\/smoke-linux-launch\.js /gu)?.length, 2);
   assert.match(workflow, /HKUSTGZ_USER_DATA_DIR/u);
+});
+
+test('release jobs verify and launch the final four installers before uploading them', () => {
+  const steps = yaml.load(workflow).jobs.build.steps;
+  const upload = steps.findIndex(step => step.name === 'Upload artifacts');
+  function smoke(platform, name) {
+    const index = steps.findIndex(step => step.name === name);
+    assert.ok(index >= 0 && index < upload, name);
+    const step = steps[index];
+    assert.equal(step.if, "matrix.platform == '" + platform + "'");
+    assert.equal(step['working-directory'], 'desktop');
+    assert.ok(!step['continue-on-error']);
+    if (platform !== 'linux') {
+      const signing = ['CSC_LINK', 'CSC_KEY_PASSWORD'];
+      if (platform === 'mac') signing.push('APPLE_ID', 'APPLE_APP_SPECIFIC_PASSWORD', 'APPLE_TEAM_ID');
+      for (const key of signing) assert.equal(step.env?.[key], '', key);
+    }
+    return step.run;
+  }
+  const mac = smoke('mac', 'Smoke-test packaged macOS application');
+  assert.match(mac, /release\/hkustgzconnect-\$\{version\}-mac-\$\{arch\}\.dmg/u);
+  const commands = mac.split('\n').map(line => line.trim()).join('\n');
+  assert.match(mac, /verify_mac_app\(\)[\s\S]*lipo -archs "\$app\/Contents\/MacOS\/hkustgzconnect"/u);
+  assert.ok(commands.includes([
+    'node build/verify-package.js "$app" darwin "$arch"',
+    'codesign --verify --deep --strict --verbose=2 "$app"',
+  ].join('\n')));
+  assert.match(mac, /copy_dmg_app\(\) \([\s\S]*trap cleanup_dmg EXIT\s+hdiutil attach -readonly -nobrowse/u);
+  assert.ok(commands.includes([
+    'verify_mac_app "$app" "$arch"',
+    'shasum -a 256 "$dmg" "$app/Contents/Resources/network-integration.md"',
+    'ditto "$app" "$installed"',
+    ')',
+  ].join('\n')));
+  assert.match(mac, /mktemp -d "\$\{RUNNER_TEMP\}\/hkustgz-install-[\s\S]*trap cleanup_install EXIT/u);
+  assert.ok(commands.includes([
+    'copy_dmg_app "$arch" "$installed"',
+    'verify_mac_app "$installed" "$arch"',
+    'smoke_app "$installed" "$arch"',
+  ].join('\n')));
+  assert.doesNotMatch(mac, /hdiutil detach [^\n]*-force|smoke_app "\$app" "\$arch"/u);
+  assert.match(mac, /verify_dmg arm64\s+verify_dmg x64/u);
+  assert.match(mac, /hdiutil detach "\$volume"/u);
+  const win = smoke('win', 'Smoke-test packaged Windows application');
+  assert.match(win, /RUNNER_ENVIRONMENT -ne 'github-hosted'/u);
+  assert.match(win, /hkustgzconnect-\$version-win-x64\.exe/u);
+  assert.match(win, /\/S \/currentuser \/D=\$installDir"[\s\S]*node build\/verify-package\.js [^\n]+ win32 x64\s+if \(\$LASTEXITCODE -ne 0\)/u);
+  assert.match(win, /Test-HkustLaunch \(Join-Path \$installDir 'hkustgzconnect\.exe'\)/u);
+  assert.match(win, /\/S _\?=\$installDir"/u);
+  const linux = smoke('linux', 'Verify and launch the mounted AppImage');
+  assert.match(linux, /release\/hkustgzconnect-\$\{version\}-linux-x86_64\.AppImage/u);
+  assert.match(linux, /--appimage-mount[\s\S]*findmnt [^\n]*FSTYPE[\s\S]*node build\/verify-package\.js "\$volume\/resources" linux x64/u);
+  assert.match(linux, /xvfb-run -a env[\s\S]*HKUSTGZ_USER_DATA_DIR=[\s\S]*node build\/smoke-linux-launch\.js "\$volume\/AppRun"/u);
+  assert.match(linux, /trap cleanup_mount EXIT/u);
+  assert.doesNotMatch(linux, /--appimage-extract|--no-sandbox|--disable-setuid-sandbox/u);
+  for (const run of [mac, win, linux]) {
+    assert.match(run, /network-integration\.md/u);
+    assert.match(run, /shasum -a 256|sha256sum|Get-FileHash/u);
+  }
+});
+
+test('Linux launch smoke starts after Xvfb and requires a successful cleanup', () => {
+  const steps = yaml.load(workflow).jobs.build.steps;
+  for (const name of ['Smoke-test packaged Linux application', 'Verify and launch the mounted AppImage']) {
+    const run = steps.find(step => step.name === name).run;
+    assert.match(run, /xvfb-run -a env[\s\S]*node build\/smoke-linux-launch\.js /u);
+    assert.match(run, /-ne 0/u);
+    assert.doesNotMatch(run, /timeout --kill-after|-ne 124|-ne 137/u);
+  }
+});
+
+test('Linux launch smoke rejects early exits and failed shutdowns', { skip: process.platform !== 'linux' }, async () => {
+  const execFile = require('node:util').promisify(require('node:child_process').execFile);
+  const helper = path.join(desktopRoot, 'build', 'smoke-linux-launch.js');
+  const run = command => execFile(process.execPath, [helper, 'bash', '-c', command], { timeout: 10000 });
+  for (const code of [0, 1, 124, 137]) {
+    await assert.rejects(run('exit ' + code), /exited before/u);
+  }
+  const started = performance.now();
+  await Promise.all([
+    run('exec sleep 10').then(() => assert.ok(performance.now() - started >= 3000)),
+    assert.rejects(run('kill -KILL $$'), /exited before/u),
+    assert.rejects(run('trap "exit 137" TERM; while :; do sleep .05; done'), /abnormal shutdown/u),
+    assert.rejects(run('trap "" TERM; exec sleep 10'), /cleanup timed out/u),
+  ]);
+  assert.ok(performance.now() - started >= 5000, 'allow the full two seconds for shutdown');
+});
+
+test('Windows uninstall evidence is checked before fallback cleanup', () => {
+  const step = yaml.load(workflow).jobs.build.steps.find(s => s.name === 'Smoke-test packaged Windows application');
+  const before = step.run.indexOf('node build/verify-package.js --windows-uninstall before $installDir');
+  const uninstall = step.run.indexOf('Invoke-HkustInstaller $uninstaller "/S _?=$installDir"');
+  const after = step.run.indexOf('node build/verify-package.js --windows-uninstall after $installDir');
+  const cleanup = step.run.indexOf('Remove-Item -LiteralPath $installDir');
+  assert.ok(before > 0 && before < uninstall && uninstall < after && after < cleanup);
+  for (const body of [step.run.slice(before, uninstall), step.run.slice(after, cleanup)]) {
+    assert.match(body, /if \(\$LASTEXITCODE -ne 0\) \{ throw /u);
+  }
+  assert.match(step.run.slice(after, cleanup), /\} finally \{/u);
+  assert.doesNotMatch(step.run, /if \(Test-Path -LiteralPath \$uninstaller/u);
 });
 
 test('macOS native release binaries cannot depend on Homebrew libraries', () => {

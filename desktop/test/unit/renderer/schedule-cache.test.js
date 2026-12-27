@@ -124,6 +124,10 @@ test('revocation cancels scheduled automatic refresh until a new authorized load
   globalThis.clearTimeout=timer=>{timers.delete(timer);};
   const h=harness(); try {
     await h.feature.load(); assert.equal(timers.size,1);
+    const [scheduled] = timers;
+    await h.feature.ensureLoaded();
+    assert.equal(timers.size, 1);
+    assert.equal(timers.has(scheduled), true, 'returning to a fresh schedule retains the existing timer');
     const d=h.defer(); const work=h.feature.refreshSchedule();
     d.resolve(value('session-expired')); await work;
     assert.equal(timers.size,0);

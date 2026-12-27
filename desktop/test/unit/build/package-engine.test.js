@@ -368,3 +368,58 @@ test('package verification rejects a build without the custom website manager', 
     resourceIpc: "register('save-resource' register('create-favorite-resource' register('create-favorite-group'",
   }));
 });
+
+test('the network guide is a physical resource, byte-identical to its source on every target', t => {
+  const { assertPackagedNetworkGuide } = require('../../../build/verify-package');
+  const manifest = require('../../../package.json');
+  const name = 'network-integration.md';
+  const source = fs.readFileSync(path.resolve(__dirname, '../../..', name));
+  assert(manifest.build.extraResources.some(spec => spec.from === name && spec.to === name));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'guide-package-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const relative of ['Campus.app/Contents/Resources', 'win-unpacked/resources', 'linux-unpacked/resources']) {
+    const resources = path.join(root, relative);
+    fs.mkdirSync(resources, { recursive: true });
+    const file = path.join(resources, name);
+    assert.throws(() => assertPackagedNetworkGuide(resources));
+    fs.writeFileSync(file, source);
+    assert.doesNotThrow(() => assertPackagedNetworkGuide(resources));
+    fs.appendFileSync(file, '\nchanged');
+    assert.throws(() => assertPackagedNetworkGuide(resources), /network guide/u);
+    fs.unlinkSync(file);
+    fs.mkdirSync(file);
+    assert.throws(() => assertPackagedNetworkGuide(resources), /network guide/u);
+  }
+});
+
+test('Windows uninstall rejects a missing or invalid uninstaller and leftover app files', t => {
+  const { assertWindowsUninstall } = require('../../../build/verify-package');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'windows uninstall '));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const uninstaller = path.join(root, 'Uninstall hkustgzconnect.exe');
+  const before = () => assertWindowsUninstall(root, 'before');
+  const after = () => assertWindowsUninstall(root, 'after');
+  assert.throws(before, /uninstaller/u);
+  fs.mkdirSync(uninstaller);
+  assert.throws(before, /uninstaller/u);
+  fs.rmdirSync(uninstaller);
+  fs.writeFileSync(uninstaller, '');
+  assert.throws(before, /uninstaller/u);
+  fs.writeFileSync(uninstaller, 'synthetic');
+  const alias = path.join(root, 'alias.exe');
+  fs.linkSync(uninstaller, alias);
+  assert.throws(before, /uninstaller/u);
+  fs.unlinkSync(alias);
+  assert.doesNotThrow(before);
+  fs.mkdirSync(path.join(root, 'resources'));
+  for (const file of ['hkustgzconnect.exe', 'resources/app.asar']) {
+    const target = path.join(root, file);
+    fs.writeFileSync(target, 'retained after a successful exit');
+    assert.throws(after, /remains after uninstall/u);
+    assert.ok(fs.existsSync(target), 'the verifier must leave cleanup to the workflow');
+    fs.unlinkSync(target);
+  }
+  assert.doesNotThrow(after, 'NSIS can leave its own image while running in place');
+  fs.rmSync(root, { recursive: true });
+  assert.doesNotThrow(after);
+});

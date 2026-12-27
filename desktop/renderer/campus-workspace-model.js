@@ -30,11 +30,14 @@
     'campus-service': 'campus-life',
   });
   const SCREENS = new Set(['home', 'manage']);
-  const STARTER_IDS = Object.freeze(['sis', 'canvas', 'library', 'outlook']);
+  const TASK_IDS = new Set(TASK_CATEGORIES.map(({ id }) => id));
+  const OFFICIAL_CATEGORIES = [{ id: 'gateway' }, ...TASK_CATEGORIES];
 
-  function categoryOf(resource) {
-    const category = CATEGORY_ALIASES[resource?.category] || resource?.category;
-    return TASK_CATEGORIES.some(({ id }) => id === category) ? category : 'custom';
+  function categoryOf(resource, includeGateway = false) {
+    const key = resource?.category;
+    if (includeGateway && key === 'gateway') return key;
+    const category = CATEGORY_ALIASES[key] || key;
+    return TASK_IDS.has(category) ? category : 'custom';
   }
 
   function normalizeNavigation(value = {}) {
@@ -54,48 +57,54 @@
     ].some((value) => String(value || '').toLocaleLowerCase().includes(normalized))));
   }
 
-  function homeProjection(resources) {
-    const source = Array.isArray(resources) ? resources : [];
-    const gateways = source.filter(({ category }) => category === 'gateway');
-    const favorites = source.filter(({ favorite, category }) => favorite && category !== 'gateway');
-    const favoriteIds = new Set(favorites.map(({ id }) => id));
-    const recent = source.filter(({ id, category, lastOpenedAt }) =>
-      category !== 'gateway' && !favoriteIds.has(id) && Number.isSafeInteger(lastOpenedAt))
-      .sort((left, right) => right.lastOpenedAt - left.lastOpenedAt)
-      .slice(0, 8);
-    const starter = favorites.length >= 3 ? [] : STARTER_IDS
-      .map((id) => source.find((resource) => resource.id === id))
-      .filter((resource) => resource && !favoriteIds.has(resource.id));
-    return Object.freeze({
-      gateways: Object.freeze(gateways),
-      favorites: Object.freeze(favorites),
-      recent: Object.freeze(recent),
-      starter: Object.freeze(starter),
-    });
+  // Hosts supply their own focus order and remain responsible for handling the event.
+  function searchNavigation(event, getStops) {
+    if (event.defaultPrevented || event.isComposing || event.ctrlKey ||
+        event.metaKey || event.altKey || event.shiftKey) return null;
+    if (event.key === 'Escape') return { clear: true };
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return null;
+    const stops = getStops();
+    const index = stops.indexOf(event.target);
+    if (index < 0 || stops.length < 2) return null;
+    return { next: stops[index + (event.key === 'ArrowDown' ? 1 : -1)] };
   }
 
-  function catalogProjection(resources, category = null) {
-    const source = (Array.isArray(resources) ? resources : [])
-      .filter((resource) => resource.category !== 'gateway');
-    const categories = TASK_CATEGORIES.map((entry) => Object.freeze({
-      ...entry,
-      count: source.filter((resource) => categoryOf(resource) === entry.id).length,
-    })).filter(({ count }) => count > 0);
-    const items = category
-      ? source.filter((resource) => categoryOf(resource) === category)
-      : [];
-    return Object.freeze({
-      categories: Object.freeze(categories),
-      items: Object.freeze(items),
-    });
+  // Each host selects its trusted catalog and supplies its own localized names.
+  function officialCategories(resources, label) {
+    const buckets = new Map(OFFICIAL_CATEGORIES.map(({ id }) => [id, []]));
+    for (const resource of resources) buckets.get(categoryOf(resource, true)).push(resource);
+    return Object.freeze(OFFICIAL_CATEGORIES.filter(({ id }) => buckets.get(id).length)
+      .map(({ id, labelKey }) => Object.freeze({
+        id, name: label(id, labelKey), kind: 'official-category', items: Object.freeze(buckets.get(id)),
+      })));
+  }
+
+  function personalCategories(resources, groups, ungroupedName) {
+    const favorites = (Array.isArray(resources) ? resources : []).filter(({ favorite }) => favorite === true);
+    const byId = new Map(favorites.map(resource => [resource.id, resource]));
+    const assigned = new Set();
+    const categories = (Array.isArray(groups) ? groups : []).map(group => {
+      const items = (Array.isArray(group.resourceIds) ? group.resourceIds : [])
+        .map(id => byId.get(id)).filter(Boolean);
+      for (const item of items) assigned.add(item.id);
+      return Object.freeze({ id: group.id, name: group.name, kind: 'user-collection', items: Object.freeze(items) });
+    }).filter(({ id, name }) => typeof id === 'string' && typeof name === 'string' && name.trim());
+    const ungrouped = favorites.filter(({ id }) => !assigned.has(id));
+    if (ungrouped.length) {
+      categories.unshift(Object.freeze({
+        id: 'ungrouped-favorites', name: ungroupedName, kind: 'system-widget', items: Object.freeze(ungrouped),
+      }));
+    }
+    return Object.freeze(categories);
   }
 
   return Object.freeze({
     TASK_CATEGORIES,
-    catalogProjection,
     categoryOf,
-    homeProjection,
+    officialCategories,
+    personalCategories,
     normalizeNavigation,
+    searchNavigation,
     searchResources,
   });
 });

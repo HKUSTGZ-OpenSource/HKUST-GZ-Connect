@@ -164,6 +164,18 @@ function createEngineApplicationRuntime({ spawnProcess, authChallenge = {} } = {
 // One attempt owns its transient credential strings, launch and generation callbacks.
 // Persistence/Profile/network effects are injected; no new async yield precedes stdin.
 class EngineAttemptCoordinator {
+  #listener = null;
+
+  // The saved settings can change before the old child stops. Only expose
+  // the current generation after its full listener/connection barrier.
+  servingListener() {
+    const active = this.#listener;
+    if (!active || !this.connectionState.isConnected() ||
+        !this.connectionState.isCurrentGeneration(active.generation) ||
+        !this.activeEngineContextCurrent(active.generation, active.token)) return null;
+    return active.endpoint;
+  }
+
   constructor(ports) {
     Object.assign(this, { fileSystem: fs, platform: process.platform, execPath: process.execPath,
       resolveLaunch: resolveEngineLaunch, writeOwnerRecord: writeEngineOwnerRecord,
@@ -424,6 +436,10 @@ class EngineAttemptCoordinator {
       }
     }
 
+    this.#listener = {
+      generation: engineGeneration, token: engineContextToken,
+      endpoint: Object.freeze({ port: Number(s.port), authentication: proxyCredentialMode }),
+    };
     engineRuntime = new EngineConnectionRuntime({
       generation: engineGeneration,
       contextToken: engineContextToken,

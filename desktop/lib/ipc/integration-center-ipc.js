@@ -12,6 +12,8 @@ const PUBLIC_CODES = new Set([
   'INTEGRATION_PROFILE_STALE',
   'INTEGRATION_ACCOUNT_STALE',
   'INTEGRATION_LISTENER_UNAVAILABLE',
+  'INTEGRATION_GUIDE_OPEN_FAILED',
+  'INTEGRATION_GUIDE_COPY_FAILED',
   'INTEGRATION_AUTH_INCOMPATIBLE',
   'INTEGRATION_CREDENTIAL_UNAVAILABLE',
   'INTEGRATION_POLICY_STALE',
@@ -76,6 +78,16 @@ function registerIntegrationCenterIpc({ register, runtime } = {}) {
       return { ok: true, cancelled };
     } catch (error) {
       return { ok: false, code: publicCode(error, 'INTEGRATION_EXPORT_FAILED') };
+    }
+  });
+  register('network-guide', async (_event, action, ...extra) => {
+    try {
+      if (extra.length) return { ok: false, code: 'INTEGRATION_GUIDE_FAILED' };
+      if (!runtime.guide) return { ok: false, code: 'INTEGRATION_ADAPTER_UNAVAILABLE' };
+      await runtime.guide.run(enumValue(action, ['prompt', 'open', 'copy']));
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, code: publicCode(error, 'INTEGRATION_GUIDE_FAILED') };
     }
   });
 }

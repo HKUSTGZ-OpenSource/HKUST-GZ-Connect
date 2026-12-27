@@ -15,8 +15,10 @@ let st = {
 };
 let settings = {};
 let campusActionBusy = false;
+const pendingFavorites = new Map();
 let campusResources = [], resourceGroups = [], serviceDeskData = null, portalServiceDeskData = null;
 let serviceDeskProfileId = null;
+let activeLoginRequest = null;
 let loginPending = false;
 let usabilityFeature = null, serviceWorkspace = null, groupDialogFeature = null, favoriteDialogFeature = null, campusDataFeature = null;
 let proxyAuthFeature = null, browserNewTabSettings = null, addWebsiteFeature = null, connectionOverviewFeature = null;
@@ -70,10 +72,13 @@ function applyLocale(rawLocale) {
   document.dispatchEvent(new Event('app-locale-changed'));
 }
 function setPage(page) {
+  // Reset the outgoing scrollport before changing display. Writing scrollTop
+  // after showing a new page forces Chromium to lay it out inside this click.
+  const content = document.querySelector('.content');
+  if (content) content.scrollTop = 0;
   document.querySelectorAll('.nav').forEach((n) => n.classList.toggle('active', n.dataset.page === page));
   document.querySelectorAll('.page').forEach((p) => { const on = p.dataset.page === page; p.classList.toggle('active', on); p.hidden = !on; });
-  const content = document.querySelector('.content');
-  if (content) { content.classList.toggle('tower-scroll', page === 'tower'); content.classList.remove('user-scrolling'); content.scrollTop = 0; }
+  if (content) { content.classList.toggle('tower-scroll', page === 'tower'); content.classList.remove('user-scrolling'); }
   if (page === 'browser') {
     renderResources();
     void campusDataFeature?.ensureLoaded();
@@ -96,10 +101,16 @@ function updateLoginProgress(s) {
   if (next.view === 'dash') setPage('connect');
 }
 
+function retireCardFavorites() {
+  for (const { button } of pendingFavorites.values()) button.removeAttribute('aria-disabled');
+  pendingFavorites.clear();
+}
+
 function renderConnect(s) {
   // Status pushes carry the effective locale so a language switch re-renders
   // live; locally constructed state has no locale and keeps the current one.
   if (typeof s.locale === 'string') applyLocale(s.locale);
+  if (typeof s.loggedIn === 'boolean' && st.loggedIn !== s.loggedIn) retireCardFavorites();
   st = { ...st, ...s };
   usabilityFeature?.updateConnection(s);
   connectionOverviewFeature?.renderStatus(s, t);
@@ -116,6 +127,7 @@ function renderTelemetry(tele) {
 function renderResources() {
   window.campusCategoryStacks.render({
     resources: campusResources, groups: resourceGroups, translate: t, escapeHtml: esc,
+    scope: `${serviceDeskProfileId || ''}/${st.loggedIn === true}`,
   });
   serviceWorkspace?.render();
 }
@@ -128,14 +140,16 @@ async function openDeepLink(resourceId, fallbackUrl) {
   if (fallbackUrl) await openCampus(fallbackUrl);
 }
 
-async function refreshState({ preserveTower = false } = {}) {
+async function refreshState({ preserveTower = false, loginRequest = null } = {}) {
   const s = await window.api.getState();
+  if (loginRequest && loginRequest !== activeLoginRequest) return;
   applyLocale(s.locale);
   document.dispatchEvent(new CustomEvent('app-state-refreshed', { detail: { schoolProfile: s.schoolProfile, loggedIn: s.loggedIn } }));
+  const nextProfileId = s.schoolProfile?.profileId || null;
+  if (serviceDeskProfileId !== nextProfileId || settings.username !== s.settings?.username) retireCardFavorites();
   settings = s.settings || {};
   campusResources = Array.isArray(s.campusResources) ? s.campusResources : [];
   resourceGroups = Array.isArray(s.resourceGroups) ? s.resourceGroups : [];
-  const nextProfileId = s.schoolProfile?.profileId || null;
   if (serviceDeskProfileId !== nextProfileId) portalServiceDeskData = null;
   serviceDeskProfileId = nextProfileId;
   serviceDeskData = s.serviceDesk || null;
@@ -162,42 +176,59 @@ async function init() {
 }
 
 // login
+function retireLoginRequest() {
+  activeLoginRequest = null;
+  loginPending = false;
+}
+window.addEventListener('pagehide', retireLoginRequest);
 $('lgBtn').addEventListener('click', async () => {
-  if (loginPending) return;
+  if (activeLoginRequest || loginPending) return;
   const expectedProfileId = activeLoginProfileId();
   if (!expectedProfileId) {
     $('lgErr').textContent = t('school.activateBeforeLogin');
     return;
   }
   const u = $('lgUser').value.trim(), p = $('lgPass').value;
-  if (!u) { $('lgErr').textContent = t('login.needAccount'); return; }
-  if (!p) { $('lgErr').textContent = t('login.needPassword'); return; }
+  if (!u) { $('lgErr').textContent = t('login.needAccount'); $('lgUser').focus(); return; }
+  if (!p) { $('lgErr').textContent = t('login.needPassword'); $('lgPass').focus(); return; }
+  // A connection status push can arrive before this save returns.
+  const request = {};
+  activeLoginRequest = request;
+  $('lgBtn').disabled = true;
   let saved;
   try {
     saved = await window.api.save({ username: u, password: p, expectedProfileId });
-  } catch (error) {
-    $('lgErr').textContent = error?.message || t('login.passwordSaveFailed');
-    return;
-  }
-  if (!saved.ok) { $('lgErr').textContent = saved.error || t('login.passwordSaveFailed'); return; }
-  if (saved.outcome === 'saved_memory_only' && saved.warning) {
-    usabilityFeature?.toast(saved.warning, 'info');
-  }
-  loginPending = true;
-  $('lgBtn').disabled = true;
-  $('lgBtn').textContent = t('connect.connecting');
-  $('lgErr').textContent = t('login.connecting');
-  try {
+    if (activeLoginRequest !== request || activeLoginProfileId() !== expectedProfileId) return;
+    if (!saved?.ok) { $('lgErr').textContent = saved?.error || t('login.passwordSaveFailed'); return; }
+    if (saved.outcome === 'saved_memory_only' && saved.warning) {
+      usabilityFeature?.toast(saved.warning, 'info');
+    }
+    loginPending = true;
+    $('lgBtn').textContent = t('connect.connecting');
+    $('lgErr').textContent = t('login.connecting');
     await window.api.connect();
-    await refreshState();
+    if (activeLoginRequest === request) await refreshState({ loginRequest: request });
   } catch (error) {
+    if (activeLoginRequest !== request) return;
     loginPending = false;
-    $('lgBtn').disabled = activeLoginProfileId() === null;
-    $('lgBtn').textContent = t('login.submit');
-    $('lgErr').textContent = error?.message || t('login.connectFailed');
+    if (activeLoginProfileId() !== expectedProfileId) return;
+    $('lgErr').textContent = error?.message || t(saved?.ok ? 'login.connectFailed' : 'login.passwordSaveFailed');
+  } finally {
+    if (activeLoginRequest === request) {
+      activeLoginRequest = null;
+      $('lgBtn').disabled = loginPending || activeLoginProfileId() === null;
+      if (!loginPending) $('lgBtn').textContent = t('login.submit');
+    }
   }
 });
-$('lgPass').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('lgBtn').click(); });
+for (const field of [$('lgUser'), $('lgPass')]) {
+  field.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || event.isComposing || event.repeat) return;
+    event.preventDefault();
+    if (field === $('lgUser')) $('lgPass').focus();
+    else $('lgBtn').click();
+  });
+}
 
 // nav + power
 document.querySelectorAll('.nav').forEach((n) => n.addEventListener('click', () => setPage(n.dataset.page)));
@@ -234,23 +265,40 @@ async function openCampus(selected) {
     campusActionBusy = false;
   }
 }
+async function toggleCardFavorite(resource, button) {
+  // The pinned and personal boards can point at the same resource.
+  if (pendingFavorites.has(resource.id)) return;
+  const request = { button };
+  pendingFavorites.set(resource.id, request);
+  button.setAttribute('aria-disabled', 'true');
+  const current = () => pendingFavorites.get(resource.id) === request;
+  try {
+    const result = await window.api.toggleResourceFavorite(resource.id);
+    if (!current()) return;
+    if (!result?.ok) {
+      usabilityFeature?.toast(result?.error || t('resources.favoriteFailed'), 'error');
+      return;
+    }
+    campusResources = result.resources || campusResources;
+    renderResources();
+    usabilityFeature?.toast(t(resource.favorite ? 'resources.unfavoriteSaved' : 'resources.favoriteSaved'));
+  } catch {
+    if (current()) usabilityFeature?.toast(t('resources.favoriteFailed'), 'error');
+  } finally {
+    if (current()) {
+      pendingFavorites.delete(resource.id);
+      button.removeAttribute('aria-disabled');
+    }
+  }
+}
+
 function handleCardBoardResourceAction(event) {
   const target = event.target.closest('[data-campus-id]');
   const resource = campusResources.find((item) => item.id === target?.dataset.campusId);
   if (!resource) return;
-  const action = event.target.closest('[data-resource-action]')?.dataset.resourceAction;
-  if (action === 'favorite') {
-    window.api.toggleResourceFavorite(resource.id).then((result) => {
-      if (!result?.ok) {
-        usabilityFeature?.toast(result?.error || t('resources.favoriteFailed'), 'error');
-        return;
-      }
-      campusResources = result.resources || campusResources;
-      renderResources();
-      usabilityFeature?.toast(t(resource.favorite ? 'resources.unfavoriteSaved' : 'resources.favoriteSaved'));
-    }).catch(() => usabilityFeature?.toast(t('resources.favoriteFailed'), 'error'));
-    return;
-  }
+  const button = event.target.closest('[data-resource-action]');
+  const action = button?.dataset.resourceAction;
+  if (action === 'favorite') void toggleCardFavorite(resource, button);
   if (action === 'open') openCampus(resource);
 }
 $('campusResources').addEventListener('click', handleCardBoardResourceAction);
@@ -281,7 +329,7 @@ $('openAdvancedSettings').addEventListener('click', () => setPage('tower'));
 
 // settings
 $('logoutBtn').addEventListener('click', async () => {
-  loginPending = false;
+  retireLoginRequest();
   const result = await window.api.logout();
   if (!result?.ok) {
     const message = result?.error || t('settings.logoutFailed');
@@ -300,6 +348,7 @@ $('logoutBtn').addEventListener('click', async () => {
   }
   await refreshState();
   $('lgPass').value = '';
+  $('lgErr').textContent = '';
   $('lgBtn').disabled = activeLoginProfileId() === null;
   $('lgBtn').textContent = t('login.submit');
   show('login');
@@ -375,7 +424,7 @@ serviceWorkspace = window.campusServiceWorkspace.create({
   onFavoriteEntry: (entry) => favoriteDialogFeature.open(entry),
   onCreateCategory: () => groupDialogFeature.open(),
   onToggleOrganize: () => window.campusCategoryStacks.toggleEdit(),
-  focusPersonalCard: (groupId) => window.campusCategoryStacks.focusCard('user-collection', groupId),
+  focusPersonalCard: window.campusCategoryStacks.focusCard,
 });
 serviceWorkspace.start();
 campusDataFeature = rendererFeatures.mount('campus-data', {
@@ -419,7 +468,7 @@ connectionOverviewFeature = rendererFeatures.mount('connection-overview', {
   },
 });
 usabilityFeature = window.usabilityController.create({ window, document, translate: (key) => t(key), openPage: setPage, clearResourceFilter: () => {
-  if (window.campusCategoryStacks.isEditing()) { window.campusCategoryStacks.cancelEdit(); return; }
-  serviceWorkspace?.clearSearch();
+  if (serviceWorkspace?.isSearching()) serviceWorkspace.clearSearch();
+  else if (window.campusCategoryStacks.isEditing()) window.campusCategoryStacks.cancelEdit();
 }, openResourceManager: () => { setPage('browser'); serviceWorkspace?.setTab('personal', { focus: false }); window.campusCategoryStacks.toggleEdit(); }, openCampusWorkspace: () => window.api.openCampusBrowser() }); usabilityFeature.start();
 init();
