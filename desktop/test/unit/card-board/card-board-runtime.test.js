@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const {
   CardBoardRuntime,
+  MAX_CARD_BOARD_OPERATIONS,
   applyCardBoardOperations,
 } = require('../../../lib/card-board/runtime/card-board-runtime');
 const {
@@ -39,6 +40,17 @@ function placement(document, boardId, kind, id) {
   return document.placements.find((candidate) => candidate.boardId === boardId &&
     candidate.card.kind === kind && candidate.card.id === id);
 }
+
+test('invalid operation batches are rejected before missing cards allocate identities', () => {
+  const incomplete = { schemaVersion: 1, revision: 0, placements: [], decks: [] };
+  const randomBytes = () => assert.fail('invalid batches must not repair the source');
+  for (const operations of [null, [], Array(MAX_CARD_BOARD_OPERATIONS + 1)]) {
+    assert.throws(() => applyCardBoardOperations(incomplete, operations, authority(), { randomBytes }),
+      /operation batch is invalid/u);
+  }
+  assert.throws(() => applyCardBoardOperations(incomplete, [{}], authority(), { randomBytes: null }),
+    /operation batch is invalid/u);
+});
 
 test('default migration creates authoritative boards without URL or presentation material', () => {
   const document = createDefaultCardBoardLayout(authority(), { randomBytes: deterministicEntropy() });
@@ -188,4 +200,25 @@ test('reset replaces only layout state and advances the current revision', () =>
   assert.equal(reset.document.revision, changed.revision + 1);
   assert.equal(placement(reset.document, 'browser-catalog', 'official-category', 'courses').hidden, false);
   assert.equal(reset.changed, true);
+});
+
+test('a changed authority invalidates the old revision before a batch can mutate the board', () => {
+  const store = new MemoryStore();
+  const runtime = new CardBoardRuntime({ store, randomBytes: deterministicEntropy() });
+  const current = authority();
+  const initial = runtime.snapshot(current).document;
+  const request = { baseRevision: initial.revision, operations: [{
+    type: 'resize-placement', placementId: initial.placements[0].placementId, size: 'small',
+  }] };
+  assert.equal(runtime.commit(request, current).changed, false);
+  assert.equal(store.writes, 1);
+  current.officialCategoryIds.push('gateway');
+  current.userCollectionIds.length = 0;
+  assert.throws(() => runtime.commit(request, current), { code: 'CARD_BOARD_REVISION_CONFLICT' });
+  const updated = runtime.snapshot(current);
+  assert.equal(updated.changed, false);
+  assert.equal(updated.document.revision, initial.revision + 1);
+  assert.ok(placement(updated.document, 'browser-catalog', 'official-category', 'gateway'));
+  assert.equal(updated.document.placements.some(({ card }) => card.kind === 'user-collection'), false);
+  assert.equal(store.writes, 2);
 });
