@@ -234,7 +234,7 @@ test('only a current tunnel address can be copied and the next session gets its 
   owner.dispose();
 });
 
-test('status owns duration interval replacement, disconnect reset, and terminal retirement', () => {
+test('status reuses a session ticker, then resets on disconnect and retires it on disposal', () => {
   const f = documentFixture();
   let now = 95_000;
   const { owner, timers } = ownerFor(f.document, { now: () => now });
@@ -245,7 +245,12 @@ test('status owns duration interval replacement, disconnect reset, and terminal 
   owner.renderStatus({ connected: true, clientIp: '192.0.2.10' });
   assert.equal(timers.intervals.size, 1);
   const [currentTimer] = [...timers.intervals.entries()][0];
-  assert.notEqual(currentTimer, firstTimer, 'each connected status update restarts the original interval');
+  assert.equal(currentTimer, firstTimer, 'the same connection retains its duration ticker');
+  now = 96_000;
+  owner.renderStatus({ connected: true, connectedAt: 5_000, clientIp: '192.0.2.11' });
+  assert.equal(f.ids.get('stDur').textContent, '1:31');
+  assert.equal(f.ids.get('stIp').textContent, '192.0.2.11');
+  assert.equal(timers.intervals.has(firstTimer), true);
 
   owner.renderTelemetry({ connectedAt: 15_000, latencyMs: 20, connCount: 4, apps: [{ name: 'app', count: 4 }] });
   assert.equal(timers.intervals.has(currentTimer), true, 'telemetry does not re-arm the interval');
@@ -286,6 +291,9 @@ test('zero-valued duration interval handles are replaced and cleared on disposal
   owner.renderStatus({ connected: true, connectedAt: 1_000 });
   const firstCallback = timers.intervals.get(0).callback;
   owner.renderStatus({ connected: true });
+  assert.equal(timers.intervals.get(0).callback, firstCallback);
+  assert.deepEqual(cleared, []);
+  owner.renderStatus({ connected: true, connectedAt: 2_000 });
   assert.deepEqual(cleared, [0]);
   assert.equal(timers.intervals.size, 1);
   assert.equal(timers.intervals.has(0), true);
@@ -314,7 +322,16 @@ test('connection overview preserves underlay focus and renders only while mounte
     .find(button => button.dataset.underlayAddress === '100.64.0.2');
   assert.ok(selected);
   selected.focus();
-  owner.renderEnvironment(environmentFixture());
+  const updated = environmentFixture();
+  const egress = updated.interfaces[1].addresses[0].publicEgress;
+  egress.observedAt = 42;
+  owner.renderEnvironment(updated);
+  assert.equal(options.replaceChildrenCount, 1, 'fresh probe time alone does not require new buttons');
+  assert.equal(f.document.activeElement, selected);
+  egress.relation = 'same';
+  owner.renderEnvironment(updated);
+  assert.equal(options.replaceChildrenCount, 2);
+  assert.notEqual(f.document.activeElement, selected);
   assert.equal(f.document.activeElement.dataset.underlayAddress, '100.64.0.2');
   assert.equal(f.document.activeElement.focusCount, 1);
   owner.renderStatus({ connected: true, connecting: false, lastError: null, notice: null });
@@ -445,3 +462,58 @@ for (const [initial, next] of [['en', 'zh'], ['zh', 'en']]) {
     owner.dispose();
   });
 }
+
+test('network changes repaint selection, public status and current language without stale summaries', () => {
+  const f = documentFixture();
+  const { owner } = ownerFor(f.document);
+  const options = f.ids.get('underlayTreeOptions');
+  const environment = environmentFixture();
+  for (const lang of ['zh', 'en']) {
+    const t = require('../../../renderer/i18n').createT(lang);
+    const render = () => owner.renderStatus({ connected: false, networkEnvironment: environment }, t);
+    render();
+    const before = options.replaceChildrenCount;
+    render();
+    assert.equal(options.replaceChildrenCount, before);
+    assert.equal(options.getAttribute('aria-label'), t('connect.treeUnderlay'));
+    environment.selection.available = false;
+    render();
+    assert.equal(options.dataset.available, 'false');
+    environment.selection.available = true;
+    environment.interfaces[1].addresses[0].publicEgress.status = 'probing';
+    render();
+    assert.ok(f.ids.get('currentNetworkExitHint').textContent.includes(t('connect.publicEgressDetecting')));
+    environment.interfaces[1].addresses[0].publicEgress.status = 'ready';
+    render();
+    assert.match(f.ids.get('currentNetworkExitHint').textContent, /203\.0\.113\.8/u);
+  }
+  owner.dispose();
+});
+
+test('identical telemetry keeps application rows while chart, counts and locale can change independently', () => {
+  const f = documentFixture();
+  const { owner } = ownerFor(f.document);
+  const list = f.ids.get('appList');
+  let writes = 0, markup = '';
+  Object.defineProperty(list, 'innerHTML', {
+    set(value) { writes++; markup = value; }, get() { return markup; },
+  });
+  const sample = { connCount: 2, latencyMs: 12, apps: [{ name: 'Synthetic', count: 2 }] };
+  owner.renderStatus({ connected: true, connectedAt: 1_000 });
+  owner.renderTelemetry(sample);
+  const chart = f.ids.get('latencySparkline').innerHTML;
+  owner.renderTelemetry({ ...sample, latencyMs: 53, connCount: 3 });
+  assert.equal(writes, 1);
+  assert.equal(f.ids.get('stConn').textContent, '3');
+  assert.notEqual(f.ids.get('latencySparkline').innerHTML, chart);
+  owner.renderTelemetry(sample, key => 'en:' + key);
+  assert.equal(writes, 2);
+  owner.renderStatus({ connected: false });
+  assert.equal(markup, '');
+  owner.renderStatus({ connected: true, connectedAt: 2_000 });
+  owner.renderTelemetry(sample, key => 'en:' + key);
+  assert.match(markup, /Synthetic/u);
+  owner.renderTelemetry({ apps: [] });
+  assert.match(markup, /appsEmpty/u);
+  owner.dispose();
+});

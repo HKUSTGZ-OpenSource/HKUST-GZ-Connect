@@ -146,6 +146,7 @@ test('facade registers exact routing certificate resource and school channels', 
     'prepare-integration',
     'confirm-integration',
     'cancel-integration',
+    'network-guide',
     'clear-browser-data',
   ]);
 });

@@ -76,6 +76,23 @@ async function exerciseIntegrationCenter(window) {
   await waitFor(window,
     `document.querySelectorAll('[data-integration-adapter]').length === 2`,
     'Integration Center rows');
+  const primary = await window.webContents.executeJavaScript(`(() => {
+    const details = document.querySelector('.integration-manual');
+    const button = document.getElementById('copyAiSetupPrompt');
+    const closed = !details.open;
+    button.focus(); button.click();
+    return { closed, primary: document.querySelector('.tower-grid').firstElementChild.id,
+      visible: button.getBoundingClientRect().width > 0, focused: document.activeElement === button };
+  })()`);
+  assert.deepEqual(primary, { closed: true, primary: 'towerToolsSection', visible: true, focused: true });
+  await waitFor(window, `document.getElementById('networkGuideStatus').dataset.kind === 'success'`, 'guide feedback');
+  assert.equal(await window.webContents.executeJavaScript(`(() => {
+    const fallback = document.getElementById('copyNetworkGuide');
+    if (!fallback.getClientRects().length || document.querySelector('.integration-manual').open) return false;
+    fallback.focus(); fallback.click();
+    return document.activeElement === fallback;
+  })()`), true, 'fallback must be accessible without manual setup');
+  await window.webContents.executeJavaScript(`document.querySelector('.integration-manual summary').click()`);
   const capabilityBoundary = await window.webContents.executeJavaScript(`(async () => {
     const state = await window.api.getState();
     return {

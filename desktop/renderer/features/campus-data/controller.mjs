@@ -482,7 +482,7 @@ export function create({ document: doc, api, translate, escapeHtml, openDeepLink
     if (sessionRecovery) return load(true);
     const fetchedAt = snapshot?.modules?.schedule?.fetchedAt || lastLoadedAt;
     if (Date.now() - fetchedAt >= SCHEDULE_AUTO_REFRESH_MS) return refreshSchedule();
-    scheduleNextRefresh();
+    if (scheduleRefreshTimer === null) scheduleNextRefresh();
     return Promise.resolve(snapshot);
   }
 

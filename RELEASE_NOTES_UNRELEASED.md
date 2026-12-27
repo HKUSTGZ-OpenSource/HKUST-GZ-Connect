@@ -5,6 +5,13 @@
 - Last verified: 2026-12-27
 - Applies to: 2.0.5 through 2.1.2 and pending changes
 
+## 待发布的界面改进 / Unreleased interface updates
+
+- 连接、校园工作台、控制塔和设置共用浅色侧栏与标题栏。登录窗口、校园浏览器和对话框沿用相同的颜色与键盘焦点样式。窗口放大到 200% 时，侧栏仍可完整显示。
+- Connection, Campus Workspace, Control Tower and Settings now share a light sidebar and title bar. Sign-in, Campus Browser and dialogs use the same colors and keyboard focus style. The full sidebar remains visible at 200% zoom.
+- 在窄窗口中，校园浏览器能完整显示英文书签管理按钮和当前路由。
+- In narrow windows, Campus Browser displays the full English bookmark management button and active route.
+
 ## 待发布的课表和门户改进 / Unreleased timetable and portal changes
 
 - 按校园时间（UTC+8）进入周一后，工作台读取本周课表时不再复用上周未完成的请求。上周的结果晚到也不会覆盖本周课表。
@@ -39,6 +46,9 @@
 
 - 调整窗口大小或收到相同的工作台数据时，已展开的分类列表会保留阅读位置和键盘焦点。“最近使用”重新排序后，焦点会跟随仍在列表中的网站和对应按钮。迟到的布局读取结果不会覆盖更新的排列。
 - Resizing or receiving unchanged workspace data keeps the expanded category open and preserves its scroll position and keyboard focus. When Recently Used reorders, focus follows the same site and button while available. Late layout reads no longer overwrite newer arrangements.
+
+- 在控制窗口筛选应用或办事事项时，键盘焦点保留在所选筛选项上。保存收藏期间，重复点击同一网站的星标只提交一次。连接信息未变化时，客户端会保留现有的网络选择按钮和连接计时器。
+- In the control window, filtering apps or services keeps keyboard focus on the selected filter. Repeated clicks on the same star submit one change while the save is pending. Unchanged connection updates keep the existing network buttons and duration timer.
 
 ## Windows 长路径 / Long Windows paths (#383)
 

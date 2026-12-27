@@ -140,7 +140,23 @@ function buildSshProxyCommand({ helperPath, credentialFile, profileId = null }) 
   ].join('\n');
 }
 
+// A reference for a ready authenticated listener. Check metadata only.
+// Shell expansion and OpenSSH tokens in local paths must not become commands.
+function availableSshProxyCommand({ helperPath, credentialFile, profileId, privateStorageEffects }) {
+  const { fileSystem, platform } = privateStorageEffects;
+  if ([helperPath, credentialFile].some(value => !path.isAbsolute(value) ||
+      /[\u0000-\u001F\u007F"%$`!]/u.test(value))) return null;
+  try {
+    const helper = fileSystem.lstatSync(helperPath);
+    const sidecar = fileSystem.lstatSync(credentialFile);
+    if (!helper.isFile() || !sidecar.isFile() || sidecar.nlink !== 1 ||
+        (platform !== 'win32' && (!(helper.mode & 0o111) || (sidecar.mode & 0o077)))) return null;
+    return buildSshProxyCommand({ helperPath, credentialFile, profileId }).split('\n').at(-1);
+  } catch { return null; }
+}
+
 module.exports = {
+  availableSshProxyCommand,
   LOOPBACK_HOST,
   MAX_PROXY_SIDECAR_BYTES,
   buildSshProxyCommand,

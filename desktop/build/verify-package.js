@@ -85,6 +85,16 @@ function parsePackagedJson(data, name) {
   catch { throw new Error(`packaged ${name} is not valid JSON`); }
 }
 
+function assertPackagedNetworkGuide(resources) {
+  const name = 'network-integration.md';
+  const file = path.join(resources, name);
+  const stat = fs.lstatSync(file);
+  if (!stat.isFile() || !stat.size || stat.size > 64 * 1024 ||
+      !fs.readFileSync(file).equals(fs.readFileSync(path.join(__dirname, '..', name)))) {
+    throw new Error('packaged network guide must be an ordinary file matching the source');
+  }
+}
+
 function assertPackagedSchoolProfiles(archive, externalEngineDirectory) {
   const manifestData = extractBoundedArchiveFile(
     archive,
@@ -431,6 +441,7 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
   }
 
   const resources = resolveResourcesDirectory(resourcesArgument);
+  assertPackagedNetworkGuide(resources);
   const archive = path.join(resources, 'app.asar');
   if (!fs.existsSync(archive)) throw new Error(`missing packaged application: ${archive}`);
 
@@ -467,6 +478,10 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
     '/lib/profiles/runtime/school-profile-controller.js',
     '/lib/profiles/deletion/custom-profile-deletion-runtime.js',
     '/lib/integrations/atomic-export-file-transaction.js',
+    '/lib/integrations/integration-center-runtime.js',
+    '/lib/integrations/integration-runtime-context.js',
+    '/lib/ipc/integration-center-ipc.js',
+    '/lib/ipc/integration-center-suite.js',
     '/lib/ipc/control-state-snapshot.js',
     '/lib/connection/telemetry/connection-telemetry-coordinator.js',
     '/lib/connection/engine/engine-protocol-session.js',
@@ -491,6 +506,8 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
     '/renderer/features/auth-challenge/lifecycle.mjs',
     '/renderer/features/integration-center/index.mjs',
     '/renderer/features/integration-center/controller.mjs',
+    '/renderer/features/integration-center/guide.mjs',
+    '/renderer/features/integration-center/routing-options.mjs',
     '/renderer/features/integration-center/feedback.mjs',
     '/renderer/features/integration-center/model.mjs',
     '/renderer/features/integration-center/lifecycle.mjs',
@@ -702,6 +719,7 @@ module.exports = {
   assertCustomResourceManager,
   assertExactNativeResources,
   assertNoTestOnlyEngineMarker,
+  assertPackagedNetworkGuide,
   assertPackagedSchoolProfile,
   assertPackagedSchoolProfiles,
   assertNoTestOnlyNativeResources,

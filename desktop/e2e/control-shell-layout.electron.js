@@ -23,11 +23,17 @@ async function settle(window, width, height) {
 }
 
 async function shellSnapshot(window, page) {
-  return window.webContents.executeJavaScript(`(() => {
+  return window.webContents.executeJavaScript(`(async () => {
     document.querySelector('.nav[data-page="${page}"]').click();
     const root = document.querySelector('.content');
     const visible = document.querySelector('.page.active');
-    return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => resolve({
+    // Chromium may serialize interpolated transparent colors differently while a
+    // transition is running. Compare the settled chrome on every page.
+    await Promise.all([
+      new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 180)))),
+      ...document.querySelector('.sidebar').getAnimations({ subtree: true }).map(animation => animation.finished),
+    ]);
+    return {
       page: visible.dataset.page,
       viewport: { width: window.innerWidth, height: window.innerHeight },
       bodyOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -36,6 +42,10 @@ async function shellSnapshot(window, page) {
       contentScrollHeight: root.scrollHeight,
       contentClientHeight: root.clientHeight,
       navOrder: [...document.querySelectorAll('.nav')].map((node) => node.dataset.page),
+      chrome: ['.titlebar', '.titlebar span', '.sidebar', '.nav.active', '.nav:not(.active)'].map(selector => {
+        const style = getComputedStyle(document.querySelector(selector));
+        return [style.backgroundColor, style.backgroundImage, style.color, style.fontWeight, style.boxShadow];
+      }),
       activeNavIconOffset: (() => {
         const nav = document.querySelector('.nav.active');
         const icon = nav?.querySelector('svg');
@@ -132,7 +142,7 @@ async function shellSnapshot(window, page) {
       routingScopes: document.querySelectorAll('.routing-consumer-scope > div').length,
       towerRoutingWidth: document.getElementById('towerRoutingSection')?.getBoundingClientRect().width || 0,
       towerGridWidth: document.querySelector('.page[data-page="tower"] .tower-grid')?.getBoundingClientRect().width || 0,
-    }), 180))));
+    };
   })()`);
 }
 
@@ -923,7 +933,12 @@ async function main() {
       assert.deepEqual(portalEntry, { request: { url: '' }, visible: true, focused: true },
         `${label}: Control Tower must open the default browser entry without serializing the click event`);
       await capture(window, output, `${label}-portal-button`);
-      await shellSnapshot(window, 'settings');
+      const settings = await shellSnapshot(window, 'settings');
+      for (const screen of [connect, tower, settings]) {
+        assert.equal(screen.quietCanvas, true, label + ': ' + screen.page + ' lost the warm canvas');
+        assert.deepEqual(screen.chrome, browser.chrome, label + ': ' + screen.page + ' changed the window chrome');
+        assert.ok(screen.contentOverflow <= 0, label + ': ' + screen.page + ' overflows horizontally');
+      }
       const notification = await notificationDrawerSnapshot(window);
       assert.equal(notification.opened, true, `${label}: notification drawer did not open`);
       assert.equal(notification.focusedClose, true, `${label}: drawer close button did not receive focus`);
@@ -1078,6 +1093,9 @@ async function main() {
     const zoomConnect = await shellSnapshot(window, 'connect');
     assert.ok(zoomConnect.bodyOverflow <= 0 && zoomConnect.contentOverflow <= 0 &&
       zoomConnect.underlayOverflow <= 0, '200% zoom: connection controls overflow horizontally');
+    const navigationFits = await window.webContents.executeJavaScript(`[...document.querySelectorAll('.nav')]
+      .every(button => button.getBoundingClientRect().bottom <= innerHeight)`);
+    assert.equal(navigationFits, true, '200% zoom: part of the sidebar is outside the viewport');
     const zoomWorkspace = await shellSnapshot(window, 'browser');
     assert.ok(zoomWorkspace.bodyOverflow <= 0 && zoomWorkspace.contentOverflow <= 0,
       '200% zoom: the workspace overflows horizontally');

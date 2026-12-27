@@ -6,7 +6,7 @@ const {
   createIntegrationCenterRuntime,
 } = require('../integrations/integration-center-runtime');
 const {
-  createIntegrationRuntimeContext,
+  createIntegrationRuntimeContext, createNetworkGuideSnapshot,
 } = require('../integrations/integration-runtime-context');
 
 function selectedFile(result) {
@@ -67,8 +67,13 @@ function createExternalIntegrationRuntime({
   credentialFile,
   selectTarget,
   privateStorageEffects,
+  guide,
 } = {}) {
-  if (enabled !== true) return createDisabledIntegrationCenterRuntime();
+  // First launch has no workspace authority until the next startup. The
+  // non-secret guide can use the reviewed active school and current listener,
+  // but recovery mode and both credential-bearing exporters stay disabled.
+  const firstLaunch = enabled === false && guide?.firstLaunch === true && workspaceRoot === guide.userData;
+  if (enabled !== true && !firstLaunch) return createDisabledIntegrationCenterRuntime();
   for (const dependency of [
     getAuthority, withProfileDocument, getSettings, getDomainPolicy,
     getCampusCidrs, getProxyCredential, getPacSource, ensureSidecar, writeClipboard, selectTarget,
@@ -78,13 +83,21 @@ function createExternalIntegrationRuntime({
     }
   }
   return createIntegrationCenterRuntime({
-    workspaceRoot,
+    enabled, workspaceRoot,
     helperPath,
     credentialFile,
     ensureSidecar,
     writeClipboard,
     selectTarget,
     privateStorageEffects,
+    guide: guide && {
+      ...guide,
+      snapshot: (listener, dnsMode) => withProfileDocument(profileDocument => createNetworkGuideSnapshot({
+        firstLaunch, authority: getAuthority(), profileDocument, workspaceRoot, settings: getSettings(),
+        helperPath, credentialFile, privateStorageEffects,
+        domainPolicy: getDomainPolicy(), campusCidrs: getCampusCidrs(), listener, dnsMode,
+      })),
+    },
     getContext: (adapterId) => withProfileDocument((profileDocument) => createIntegrationRuntimeContext({
       adapterId,
       authority: getAuthority(),

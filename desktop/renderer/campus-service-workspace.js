@@ -54,12 +54,15 @@
 
     let tab = 'official';
     let searching = false;
+    let searchQuery = '';
     let savedScrollTop = 0;
     let appsFilter = 'all';
     let deskFilter = 'all';
     let appsPage = 0;
     let deskPage = 0;
     let officialFront = 'apps';
+    let deckHeader = null;
+    const rowMarkup = new WeakMap();
     let expandedRegion = null;
     let expandedFilter = 'all';
     let started = false;
@@ -126,6 +129,15 @@
     function renderChips(el, groups, active) {
       const defs = [['all', translate('workspace.groupAll')],
         ...groups.map((group) => [group.id, group.name])];
+      const chips = [...(el.children || [])];
+      if (chips.length === defs.length && chips.every((chip, index) =>
+        chip.dataset.group === defs[index][0] && chip.textContent === defs[index][1])) {
+        for (const chip of chips) {
+          const pressed = String(chip.dataset.group === active);
+          if (chip.getAttribute('aria-pressed') !== pressed) chip.setAttribute('aria-pressed', pressed);
+        }
+        return;
+      }
       el.replaceChildren(...defs.map(([key, label]) => {
         const chip = doc.createElement('button');
         chip.type = 'button';
@@ -139,6 +151,14 @@
 
     function renderPager(element, total, page, pageSize) {
       const pageCount = Math.ceil(total / pageSize);
+      if (element.children?.length === pageCount) {
+        for (const button of element.children) {
+          const selected = Number(button.dataset.pageIndex) === page;
+          if (selected && !button.hasAttribute('aria-current')) button.setAttribute('aria-current', 'page');
+          if (!selected && button.hasAttribute('aria-current')) button.removeAttribute('aria-current');
+        }
+        return;
+      }
       element.hidden = pageCount <= 1;
       element.replaceChildren(...Array.from({ length: pageCount }, (_, index) => {
         const button = doc.createElement('button');
@@ -153,12 +173,18 @@
       }));
     }
 
-    function mainCardHtml({ region, title, count, shown, apps = false }) {
+    function renderRows(element, entries) {
+      const html = entries.length ? entries.map(entry => rowHtml(entry)).join('')
+        : `<div class="olist-empty">${escapeHtml(translate('workspace.emptyList'))}</div>`;
+      if (rowMarkup.get(element) === html) return;
+      refreshEntryFocus(element, input, () => { element.innerHTML = html; });
+      rowMarkup.set(element, html);
+    }
+
+    function mainCardHtml({ region, title, count, apps = false }) {
       const front = officialFront === region;
       const body = `<div class="official-main-card-body"><div class="chips" id="${region}Chips" role="group"></div>`
         + `<div class="orow-list${apps ? ' orow-list-apps' : ' orow-list-desk'}" id="${region}List">`
-        + (shown.length ? shown.map(entry => rowHtml(entry)).join('')
-          : `<div class="olist-empty">${escapeHtml(translate('workspace.emptyList'))}</div>`)
         + `</div><div class="portal-pager" id="${region}Pager" role="navigation"`
         + ` aria-label="${escapeHtml(translate(apps ? 'workspace.appsPagination' : 'workspace.deskPagination'))}" hidden></div></div>`;
       return `<article class="official-main-card${front ? ' is-front' : ' is-back'}" data-official-region="${region}">`
@@ -173,8 +199,13 @@
       const next = region === 'desk' ? 'desk' : 'apps';
       if (next === officialFront) return;
       officialFront = next;
-      renderOfficial();
       const deck = $('officialMainDeck');
+      for (const card of deck.querySelectorAll('[data-official-region]')) {
+        const front = card.dataset.officialRegion === next;
+        card.classList.toggle('is-front', front);
+        card.classList.toggle('is-back', !front);
+        card.querySelector('.official-main-tab').setAttribute('aria-selected', String(front));
+      }
       void motion.animateSwitch(deck, { front: deck.querySelector('.is-front'), back: deck.querySelector('.is-back') });
     }
 
@@ -198,14 +229,17 @@
       const deskPageCount = Math.max(1, Math.ceil(itemList.length / DESK_PAGE_SIZE));
       deskPage = Math.min(deskPage, deskPageCount - 1);
       const shown = itemList.slice(deskPage * DESK_PAGE_SIZE, (deskPage + 1) * DESK_PAGE_SIZE);
-      const cards = {
-        apps: mainCardHtml({ region: 'apps', title: translate('workspace.apps'), count: apps.length,
-          shown: shownApps, apps: true }),
-        desk: mainCardHtml({ region: 'desk', title: translate('workspace.desk'), count: items.length,
-          shown }),
-      };
-      $('officialMainDeck').innerHTML = officialFront === 'apps'
-        ? cards.desk + cards.apps : cards.apps + cards.desk;
+      // Replace the frame only when totals or labels change. Filtering and
+      // favorite changes must not detach either tab or the user's focused chip.
+      const header = JSON.stringify([doc.documentElement.lang, apps.length, items.length]);
+      if (deckHeader !== header) {
+        const appCard = mainCardHtml({ region: 'apps', title: translate('workspace.apps'), count: apps.length, apps: true });
+        const deskCard = mainCardHtml({ region: 'desk', title: translate('workspace.desk'), count: items.length });
+        $('officialMainDeck').innerHTML = officialFront === 'apps' ? deskCard + appCard : appCard + deskCard;
+        deckHeader = header;
+      }
+      renderRows($('appsList'), shownApps);
+      renderRows($('deskList'), shown);
       renderChips($('appsChips'), appGroups, appsFilter);
       renderPager($('appsPager'), appList.length, appsPage, APPS_PAGE_SIZE);
       renderChips($('deskChips'), serviceGroups, deskFilter);
@@ -356,6 +390,7 @@
     }
 
     function runSearch(query) {
+      searchQuery = query;
       if (!searching) {
         searching = true;
         savedScrollTop = doc.querySelector('.content')?.scrollTop || 0;
@@ -515,7 +550,7 @@
       input.addEventListener('input', () => {
         const query = input.value.trim();
         if (!query) { exitSearch(); return; }
-        runSearch(query);
+        if (!searching || query !== searchQuery) runSearch(query);
       });
       input.addEventListener('keydown', onSearchKey);
       render();

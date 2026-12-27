@@ -368,3 +368,26 @@ test('package verification rejects a build without the custom website manager', 
     resourceIpc: "register('save-resource' register('create-favorite-resource' register('create-favorite-group'",
   }));
 });
+
+test('the network guide is a physical resource, byte-identical to its source on every target', t => {
+  const { assertPackagedNetworkGuide } = require('../../../build/verify-package');
+  const manifest = require('../../../package.json');
+  const name = 'network-integration.md';
+  const source = fs.readFileSync(path.resolve(__dirname, '../../..', name));
+  assert(manifest.build.extraResources.some(spec => spec.from === name && spec.to === name));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'guide-package-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const relative of ['Campus.app/Contents/Resources', 'win-unpacked/resources', 'linux-unpacked/resources']) {
+    const resources = path.join(root, relative);
+    fs.mkdirSync(resources, { recursive: true });
+    const file = path.join(resources, name);
+    assert.throws(() => assertPackagedNetworkGuide(resources));
+    fs.writeFileSync(file, source);
+    assert.doesNotThrow(() => assertPackagedNetworkGuide(resources));
+    fs.appendFileSync(file, '\nchanged');
+    assert.throws(() => assertPackagedNetworkGuide(resources), /network guide/u);
+    fs.unlinkSync(file);
+    fs.mkdirSync(file);
+    assert.throws(() => assertPackagedNetworkGuide(resources), /network guide/u);
+  }
+});

@@ -1,6 +1,8 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { clashRuleLines } = require('./generic-export-adapters');
+const { availableSshProxyCommand, LOOPBACK_HOST } = require('./external-proxy-config');
 const {
   createIntegrationBinding,
 } = require('./integration-schema');
@@ -38,6 +40,57 @@ function validatedAccountAuthority(value) {
   return validateCampusAccountDocument(source);
 }
 
+function validateListenerSettings(settings) {
+  if (typeof settings?.strictProxyAuth !== 'boolean' || !Number.isInteger(settings.port) ||
+      settings.port < 1025 || settings.port > 65535) {
+    throw Object.assign(new Error('invalid listener settings'), { code: 'INTEGRATION_LISTENER_UNAVAILABLE' });
+  }
+}
+
+function validateIntegrationAuthority(authority, profileDocument, settings) {
+  validateListenerSettings(settings);
+  const profile = validateSchoolProfileDocument(profileDocument);
+  const account = validatedAccountAuthority(authority?.account);
+  const workspace = validateWorkspaceScopeDocument(authority?.workspaceState, { account });
+  if (account.profileId !== profile.profileId || account.profileRevision !== profile.profileRevision ||
+      account.gatewayOrigin.origin !== profile.gateway.origin.origin ||
+      account.accountKey !== workspace.accountKey) {
+    const error = new Error('integration runtime context is unavailable or incompatible');
+    error.code = 'INTEGRATION_LISTENER_UNAVAILABLE';
+    throw error;
+  }
+  return { profile, account, workspace };
+}
+
+// Only the helper reference can include local paths. No secret owner or PAC is needed.
+function createNetworkGuideSnapshot({
+  firstLaunch, authority, profileDocument, settings, domainPolicy, campusCidrs, listener, dnsMode, workspaceRoot,
+  helperPath, credentialFile, privateStorageEffects,
+}) {
+  if (firstLaunch) validateListenerSettings(settings);
+  else validateIntegrationAuthority(authority, profileDocument, settings);
+  if (!domainPolicy || (firstLaunch ? authority !== null : authority.layout?.workspace?.root !== workspaceRoot)) {
+    throw new Error('network guide context unavailable');
+  }
+  const rules = createProfileNetworkRules({ profileDocument, domainPolicy, campusCidrs });
+  const ready = listener?.port === settings.port &&
+    ['required', 'optional', 'none'].includes(listener.authentication) &&
+    (listener.authentication === 'required') === settings.strictProxyAuth;
+  return {
+    schemaVersion: 1,
+    listener: ready ? { protocol: 'SOCKS5', host: LOOPBACK_HOST, port: listener.port,
+      authentication: listener.authentication } : null,
+    dnsMode: ready && ['gateway', 'vpn_profile', 'gateway_profile', 'disabled', 'system_fallback'].includes(dnsMode)
+      ? dnsMode : 'unknown',
+    sshProxyCommand: ready && listener.authentication !== 'none'
+      ? availableSshProxyCommand({ helperPath, credentialFile, profileId: rules.profileId, privateStorageEffects })
+      : null,
+    rules: clashRuleLines(rules, 'CAMPUS'),
+    campusCidrs: rules.campusCidrs,
+    unmatched: 'preserve-existing',
+  };
+}
+
 function createIntegrationRuntimeContext({
   adapterId = 'clash_mihomo_yaml',
   authority,
@@ -56,19 +109,10 @@ function createIntegrationRuntimeContext({
     error.code = 'INTEGRATION_ADAPTER_UNAVAILABLE';
     throw error;
   }
-  const profile = validateSchoolProfileDocument(profileDocument);
-  const account = validatedAccountAuthority(authority?.account);
-  const workspace = validateWorkspaceScopeDocument(authority?.workspaceState, { account });
-  if (account.profileId !== profile.profileId || account.profileRevision !== profile.profileRevision ||
-      account.gatewayOrigin.origin !== profile.gateway.origin.origin ||
-      account.accountKey !== workspace.accountKey || typeof settings !== 'object' ||
-      typeof settings.strictProxyAuth !== 'boolean' || !Number.isInteger(settings.port) ||
-      settings.port < 1025 || settings.port > 65535 ||
-      !proxyCredential || typeof proxyCredential.reference !== 'function' ||
+  const { profile, account, workspace } = validateIntegrationAuthority(authority, profileDocument, settings);
+  if (!proxyCredential || typeof proxyCredential.reference !== 'function' ||
       typeof proxyCredential.withStrings !== 'function') {
-    const error = new Error('integration runtime context is unavailable or incompatible');
-    error.code = 'INTEGRATION_LISTENER_UNAVAILABLE';
-    throw error;
+    throw Object.assign(new Error('integration credentials unavailable'), { code: 'INTEGRATION_LISTENER_UNAVAILABLE' });
   }
   const networkRules = createProfileNetworkRules({
     profileDocument,
@@ -120,6 +164,7 @@ function createIntegrationRuntimeContext({
 }
 
 module.exports = {
+  createNetworkGuideSnapshot,
   createIntegrationRuntimeContext,
   integrationPacDigest: pacDigest,
   validateIntegrationAccountAuthority: validatedAccountAuthority,

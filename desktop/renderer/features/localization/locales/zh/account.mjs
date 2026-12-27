@@ -59,7 +59,7 @@ export default [
   ["login.password","密码"],
   ["login.passwordPlaceholder","校园密码"],
   ["login.submit","登录并连接"],
-  ["login.help","只访问校内网站无需安装 Clash，也不会修改系统 DNS。"],
+  ["login.help","连接后，即可在校园浏览器中访问内网网站。"],
   ["login.connecting","正在连接…"],
   ["login.needAccount","请填写账号"],
   ["login.needPassword","请填写密码"],

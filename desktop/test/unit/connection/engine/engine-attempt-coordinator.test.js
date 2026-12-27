@@ -202,3 +202,23 @@ test('Windows owner-record failure stops the child before credential transmissio
   assert(f.trace.includes('stop'));
   assert.deepEqual(f.writes, []);
 });
+
+test('external guidance sees only this ready generation and its actual launch options', async t => {
+  for (const [strict, needed, authentication] of [[true, false, 'required'], [false, true, 'optional'], [false, false, 'none']]) {
+    const f = fixture(); t.after(f.finish);
+    f.config.strictProxyAuth = strict; f.proxyNeeded = needed;
+    await f.owner.run(false, f.intent);
+    assert.equal(f.owner.servingListener(), null);
+    f.machine.markEnginePhase(f.generation, 'preparing_tunnel');
+    f.machine.recordListenerReady(f.generation);
+    assert.equal(f.owner.servingListener(), null);
+    f.machine.recordEngineConnectedCandidate(f.generation);
+    f.machine.markConnected(f.generation);
+    f.config = { port: 1180, strictProxyAuth: !strict };
+    assert.deepEqual(f.owner.servingListener(), { port: 6180, authentication });
+    f.supervisor.currentGeneration++;
+    assert.equal(f.owner.servingListener(), null);
+    f.supervisor.currentGeneration--; f.machine.beginStop(false);
+    assert.equal(f.owner.servingListener(), null);
+  }
+});

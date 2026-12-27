@@ -144,7 +144,7 @@ class RoutingPolicyTransactionQueue {
 class RoutingPolicyCoordinator {
   constructor({ policy, externalPacFile, browserPacFile, getSettings, getSocksPort,
     getBrowser, canResumeBrowser, assertPersistence, runTransaction, encodePac,
-    writePac = savePacFile } = {}) {
+    onPolicySettled, writePac = savePacFile } = {}) {
     if (!policy || ['list', 'resolve', 'upsert', 'remove', 'replace', 'buildPac']
       .some(name => typeof policy[name] !== 'function') ||
       [getSettings, getSocksPort, getBrowser, canResumeBrowser, assertPersistence,
@@ -155,7 +155,7 @@ class RoutingPolicyCoordinator {
     }
     Object.assign(this, { policy, externalPacFile, browserPacFile, getSettings,
       getSocksPort, getBrowser, canResumeBrowser, assertPersistence, runTransaction,
-      encodePac, writePac });
+      encodePac, onPolicySettled, writePac });
     this.currentPacUrl = pathToFileURL(externalPacFile).href;
     this.browserPolicy = Object.freeze({
       appliesLiveSession: true,
@@ -205,7 +205,7 @@ class RoutingPolicyCoordinator {
         rollback, restoreExternal: () => this.refreshExternal(),
         restoreBrowser: () => this.resumeBrowserIfLive(),
       };
-    });
+    }).finally(this.onPolicySettled);
   }
 
   changeRule(commit) {

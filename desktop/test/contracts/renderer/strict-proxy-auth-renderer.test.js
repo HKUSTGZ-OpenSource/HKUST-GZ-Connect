@@ -13,7 +13,7 @@ const tower = fs.readFileSync(path.join(renderer, 'features/control-tower/index.
 const proxyFeature = fs.readFileSync(path.join(renderer, 'proxy-auth-migration.js'), 'utf8');
 const integrationFeature = ['features/integration-center/lifecycle.mjs', 'features/integration-center/model.mjs',
   'features/integration-center/controller.mjs', 'features/integration-center/lifetime.mjs',
-  'features/integration-center/feedback.mjs', 'features/integration-center/routing-options.mjs']
+  'features/integration-center/guide.mjs', 'features/integration-center/feedback.mjs', 'features/integration-center/routing-options.mjs']
   .map(file=>fs.readFileSync(path.join(renderer,file),'utf8')).join('\n');
 const main = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'main.js'), 'utf8');
 const integrationSuite = fs.readFileSync(
@@ -79,13 +79,13 @@ test('bilingual help states compatibility default, local access implications, an
   assert.match(zh, /应用内浏览器(?:会)?自动处理/);
   assert.match(zh, /Clash.*Mihomo.*VS Code/);
   assert.match(zh, /点击应用/);
-  assert.match(zh, /在其他软件中使用/);
+  assert.match(zh, /在其他软件中访问校园网络/);
   assert.match(zh, /127\.0\.0\.1/);
   assert.match(en, /Campus Browser handles it automatically/i);
   assert.match(en, /shared computers/i);
   assert.match(en, /SOCKS5 clients/i);
   assert.match(en, /Click Apply/i);
-  assert.match(en, /Use in other apps/i);
+  assert.match(en, /Access the campus network in other apps/i);
   assert.match(en, /127\.0\.0\.1/);
 });
 

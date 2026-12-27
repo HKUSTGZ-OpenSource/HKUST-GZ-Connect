@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, clipboard, shell } = require('electron');
 const { CampusBrowserManager } = require('../lib/browser/session/campus-browser-manager');
 const { DesktopPersistenceRuntime } = require('../lib/persistence/runtime/desktop-persistence-runtime');
 
@@ -114,6 +114,33 @@ function loopbackConnects(port) {
   });
 }
 
+// Keep the user's clipboard and desktop applications out of this fixture.
+async function exerciseFirstRunGuide(control, port) {
+  const write = clipboard.writeText, open = shell.openPath;
+  let copied, opened;
+  try {
+    clipboard.writeText = text => { copied = text; };
+    shell.openPath = async file => { opened = file; return ''; };
+    const guide = action => invoke(control, `window.api.networkGuide('${action}')`);
+    assert.deepEqual(await guide('prompt'), { ok: true });
+    const file = copied.split('\n').at(-1);
+    assert.equal(file, path.join(profile, 'network-integration.md'));
+    const read = () => fs.readFileSync(file, 'utf8');
+    const data = () => JSON.parse(read().split('```json\n')[1].split('\n```')[0]);
+    assert.equal(data().listener.port, port);
+    assert.equal(data().dnsMode, 'gateway');
+    assert.doesNotMatch(read(), /synthetic-main-user|synthetic-main-password/u);
+    assert.deepEqual(await guide('open'), { ok: true });
+    assert.equal(opened, file);
+    assert.deepEqual(await guide('copy'), { ok: true });
+    assert.equal(copied, read());
+    return data;
+  } finally {
+    clipboard.writeText = write;
+    shell.openPath = open;
+  }
+}
+
 async function run() {
   await app.whenReady();
   let control = await controlWindow();
@@ -208,6 +235,7 @@ async function run() {
     'an already-active desired connection must be reused without a new intent');
   assert.equal(attemptCount(), 2);
 
+  const readGuide = await exerciseFirstRunGuide(control, port);
   const oldContentsId = control.webContents.id;
   control.webContents.forcefullyCrashRenderer();
   control = await controlWindow(oldContentsId);
@@ -224,6 +252,7 @@ async function run() {
     return !state.connected && !state.connecting ? state : null;
   }, 'graceful disconnect');
   assert.equal(disconnected.phase, 'idle');
+  assert.equal(readGuide().listener, null);
   assert.equal(disconnected.connectedAt, null);
   assert.equal(disconnected.clientIp, null);
   assert.equal(disconnected.dnsMode, 'unknown');

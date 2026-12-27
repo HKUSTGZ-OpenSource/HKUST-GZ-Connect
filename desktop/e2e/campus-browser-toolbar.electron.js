@@ -279,16 +279,31 @@ async function assertLocaleProjection(browser) {
   const originalRefresh = browser.refreshWorkspaceHomes, originalUpdate = browser.updateToolbar;
   const ownedSession = browser.campusSession, ids = browser.tabs.map(tab => tab.id), window = browser.window;
   const originalTitle = window.setTitle, titles = [];
+  const originalSize = window.getContentSize();
   let refreshes = 0, updates = 0;
   window.setTitle = function(value) { assert.equal(this, window); titles.push(value); return originalTitle.call(this, value); };
   browser.refreshWorkspaceHomes = function(...args) { refreshes++; return originalRefresh.apply(this, args); };
   browser.updateToolbar = function(...args) { updates++; return originalUpdate.apply(this, args); };
   try {
+    window.setContentSize(660, 520);
+    await waitFor(window, 'innerWidth === 660', 'compact toolbar width');
     for (const locale of ['en', 'zh']) {
       browser.setLocale(locale);
       await waitFor(window, `document.documentElement.lang === ${JSON.stringify(locale === 'zh' ? 'zh-CN' : 'en')}`,
         'owned live toolbar locale');
       await assertNewTabShortcutHint(browser);
+      const compact = await evaluate(window.webContents, `(() => {
+        const bar = document.getElementById('bookmarkBar');
+        const route = document.getElementById('routeSelector');
+        const text = document.createElement('canvas').getContext('2d');
+        text.font = getComputedStyle(route).font;
+        return {
+          overflow: bar.scrollWidth - bar.clientWidth,
+          routeFits: route.clientWidth >= text.measureText(route.selectedOptions[0].textContent).width,
+        };
+      })()`);
+      assert.ok(compact.overflow <= 1, locale + ' bookmark controls overflow at the compact width');
+      assert.equal(compact.routeFits, true, locale + ' active route is clipped');
       assert.equal(titles.at(-1), browser.t('browser.windowTitleForSchool', {
         school: browser.profilePresentation.schoolName,
         trust: browser.profilePresentation.unverified ? browser.t('browser.unverifiedSuffix') : '',
@@ -302,6 +317,7 @@ async function assertLocaleProjection(browser) {
   } finally {
     browser.refreshWorkspaceHomes = originalRefresh; browser.updateToolbar = originalUpdate;
     window.setTitle = originalTitle;
+    window.setContentSize(...originalSize);
     browser.setLocale(originalLocale, originalTranslator);
   }
   process.stdout.write('native Browser host locale projection: PASS\n');
