@@ -5,6 +5,13 @@
 - Last verified: 2026-12-27
 - Applies to: 2.0.5 through 2.1.2 and pending changes
 
+## 2.2.0 候选版 / 2.2.0 candidate
+
+[候选发布说明](RELEASE_NOTES_2.2.0.md)汇总了下方待发布的改动和验证范围。安装包、签名和校内实测结果仍待确认。
+
+The [draft release notes](RELEASE_NOTES_2.2.0.md) summarize the pending changes below.
+Installer checks, signing and live campus access still need confirmation.
+
 ## 待发布的界面改进 / Unreleased interface updates
 
 - 连接、校园工作台、控制塔和设置共用浅色侧栏与标题栏。登录窗口、校园浏览器和对话框沿用相同的颜色与键盘焦点样式。窗口放大到 200% 时，侧栏仍可完整显示。
@@ -15,7 +22,7 @@
 ## 待发布的课表和门户改进 / Unreleased timetable and portal changes
 
 - 按校园时间（UTC+8）进入周一后，工作台读取本周课表时不再复用上周未完成的请求。上周的结果晚到也不会覆盖本周课表。
-- Starting at midnight on Monday in campus time (UTC+8), the workspace requests the new week's timetable separately. A late response from the previous week can no longer replace it.
+- When the workspace next loads the timetable after Monday begins in campus time (UTC+8), it requests the new week’s schedule separately. A late response from the previous week can no longer replace it.
 - 待发布的门户读取改进会在单独刷新课表时复用已校验的其他模块。课表或资讯响应格式异常时，错误信息不含响应正文。链接编码后超出长度限制时，只有对应模块读取失败。
 - In the upcoming update, timetable refreshes reuse validated data from other modules. Errors for malformed timetable or news responses omit the response body. A link that exceeds the length limit after encoding affects only its own module.
 
