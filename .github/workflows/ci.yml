@@ -39,7 +39,7 @@ jobs:
       matrix:
         include:
           # Use the Intel pool for ordinary CI. Release smoke needs Apple Silicon.
-          - os: macos-26-intel
+          - os: macos-15-intel
             platform: mac
           - os: windows-latest
             platform: windows

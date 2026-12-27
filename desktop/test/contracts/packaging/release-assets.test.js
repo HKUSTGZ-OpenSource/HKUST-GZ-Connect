@@ -164,7 +164,7 @@ test('ordinary CI gates popup MFA, exact-tree secrets and real Windows DACLs', (
 });
 
 test('ordinary CI exposes a stable three-platform package-verifier gate', () => {
-  assert.match(ciWorkflow, /package-verifier-platform:[\s\S]*os: macos-26-intel\s+platform: mac/u);
+  assert.match(ciWorkflow, /package-verifier-platform:[\s\S]*os: macos-15-intel\s+platform: mac/u);
   assert.match(ciWorkflow, /desktop-electron:\s+timeout-minutes: \d+\s+runs-on: macos-26-intel/u);
   assert.match(ciWorkflow, /package-verifier-platform:[\s\S]*windows-latest/u);
   assert.match(ciWorkflow, /package-verifier-platform:[\s\S]*ubuntu-latest/u);
