@@ -71,6 +71,8 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 .view-heading h1 { margin: 0; color: var(--workspace-navy); font-size: 18px; line-height: 1.35; font-weight: 700; }
 .view-count { margin-left: 8px; color: var(--workspace-muted); font-size: 12px; font-weight: 600; }
 .view-actions, .module-actions { display: flex; align-items: center; gap: 8px; }
+#searchScreen :is(.view-heading, .view-actions) { flex-wrap: wrap; }
+#searchTitle { overflow-wrap: anywhere; }
 
 .workspace-pager { display: flex; align-items: center; gap: 6px; }
 .pager-range { margin-right: 3px; color: var(--workspace-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -161,6 +163,7 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   background: transparent;
   font-size: 18px;
 }
+.resource-star[aria-disabled="true"] { cursor: wait; opacity: .65; }
 .resource-star:hover { color: var(--workspace-gold); background: #fff7e3; }
 .resource-star.active { color: var(--workspace-gold); }
 

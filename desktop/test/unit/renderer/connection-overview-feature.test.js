@@ -202,6 +202,38 @@ test('connection control card projects connected, busy and error states without 
     'a retired owner cannot repaint the card');
 });
 
+test('only a current tunnel address can be copied and the next session gets its own latency chart', async () => {
+  const f = documentFixture();
+  const copied = [];
+  const { owner } = ownerFor(f.document, { copy: async value => copied.push(value) });
+  const button = f.ids.get('copyTunnelIp');
+  owner.start();
+  owner.renderStatus({ connected: true, connectedAt: 1_000, clientIp: '192.0.2.10' });
+  owner.renderTelemetry({ latencyMs: 16 });
+  owner.renderTelemetry({ latencyMs: 42 });
+  assert.match(f.ids.get('latencySparkline').innerHTML, /L/u);
+  assert.equal(button.disabled, false);
+  await button.dispatch('click');
+  owner.renderStatus({ connected: false, clientIp: '192.0.2.10' });
+  assert.equal(f.ids.get('stIp').textContent, '—');
+  assert.equal(button.disabled, true);
+  assert.equal(button.textContent, 'connect.copyIp');
+  owner.renderTelemetry({ latencyMs: 55, connectedAt: 1_000 });
+  assert.equal(f.ids.get('stPing').textContent, '—');
+  assert.equal(f.ids.get('latencyHint').hidden, false);
+  await button.dispatch('click');
+  assert.deepEqual(copied, ['192.0.2.10']);
+  owner.renderStatus({ connected: true, connectedAt: 3_000 });
+  assert.equal(button.disabled, true);
+  assert.equal(f.ids.get('latencyMetric').classList.contains('is-empty'), true);
+  owner.renderTelemetry({ latencyMs: 25 });
+  assert.doesNotMatch(f.ids.get('latencySparkline').innerHTML, /L/u);
+  owner.renderStatus({ connected: true, connectedAt: 4_000 });
+  assert.equal(f.ids.get('stPing').textContent, '—');
+  assert.equal(f.ids.get('latencyMetric').classList.contains('is-empty'), true);
+  owner.dispose();
+});
+
 test('status owns duration interval replacement, disconnect reset, and terminal retirement', () => {
   const f = documentFixture();
   let now = 95_000;

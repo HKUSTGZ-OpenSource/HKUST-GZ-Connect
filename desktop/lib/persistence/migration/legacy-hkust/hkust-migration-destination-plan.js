@@ -11,6 +11,8 @@ const {
   createLegacyCredentialRollbackState,
 } = require('./legacy-credential-rollback-state');
 const {
+  exactKeys,
+  sameReceipt,
   validateGlobalSettingsDocument,
   validateGlobalUpdateStateDocument,
   validateLocalResourcesDocument,
@@ -37,24 +39,6 @@ const LEGACY_COPY_SOURCE_IDS = Object.freeze([
 ]);
 const MAX_LEGACY_SETTINGS_BYTES = 512 * 1024;
 
-function plainObject(value, name) {
-  if (!value || typeof value !== 'object' || Array.isArray(value) ||
-      Object.getPrototypeOf(value) !== Object.prototype) {
-    throw new TypeError(`${name} must be a plain object`);
-  }
-  return value;
-}
-
-function exactKeys(value, keys, name) {
-  const source = plainObject(value, name);
-  const actual = Object.keys(source).sort();
-  const expected = [...keys].sort();
-  if (actual.length !== expected.length || actual.some((key, index) => key !== expected[index])) {
-    throw new TypeError(`${name} has an invalid payload schema`);
-  }
-  return source;
-}
-
 function receiptFor(value) {
   if (value === null) return { present: false, bytes: 0, sha256: null };
   if (!Buffer.isBuffer(value)) throw new TypeError('legacy source payload must be a Buffer or null');
@@ -63,10 +47,6 @@ function receiptFor(value) {
     bytes: value.length,
     sha256: crypto.createHash('sha256').update(value).digest('hex'),
   };
-}
-
-function sameReceipt(left, right) {
-  return left.present === right.present && left.bytes === right.bytes && left.sha256 === right.sha256;
 }
 
 function requireSourceReceipt(journal, id, value) {
@@ -134,7 +114,7 @@ function createHkustMigrationDestinationPlan(options = {}) {
   const source = exactKeys(options, [
     'journal', 'settingsBytes', 'legacyCredential', 'payloads', 'credentialOwner',
     'protectedStorage', 'platform', 'now',
-  ], 'HKUST destination plan request');
+  ], 'HKUST destination plan request', 'has an invalid payload schema');
   const journal = validateMigrationJournal(source.journal);
   if (journal.state !== 'prepared') {
     throw new TypeError('HKUST destination plan requires a prepared journal');
@@ -144,7 +124,8 @@ function createHkustMigrationDestinationPlan(options = {}) {
     throw new TypeError('HKUST destination plan inputs are invalid');
   }
   const settings = parseLegacySettings(source.settingsBytes, journal);
-  const payloads = exactKeys(source.payloads, LEGACY_COPY_SOURCE_IDS, 'legacy copy payload');
+  const payloads = exactKeys(source.payloads, LEGACY_COPY_SOURCE_IDS,
+    'legacy copy payload', 'has an invalid payload schema');
   for (const id of LEGACY_COPY_SOURCE_IDS) requireSourceReceipt(journal, id, payloads[id]);
   requireSourceReceipt(journal, 'vpnCredential', source.legacyCredential);
 

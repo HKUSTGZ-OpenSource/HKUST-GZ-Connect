@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { app, BrowserWindow, webContents, dialog, session } = require('electron');
 const { createMainOfflineFixture } = require('./support/main-offline-fixture');
+const { protectNewLegacyFiles } = require('./support/legacy-fixture-files');
 process.env.HKUSTGZ_SYNTHETIC_NETWORK_E2E = '1';
 const offline = createMainOfflineFixture({ app, session, dialog });
 const { ProfileWorkspaceStartupRuntime } = require('../lib/persistence/runtime/profile-workspace-startup-runtime');
@@ -129,10 +130,11 @@ const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'hkustgz-main-e2e-'));
 process.env.HKUSTGZ_USER_DATA_DIR = profile;
 const fixtureLanguage = process.env.HKUSTGZ_FIXTURE_LANGUAGE || 'auto';
 assert.ok(['auto', 'zh', 'en'].includes(fixtureLanguage));
-saveSettings(path.join(profile, 'settings.json'), { language: fixtureLanguage });
+const legacy = createLegacyRuntimeStoragePaths(profile);
+saveSettings(legacy.settings, { language: fixtureLanguage });
 
 const fingerprint = 'ab'.repeat(32);
-fs.writeFileSync(path.join(profile, 'campus-certificate-trust.json'), JSON.stringify({
+fs.writeFileSync(legacy.certificateTrust, JSON.stringify({
   version: 2,
   updatedAt: 1_800_000_000_000,
   pins: [{
@@ -141,6 +143,7 @@ fs.writeFileSync(path.join(profile, 'campus-certificate-trust.json'), JSON.strin
     updatedAt: 1_800_000_000_000,
   }],
 }), { mode: 0o600 });
+protectNewLegacyFiles(legacy.settings, legacy.settingsBackup, legacy.certificateTrust);
 
 const persistence = new ProfileWorkspaceStartupRuntime({
   userData: profile,
@@ -154,7 +157,7 @@ const persistence = new ProfileWorkspaceStartupRuntime({
 }).initialize();
 assert.equal(persistence.mode, 'profile-workspace');
 const startupProjections = [...new Set([
-  createLegacyRuntimeStoragePaths(profile).proxyHelperCredential,
+  legacy.proxyHelperCredential,
   persistence.paths.proxyHelperCredential,
 ])];
 for (const file of startupProjections) fs.writeFileSync(file, 'synthetic-startup-projection', { mode: 0o600 });

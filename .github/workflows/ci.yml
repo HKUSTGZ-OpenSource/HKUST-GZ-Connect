@@ -38,7 +38,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
+          # Use the Intel pool for ordinary CI. Release smoke needs Apple Silicon.
+          - os: macos-15-intel
             platform: mac
           - os: windows-latest
             platform: windows
@@ -184,7 +185,7 @@ jobs:
 
   desktop-electron:
     timeout-minutes: 15
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     defaults:
       run:
         working-directory: desktop
@@ -253,15 +254,8 @@ jobs:
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
         run: npm ci
-      - name: Build native Windows private-file helper
-        run: npm run build:windows-private-file
       - name: Verify Windows private files, legacy upgrade, and packaged school discovery
-        run: >-
-          node --test
-          test/unit/platform/storage/windows-private-file.test.js
-          test/unit/persistence/migration/legacy-hkust/legacy-flat-source-receipts.test.js
-          test/unit/app/startup/multi-school-startup-runtime.test.js
-          test/integrations/platform/windows-platform-smoke.test.js
+        run: npm run test:windows
       - name: Verify current-user-only helper credential DACL
         run: node --test test/unit/integrations/external-proxy-config.test.js
       - name: Install pinned Rust toolchain for pipe regression

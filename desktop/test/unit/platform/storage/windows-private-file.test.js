@@ -18,6 +18,15 @@ const {
   prepareBroadCurrentUserFile, prepareAdministratorsOwnedFile, securityDescriptor,
 } = require('./support/windows-acl-fixture');
 
+function localPathOfLength(directory, length) {
+  // Keep individual components short even when TEMP is at the drive root.
+  while (length - directory.length > 160) directory = path.join(directory, 'profile-'.padEnd(64, 'a'));
+  fs.mkdirSync(directory, { recursive: true });
+  const file = path.join(directory, '文.json'.padStart(length - directory.length - 1, 'x'));
+  assert.equal(file.length, length);
+  return file;
+}
+
 test('Windows ACL commands keep paths out of scripts and require fixed verification output', () => {
   const calls = [];
   const execute = (command, args, options) => {
@@ -81,6 +90,32 @@ test('Windows ACL commands keep paths out of scripts and require fixed verificat
 
 test('Windows ACL subprocess remains bounded but tolerates a cold PowerShell start', () => {
   assert.equal(POWERSHELL_ACL_TIMEOUT_MS, 30_000);
+});
+
+test('only the native helper receives extended canonical local drive paths', {
+  skip: process.platform !== 'win32',
+}, () => {
+  const sent = [];
+  const execute = (_command, _args, { env }) => {
+    sent.push(env[PRIVATE_FILE_ENV]);
+    return 'owner_only';
+  };
+  const options = { execute, nativeHelper: true };
+  const suffix = ('profile\\').repeat(34) + '文.json';
+  const local = 'C:\\' + suffix;
+  const extended = '\\\\?\\' + local;
+  const unchanged = ['C:\\short.json', extended, '\\\\host\\share\\' + suffix, '\\\\.\\pipe\\' + suffix];
+  for (const file of unchanged) verifyWindowsFileOwnerOnly(file, options);
+  verifyWindowsFileOwnerOnly(local, options);
+  verifyWindowsFileOwnerOnly(local, { execute, nativeHelper: false });
+  assert.deepEqual(sent, [...unchanged, extended, local]);
+
+  sent.length = 0;
+  for (const part of ['.', '..', '', 'trail.', 'trail ', 'a/b', 'NUL.txt', 'com¹', 'LPT2 .txt', 'a:b']) {
+    assert.equal(protectWindowsFileOwnerOnly('C:\\' + part + '\\' + suffix, options), false);
+  }
+  assert.equal(verifyWindowsFileOwnerOnly('C:\\' + 'x'.repeat(32_764), options), false);
+  assert.deepEqual(sent, [], 'ambiguous paths and oversized prefixed paths never reach the helper');
 });
 
 test('real Windows ACL is current-user-only and inheritance-protected', {
@@ -169,5 +204,52 @@ test('native and PowerShell hardening refuse a foreign owner without changing it
   assert.equal(securityDescriptor(file), before, 'PowerShell rejection must not mutate owner or DACL');
   assert.equal(ensureOwnerOnly(file), false);
   assert.equal(securityDescriptor(file), before, 'descriptor wrapper must retain the same policy');
+  const longFile = localPathOfLength(directory, 310);
+  fs.renameSync(file, longFile);
+  assert.equal(verifyWindowsFileOwnerOnly(longFile), false);
+  assert.equal(tightenWindowsFileOwnerOnly(longFile), false);
+  assert.equal(ensureOwnerOnly(longFile), false);
+  fs.renameSync(longFile, file);
+  assert.ok(securityDescriptor(file) === before, 'a long path must preserve the foreign owner and DACL');
+  assert.equal(fs.readFileSync(file, 'utf8'), 'synthetic');
+});
+
+test('native Windows private files keep their ACL across the 260-character boundary', {
+  skip: process.platform !== 'win32',
+}, (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'hkustgz-long-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  for (const length of [259, 260, 261, 280, 310]) {
+    const file = localPathOfLength(directory, length);
+    fs.writeFileSync(file, 'synthetic', { flag: 'wx' });
+    assert.equal(protectWindowsFileOwnerOnly(file), true, 'protect at length ' + length);
+    assert.equal(verifyWindowsFileOwnerOnly(file), true);
+    assert.equal(ensureOwnerOnly(file), true);
+    assert.equal(fs.readFileSync(file, 'utf8'), 'synthetic');
+  }
+  const file = localPathOfLength(directory, 310);
+  const link = file + '.link';
+  fs.linkSync(file, link);
+  assert.equal(verifyWindowsFileOwnerOnly(file), false);
+  assert.equal(tightenWindowsFileOwnerOnly(file), false);
+  assert.equal(protectWindowsFileOwnerOnly(file), false);
+  fs.unlinkSync(link);
+  assert.equal(verifyWindowsFileOwnerOnly(file), true);
+  fs.mkdirSync(link);
+  assert.equal(protectWindowsFileOwnerOnly(link), false);
+});
+
+test('a native Windows atomic write can cross MAX_PATH only for its temporary file', {
+  skip: process.platform !== 'win32',
+}, (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'hkustgz-long-atomic-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const file = localPathOfLength(directory, 250);
+  assert.equal(atomicWritePrivateFile(file, 'synthetic', fs, {
+    protectTemporary: protectWindowsFileOwnerOnly,
+    verifyCommitted: verifyWindowsFileOwnerOnly,
+    removeCommittedOnFailure: true,
+  }), true);
+  assert.equal(verifyWindowsFileOwnerOnly(file), true);
   assert.equal(fs.readFileSync(file, 'utf8'), 'synthetic');
 });

@@ -118,6 +118,55 @@ async function record(window, context, entry) {
   assert.equal(row.zoom, context.zoom);
 }
 
+async function checkSearchResults(window) {
+  const evaluate = expression => window.webContents.executeJavaScript(expression);
+  const search = term => evaluate(`(() => {
+    const input = document.getElementById('resourceSearch');
+    input.focus();
+    input.value = ${JSON.stringify(term)};
+    input.dispatchEvent(new Event('input'));
+  })()`);
+  const inputFocused = "document.activeElement.id === 'resourceSearch'";
+  await evaluate(`document.querySelector('.nav[data-page="connect"]').click();
+    document.getElementById('findCampusService').focus()`);
+  key(window, 'Space');
+  await waitFor(window, inputFocused, 'search from the connection card');
+  await evaluate("document.getElementById('serviceTabOfficial').click()");
+  await search('HPC2');
+  key(window, 'Down');
+  await waitFor(window, `document.activeElement.matches('#searchResults [data-entry-open="app-hpc2"]')`,
+    'first official result');
+  key(window, 'Up');
+  await waitFor(window, inputFocused, 'return to search');
+  await evaluate("document.querySelector('#searchResults [data-favorite-entry]').click()");
+  const dialogOpen = "document.getElementById('officialFavoriteDialog').open";
+  await waitFor(window, dialogOpen, 'favorite dialog');
+  key(window, 'Escape');
+  await waitFor(window, `!${dialogOpen}`, 'dismiss favorite dialog');
+  assert.equal(await evaluate("document.getElementById('resourceSearch').value"), 'HPC2',
+    'Escape in a dialog must keep the underlying search');
+  await evaluate("document.getElementById('clearServiceSearch').click()");
+  await waitFor(window, `${inputFocused} && !document.activeElement.value`, 'clear and refocus');
+
+  await evaluate("document.getElementById('serviceTabPersonal').click()");
+  await search(locale === 'zh' ? '测试' : 'Test');
+  key(window, 'Down');
+  await waitFor(window, "document.activeElement.matches('#searchResults button[data-personal-site]')",
+    'personal result');
+  const { gap, overflow } = await evaluate(`(() => {
+    const result = document.activeElement;
+    const content = document.querySelector('.content');
+    return { gap: result.querySelector('.orow-main').getBoundingClientRect().left -
+      result.querySelector('.orow-icon').getBoundingClientRect().right,
+      overflow: content.scrollWidth - content.clientWidth };
+  })()`);
+  assert.ok(gap >= 0 && gap <= 16, 'personal result label must sit next to the icon');
+  assert.ok(overflow <= 1, 'personal search must fit the content width');
+  key(window, 'Escape');
+  await waitFor(window, `${inputFocused} && document.getElementById('serviceSearchView').hidden`,
+    'exit personal search from the keyboard');
+}
+
 async function main() {
   await app.whenReady();
   const window = new BrowserWindow({
@@ -141,6 +190,7 @@ async function main() {
           window.setContentSize(width, height);
           window.webContents.setZoomFactor(zoom);
           await waitFor(window, `Math.abs(innerWidth * ${zoom} - ${width}) <= 1`, 'resized viewport');
+          if (motion === 'no-preference') await checkSearchResults(window);
           const actualSize = window.getContentSize();
           for (const view of ['official', 'personal']) {
             const context = { width, height, actualSize, zoom, view, motion };

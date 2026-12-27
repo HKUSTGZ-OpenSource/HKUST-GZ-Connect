@@ -7,6 +7,7 @@ test('arbitrary calendar selection is exact, campus-time and not a URL/query pas
   const query = calendarWeekQuery({ date: '2032-02-29' });
   assert.equal(new Date(query.start).toISOString(), '2032-02-22T16:00:00.000Z');
   assert.equal(query.end - query.start, 7 * 86400000);
+  assert.equal(calendarWeekQuery({ date: '1970-01-01' }).start, Date.parse('1969-12-28T16:00:00Z'));
   for (const value of [null, [], {}, { date: '2027-02-29' }, { date: '2027-13-01' },
     { date: '2027-01-01', url: 'https://invalid.example' }, { date: '2027-01-01', force: 'yes' },
     { date: '2027-01-01T00:00:00Z' }]) assert.throws(() => calendarWeekQuery(value), TypeError);

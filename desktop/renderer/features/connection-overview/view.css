@@ -1,5 +1,35 @@
 /* Connection Overview metrics and network-path presentation. :where keeps the
    existing selector specificity while scoping each rule to its mounted view. */
+:where(.connection-overview) .connection-toggle {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--navy);
+  font-size: 13px;
+  font-weight: 650;
+}
+:where(.connection-overview) .connection-toggle label { padding-block: 10px; cursor: pointer; }
+:where(.connection-overview) .connection-toggle:has(:disabled) label { color: var(--muted); cursor: wait; }
+:where(.connection-overview) .connection-search {
+  grid-column: 3; grid-row: 1 / span 2;
+  display: flex; align-items: center; justify-content: center; gap: 9px;
+  min-height: 41px; padding: 7px 14px;
+  border: 1px solid #dbe3ef; border-radius: 13px;
+  background: var(--field); color: var(--navy);
+  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+:where(.connection-overview) .connection-search svg { width: 17px; height: 17px; }
+:where(.connection-overview) .connection-search kbd {
+  padding: 2px 5px; border-radius: 5px; border: 1px solid #163a7226;
+  font: inherit; font-size: 11px; font-weight: 500;
+}
+:where(.connection-overview) .connected .connection-search { background: #ffe59c; border-color: #ffdc80; }
+:where(.connection-overview) .connection-search:hover { border-color: var(--navy-2); }
+:where(.connection-overview) .connection-search:focus-visible,
+:where(.connection-overview) .connection-toggle button:focus-visible,
+:where(.connection-overview) .metric-copy:focus-visible { outline: 2px solid var(--navy-2); outline-offset: 3px; }
 :where(.connection-overview) .connection-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 :where(.connection-overview) .connection-metric {
   position: relative;
@@ -18,7 +48,9 @@
 :where(.connection-overview) .metric-value.ip { max-width: 100%; font-size: 17px; overflow: hidden; text-overflow: ellipsis; }
 :where(.connection-overview) .metric-value.exit { overflow: hidden; font-size: 14px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
 :where(.connection-overview) .metric-hint { color: var(--muted); font-size: 10.5px; }
-:where(.connection-overview) .metric-copy { align-self: flex-start; padding: 2px 0; border: 0; color: var(--navy-2); background: transparent; font: inherit; font-size: 11px; cursor: pointer; }
+:where(.connection-overview) .metric-copy { align-self: flex-start; min-height: 24px; padding: 2px 6px; border: 0; border-radius: 6px; color: var(--navy-2); background: var(--field); font: inherit; font-size: 12px; cursor: pointer; }
+:where(.connection-overview) .metric-copy:hover { background: var(--panel); }
+:where(.connection-overview) .metric-copy:disabled { display: none; }
 :where(.connection-overview) .latency-sparkline { width: 100%; height: 25px; overflow: visible; }
 :where(.connection-overview) .latency-sparkline path { fill: none; stroke: var(--ok); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 :where(.connection-overview) .latency-metric.is-empty .latency-sparkline { display: none; }
@@ -159,6 +191,14 @@
 :where(.connection-overview) .network-egress-note { margin: 7px 1px 0; color: var(--muted); font-size: 10.5px; line-height: 1.4; }
 :where(.connection-overview) .network-underlay-branch .settings-action-status { display: block; min-height: 14px; margin-top: 5px; font-size: 10.5px; }
 
+@media (max-width: 799px) {
+  :where(.connection-overview) .hero-card {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 12px;
+  }
+  :where(.connection-overview) .connection-search { grid-column: 1 / -1; grid-row: 3; margin-top: 4px; min-height: 36px; }
+}
+
 @media (max-width: 609px) {
   :where(.connection-overview) .network-tree-compact { grid-template-columns: 1fr; }
   :where(.connection-overview) .network-tree-root-wrap { padding: 0 0 16px; }
@@ -169,9 +209,12 @@
   :where(.connection-overview) .exit-metric { grid-column: 1 / -1; }
   :where(.connection-overview) .metric-label,
   :where(.connection-overview) .metric-hint { overflow-wrap: anywhere; }
+  :where(.connection-overview) .connection-toggle { flex-direction: column-reverse; gap: 3px; font-size: 12px; }
+  :where(.connection-overview) .connection-toggle label { padding-block: 1px; }
 }
 
 @media (max-width: 519px) {
+  :where(.connection-overview) .conn-loc { font-size: 16px; }
   :where(.connection-overview) .connection-metric { min-height: 86px; padding: 11px 12px; }
   :where(.connection-overview) .metric-value { font-size: 19px; }
   :where(.connection-overview) .metric-value.ip { font-size: 15px; }

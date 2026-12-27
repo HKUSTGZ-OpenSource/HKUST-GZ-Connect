@@ -8,6 +8,7 @@ const {
   validateProtocolFamily,
 } = require('../../../profiles/schema/school-profile-schema');
 const { LEGACY_HKUST_BROWSER_PARTITION } = require('../../paths/profile-workspace-layout');
+const { exactKeys, positive } = require('../../schema/profile-workspace-documents');
 
 const MIGRATION_JOURNAL_VERSION = 1;
 const LEGACY_SOURCE_IDS = Object.freeze([
@@ -68,31 +69,6 @@ const DESTINATION_RECEIPT_IDS = Object.freeze([
 ]);
 const JOURNAL_STATES = Object.freeze(['prepared', 'committed']);
 const HEX_DIGEST = /^[a-f0-9]{64}$/u;
-
-function plainObject(value, name) {
-  if (!value || typeof value !== 'object' || Array.isArray(value) ||
-      Object.getPrototypeOf(value) !== Object.prototype) {
-    throw new TypeError(`${name} must be a plain object`);
-  }
-  return value;
-}
-
-function exactKeys(value, allowed, name) {
-  const object = plainObject(value, name);
-  const keys = Object.keys(object).sort();
-  const expected = [...allowed].sort();
-  if (keys.length !== expected.length || keys.some((key, index) => key !== expected[index])) {
-    throw new TypeError(`${name} has an invalid schema`);
-  }
-  return object;
-}
-
-function positiveInteger(value, name) {
-  if (!Number.isSafeInteger(value) || value <= 0) {
-    throw new TypeError(`${name} must be a positive safe integer`);
-  }
-  return value;
-}
 
 function deepFreeze(value) {
   if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
@@ -219,9 +195,9 @@ function validateMigrationJournal(value) {
     if (source.destinationSetSha256 !== destinationSetSha256) {
       throw new TypeError('destination receipt set digest does not match');
     }
-    committedAt = positiveInteger(source.committedAt, 'committedAt');
+    committedAt = positive(source.committedAt, 'committedAt');
   }
-  const createdAt = positiveInteger(source.createdAt, 'createdAt');
+  const createdAt = positive(source.createdAt, 'createdAt');
   if (committedAt !== null && committedAt < createdAt) {
     throw new TypeError('migration journal timestamps are inconsistent');
   }
@@ -237,20 +213,20 @@ function validateMigrationJournal(value) {
     state: source.state,
     migrationId: validateOpaqueKey(source.migrationId, 'migrationId'),
     profileId,
-    profileRevision: positiveInteger(source.profileRevision, 'profileRevision'),
-    profileCredentialBindingRevision: positiveInteger(
+    profileRevision: positive(source.profileRevision, 'profileRevision'),
+    profileCredentialBindingRevision: positive(
       source.profileCredentialBindingRevision,
       'profileCredentialBindingRevision',
     ),
     gatewayOrigin: normalizeGatewayOrigin(source.gatewayOrigin).origin,
     protocolFamily: validateProtocolFamily(source.protocolFamily),
     identity: normalizedIdentity(source.identity),
-    accountRevision: positiveInteger(source.accountRevision, 'accountRevision'),
-    accountCredentialRevision: positiveInteger(
+    accountRevision: positive(source.accountRevision, 'accountRevision'),
+    accountCredentialRevision: positive(
       source.accountCredentialRevision,
       'accountCredentialRevision',
     ),
-    activeContextEpoch: positiveInteger(source.activeContextEpoch, 'activeContextEpoch'),
+    activeContextEpoch: positive(source.activeContextEpoch, 'activeContextEpoch'),
     legacyBrowserPartition: source.legacyBrowserPartition,
     sourceReceipts,
     sourceSetSha256: expectedSourceDigest,

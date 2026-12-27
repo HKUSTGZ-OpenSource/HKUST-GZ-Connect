@@ -27,7 +27,7 @@ export function create({ document: doc, api, translate, escapeHtml, openDeepLink
   let scheduleRequest = 0;
   let visibleEvents = [];
   let miniature = false;
-  let sizeObserver = null;
+  let sizeObserver = null, sizeFrame = null;
   let started = false, disposed = false;
   const unlisten = [];
   const weekCache = new Map();
@@ -156,12 +156,15 @@ export function create({ document: doc, api, translate, escapeHtml, openDeepLink
       + actionHtml('source', 'news');
   }
 
-  function renderModule(moduleId, module, preserveDetail = false) {
+  function renderModule(moduleId, preserveDetail = false) {
     if (disposed) return;
     const config = MODULES[moduleId];
     const body = $(config.body);
     const shell = body?.closest('.module');
     if (!body || !shell) return;
+    const module = snapshot?.modules?.[moduleId] || {
+      state: loaded ? 'source-unavailable' : 'loading', items: [],
+    };
     const safe = validModule(module) ? module : { state: 'source-unavailable', items: [] };
     shell.dataset.state = safe.state;
     const unconfigured = snapshot?.portalUrl === null;
@@ -212,12 +215,7 @@ export function create({ document: doc, api, translate, escapeHtml, openDeepLink
 
   function render() {
     if (disposed) return;
-    for (const moduleId of Object.keys(MODULES)) {
-      const module = snapshot?.modules?.[moduleId] || {
-        state: loaded ? 'source-unavailable' : 'loading', items: [],
-      };
-      renderModule(moduleId, module);
-    }
+    for (const moduleId of Object.keys(MODULES)) renderModule(moduleId);
   }
 
   function setScheduleRefreshBusy(busy) {
@@ -315,7 +313,7 @@ export function create({ document: doc, api, translate, escapeHtml, openDeepLink
       },
     };
     const age = Date.now() - cached?.fetchedAt;
-    renderModule('schedule', snapshot.modules.schedule);
+    renderModule('schedule');
     if (!force && cached && age >= 0 && age < SCHEDULE_AUTO_REFRESH_MS) {
       setScheduleRefreshBusy(false); scheduleNextRefresh(); return snapshot;
     }
@@ -428,6 +426,8 @@ export function create({ document: doc, api, translate, escapeHtml, openDeepLink
     attempt(() => { if (dialog?.open) dialog.close(); });
     attempt(() => { if (dialog) dialog.innerHTML = ''; });
     attempt(() => sizeObserver?.disconnect()); sizeObserver = null;
+    if (sizeFrame !== null) attempt(() => doc.defaultView.cancelAnimationFrame(sizeFrame));
+    sizeFrame = null;
     for (const remove of unlisten.splice(0).reverse()) attempt(remove);
     for (const { body } of Object.values(MODULES)) attempt(() => { const node = $(body); if (node) node.innerHTML = ''; });
     if (errors.length) throw new AggregateError(errors, 'campus-data cleanup failed');
@@ -451,9 +451,13 @@ export function create({ document: doc, api, translate, escapeHtml, openDeepLink
       const Observer = doc.defaultView?.ResizeObserver;
       if (Observer && !sizeObserver && $('scheduleBody')) {
         sizeObserver = new Observer(entries => {
-          if (disposed) return;
           const width = entries[0]?.contentRect?.width;
-          if (width > 0 && (width < 620) !== miniature) renderModule('schedule', snapshot?.modules?.schedule, true);
+          if (disposed || sizeFrame !== null || !width || (width < 620) === miniature) return;
+          // The week view changes its own height. Paint after observer delivery.
+          sizeFrame = doc.defaultView.requestAnimationFrame(() => {
+            sizeFrame = null;
+            if (!disposed && $('scheduleBody')?.clientWidth) renderModule('schedule', true);
+          });
         });
         sizeObserver.observe($('scheduleBody'));
       }
@@ -483,13 +487,8 @@ export function create({ document: doc, api, translate, escapeHtml, openDeepLink
   }
 
   return Object.freeze({
-    clearDisplay,
-    ensureLoaded,
-    load,
-    refreshSchedule,
-    render,
+    clearDisplay, ensureLoaded, load, refreshSchedule, render,
     snapshot: () => snapshot,
-    start,
-    dispose,
+    start, dispose,
   });
 }

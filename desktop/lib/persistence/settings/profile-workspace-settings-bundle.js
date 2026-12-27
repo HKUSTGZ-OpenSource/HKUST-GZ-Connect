@@ -4,6 +4,7 @@ const { isDeepStrictEqual } = require('node:util');
 const { parseCredentialField } = require('./settings-update');
 const { DEFAULTS, normalizeSettings } = require('./settings-store');
 const {
+  plainObject,
   validateGlobalSettingsDocument,
   validateGlobalUpdateStateDocument,
   validateLocalResourcesDocument,
@@ -11,14 +12,6 @@ const {
 } = require('../schema/profile-workspace-documents');
 
 const LEGACY_SETTINGS_KEYS = Object.freeze(Object.keys(DEFAULTS).sort());
-
-function plainObject(value, name) {
-  if (!value || typeof value !== 'object' || Array.isArray(value) ||
-      Object.getPrototypeOf(value) !== Object.prototype) {
-    throw new TypeError(`${name} must be a plain object`);
-  }
-  return value;
-}
 
 function profileRouteDomains(authority) {
   return Array.isArray(authority?.profile?.browser?.campusDomains)

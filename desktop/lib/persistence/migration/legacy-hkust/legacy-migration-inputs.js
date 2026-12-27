@@ -17,6 +17,7 @@ const { createLegacyFlatSourcePaths } = require('../../paths/profile-workspace-l
 const { normalizeSettings } = require('../../settings/settings-store');
 const { parseCredentialField } = require('../../settings/settings-update');
 const { verifyWindowsFileOwnerOnly } = require('../../../platform/storage/windows-private-file');
+const { sameReceipt } = require('../../schema/profile-workspace-documents');
 
 const EMPTY_REGENERABLE_SOURCE_IDS = new Set([
   'engineLog',
@@ -24,13 +25,9 @@ const EMPTY_REGENERABLE_SOURCE_IDS = new Set([
   'engineLogRetention',
 ]);
 
-function sameReceipt(expected, data) {
+function matchesReceiptBytes(expected, data) {
   return expected.present === true && expected.bytes === data.length &&
     expected.sha256 === crypto.createHash('sha256').update(data).digest('hex');
-}
-
-function sameReceiptDocument(left, right) {
-  return left.present === right.present && left.bytes === right.bytes && left.sha256 === right.sha256;
 }
 
 class LegacyMigrationPayloadOwner {
@@ -141,7 +138,7 @@ function readLegacyMigrationPayloads({
           windowsAcl,
           label: 'legacy migration source',
         });
-        if (!sameReceiptDocument(expected, observed)) {
+        if (!sameReceipt(expected, observed)) {
           throw new Error(`legacy migration source receipt changed: ${id}`);
         }
         payloads[id] = Buffer.alloc(0);
@@ -160,7 +157,7 @@ function readLegacyMigrationPayloads({
       } catch (error) {
         throw new Error(`legacy migration source could not be read: ${id}`, { cause: error });
       }
-      if (!sameReceipt(expected, data)) {
+      if (!matchesReceiptBytes(expected, data)) {
         data.fill(0);
         throw new Error(`legacy migration source receipt changed: ${id}`);
       }

@@ -151,6 +151,43 @@ async function capture(window, output, label) {
   }
 }
 
+function keyboardFixture(window) {
+  window.show(); window.focus(); window.webContents.focus();
+  const execute = code => window.webContents.executeJavaScript(code);
+  const frame = () => execute('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+  const press = async (keyCode, modifiers = []) => {
+    window.webContents.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
+    window.webContents.sendInputEvent({ type: 'keyUp', keyCode, modifiers });
+    await frame();
+  };
+  return { execute, frame, press };
+}
+
+async function exerciseSignIn(window, output) {
+  await window.loadFile(renderer, { query: { fixture: 'sign-in' } });
+  const { execute: evaluate, press } = keyboardFixture(window);
+  await settle(window, 440, 540);
+  const layout = await evaluate(`(() => {
+    const login = document.getElementById('login');
+    const fields = ['schoolProfileSelect', 'lgUser', 'lgPass'].map(id => document.getElementById(id));
+    return { visible: !login.hidden, labeled: fields.every(field => field.labels.length && !field.disabled),
+      overflow: Math.max(login.scrollWidth - login.clientWidth, login.scrollHeight - login.clientHeight) };
+  })()`);
+  assert.ok(layout.visible && layout.labeled, 'sign-in fields must be labeled and enabled');
+  assert.ok(layout.overflow <= 1, 'the initial sign-in form should fit the narrow window');
+  await capture(window, output, 'narrow-login');
+  await evaluate("document.getElementById('lgBtn').click()");
+  assert.equal(await evaluate('document.activeElement.id'), 'lgUser', 'focus the missing account');
+  await evaluate(`document.activeElement.value = 'fixture';
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true }))`);
+  assert.equal(await evaluate('document.activeElement.id'), 'lgUser', 'IME confirmation stays in the account');
+  await press('Return');
+  assert.equal(await evaluate('document.activeElement.id'), 'lgPass', 'Enter moves to password');
+  await evaluate("document.getElementById('lgBtn').focus()");
+  await press('Space');
+  assert.equal(await evaluate('document.activeElement.id'), 'lgPass', 'focus the missing password');
+}
+
 async function exerciseNewTabSettings(window) {
   const initial = await window.webContents.executeJavaScript(`(() => {
     const input = document.getElementById('browserNewTabUrl');
@@ -612,14 +649,7 @@ async function notificationDrawerSnapshot(window, { reducedMotion = false } = {}
 }
 
 async function exerciseWorkspaceTabKeyboard(window) {
-  window.show(); window.focus(); window.webContents.focus();
-  const execute = code => window.webContents.executeJavaScript(code);
-  const frame = () => execute('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
-  const press = async (keyCode, modifiers = []) => {
-    window.webContents.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
-    window.webContents.sendInputEvent({ type: 'keyUp', keyCode, modifiers });
-    await frame();
-  };
+  const { execute, frame, press } = keyboardFixture(window);
   const original = await execute('window.api.getState().then(state => state.locale)');
   const locale = async language => {
     await execute(`(async () => {
@@ -712,6 +742,7 @@ async function main() {
   window.webContents.session.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*'] },
     (_details, reply) => reply({ cancel: true }));
   try {
+    if (!preview) await exerciseSignIn(window, output);
     await window.loadFile(renderer);
     await window.webContents.executeJavaScript("new Promise((resolve) => { const done = () => document.getElementById('dash').hidden ? setTimeout(done, 20) : resolve(); done(); })");
     if (preview) {
