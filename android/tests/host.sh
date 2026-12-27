@@ -4,6 +4,7 @@ cd "$(dirname "$0")/.."
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 python3 tests/test_ui.py
+python3 tests/test_guide.py
 java -m jdk.compiler/com.sun.tools.javac.Main -d "$work" -encoding UTF-8 \
   app/src/main/java/org/hkustgz/connect/CampusInput.java tests/InputContractTest.java
 java -cp "$work" org.hkustgz.connect.InputContractTest

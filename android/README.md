@@ -19,9 +19,14 @@
 3. 点击“连接校园网络”。Android 每个用户或工作资料只有一个 VPN 位置，继续可能断开其他 VPN
    或过滤应用。确认后再授权，输入本次使用的校园账号和密码。应用不会保存登录凭据。
 4. 等待“已连接”，再打开标有“校园网络”的服务。浏览器中的网页登录由该网站和浏览器处理。
-   连接页右上角可以查看说明、启用通知或导出公开的服务访问说明。应用不调用 AI 服务。
+   首页右上角的“指南”还提供通知设置。
 5. 点击“断开连接”或使用通知里的断开按钮。切换网络后请手动重连。断开不会退出网页登录，
    也不会自动恢复先前的 VPN。需要时请重新启动原 VPN。
+
+点**指南**可查看中英双语接入说明。点**复制全文**可把完整指南放到剪贴板，或点**保存 .md**
+通过 Android 文档选择器保存 `network-integration.md`。也可直接用 ZIP 工具打开 APK，
+读取 `assets/network-integration.md`。三种方式使用同一份文件。它只含公开说明、内置服务名、
+域名和分流分类。请选择可信的保存位置或本地工具。应用不调用 AI 服务。
 
 系统 DNS 查询会经过本机分流。校园域名使用校园解析，其他域名沿用原网络的解析。
 应用不会替你修改私人 DNS。严格私人 DNS 或地址冲突会阻止连接。使用独立加密 DNS、
@@ -42,14 +47,19 @@ for a release. The unsigned build artifact and emulator packages are not for ins
    Open the APK. If Android asks, temporarily allow installation from the trusted source.
    Install a newer signed release over the existing app to update.
 2. Search by service, task or hostname. Direct links open in the usual browser without the VPN.
-3. Choose **Connect to campus**. Android allows one VPN per user or work profile. Continuing can
+3. Choose **Connect**. Android allows one VPN per user or work profile. Continuing can
    replace an existing VPN or filtering app. Review the warning and system prompt before entering
    the campus credentials. They are used for this attempt only.
 4. Once connected, open a service marked **Campus**. The browser handles website authentication.
-   The information button opens the guide, notification opt-in and a public text export through
-   the document picker. Only save to a trusted location. Connect never contacts an AI service.
+   The **Guide** button at the top right also offers notification opt-in.
 5. Disconnect in the app or notification. Reconnect manually after a network change. Website sessions
    stay with the browser. Restart the previous VPN yourself if needed.
+
+Open **Guide** to read the bilingual instructions. Choose **Copy guide** to copy the full text or
+**Save .md** to save `network-integration.md` using the Android document picker. A standard ZIP reader
+can also open `assets/network-integration.md` in the APK. All three use the same public document
+containing instructions, service names, hosts and routing labels. Select a trusted destination or
+local tool. Connect does not contact an AI service.
 
 System DNS queries pass through a local dispatcher. Campus names use campus DNS. Other queries use
 the existing network. Strict Private DNS and overlapping routes prevent connection. Connect leaves
@@ -84,6 +94,9 @@ The version code is `major × 1,000,000 + minor × 1,000 + patch`.
 The build packages both production PIEs from the locked no-default-features Rust build.
 Verification checks both ABIs, 16 KiB load alignment, the dynamic library allowlist, manifest,
 localized resources, catalog, icon, DEX entrypoints, payload boundaries and signing identity.
+The guide combines the [single Android source](network-integration.md) with catalog hosts and
+domain rules bound to the reviewed deployment manifest. The verifier checks all packaged Markdown
+bytes against this projection. No account, browser session or current network state is used.
 
 ### Disposable emulator only
 
@@ -99,9 +112,16 @@ bash android/tests/device/emulator.sh 29 "$work/test" "$work/api29"
 bash android/tests/device/emulator.sh 36 "$work/test" "$work/api36"
 ```
 
-Tests use a fresh named emulator, select no physical device, and capture only the public launcher.
-They exercise install, update, catalog, permission refusal and approval, blank input, native
-HELLO/STOP, invalid framing, service cancellation and an explicit revoke callback before login.
+Tests select only a fresh named emulator and capture the public launcher and guide.
+They check short and narrow windows, large text, keyboard search, first and last catalog rows,
+and the public Markdown against the display, clipboard and an isolated content URI writer.
+The document picker intent is checked separately from the in-process destination. No third-party
+document provider is tested. Android launch timings are observations for each emulator configuration.
+With animator duration disabled, title changes must be immediate. The reader checks its opaque
+fallback on API 29 and reports the window parameters used on newer devices. A blur request cannot
+demonstrate GPU rendering, animation smoothness, frame rate or battery consumption.
+Tests also exercise install, update, permission refusal and approval, blank input, native HELLO/STOP,
+invalid framing, service cancellation and an explicit revoke callback before login.
 They do not demonstrate OS revocation of an authenticated tunnel. The release gate also needs a
 reviewed immutable tag, approved signing material and the expected public certificate. The release
 signer receives only the verified app artifact. Check a signed APK with

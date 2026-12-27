@@ -13,6 +13,9 @@ import android.text.style.ForegroundColorSpan;
 import android.text.style.RelativeSizeSpan;
 import android.text.style.StyleSpan;
 import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -63,9 +66,22 @@ final class ServiceCatalog {
         for (Entry entry : entries) {
             Button button = (Button) owner.getLayoutInflater().inflate(R.layout.service_row, rows, false);
             button.setText(entry.label(owner));
+            if (entry.campus) button.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.campus, 0);
             button.setOnClickListener(v -> open(entry));
             rows.addView(button);
         }
+        search.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo node) {
+                super.onInitializeAccessibilityNodeInfo(host, node);
+                node.setHintText(owner.getString(R.string.search_scope));
+            }
+        });
+        search.setOnEditorActionListener((view, id, event) -> {
+            if (id != EditorInfo.IME_ACTION_SEARCH) return false;
+            owner.getSystemService(InputMethodManager.class)
+                    .hideSoftInputFromWindow(search.getWindowToken(), 0);
+            return true;
+        });
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int n, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int n) {}
@@ -122,17 +138,6 @@ final class ServiceCatalog {
         }
     }
 
-    // Never serialize search text, session state or full URLs.
-    String guide() {
-        StringBuilder data = new StringBuilder(owner.getString(R.string.app_name))
-                .append("\n\n").append(owner.getString(R.string.guide_text)).append("\n\n");
-        for (Entry entry : entries) {
-            data.append(owner.getString(entry.routeLabel())).append(" · ")
-                    .append(entry.title).append(" · ").append(entry.url.getHost()).append('\n');
-        }
-        return data.toString();
-    }
-
     private static final class Entry {
         final Uri url;
         final String title;
@@ -170,7 +175,8 @@ final class ServiceCatalog {
             text.setSpan(new RelativeSizeSpan(0.85f), start, text.length(), flags);
             text.setSpan(new ForegroundColorSpan(owner.getColor(R.color.muted)),
                     start + route.length(), text.length(), flags);
-            int color = campus ? R.color.gold_text : R.color.muted;
+            int color = campus ? R.color.gold_text : R.color.navy;
+            text.setSpan(new StyleSpan(Typeface.BOLD), start, start + route.length(), flags);
             text.setSpan(new ForegroundColorSpan(owner.getColor(color)), start, start + route.length(), flags);
             return text;
         }

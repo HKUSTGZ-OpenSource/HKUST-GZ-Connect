@@ -1,8 +1,10 @@
 package org.hkustgz.connect;
 
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Intent;
+import android.graphics.Rect;
 import android.net.VpnService;
 import android.os.Bundle;
 import android.view.View;
@@ -10,6 +12,7 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.io.DataInputStream;
@@ -38,8 +41,16 @@ public final class ConnectDeviceTest extends Instrumentation {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
             activity = (MainActivity) startActivitySync(launch);
             waitForIdleSync();
+            stage = "disabled motion";
+            runOnMainSync(this::reducedMotion);
+            waitForIdleSync();
+            stage = "catalog edge rows";
+            runOnMainSync(this::edges);
             stage = "catalog";
             runOnMainSync(this::catalog);
+            waitForIdleSync();
+            stage = "packaged Markdown display clipboard and document export";
+            result.putString("guide_backdrop", GuideDeviceCheck.run(this, activity));
             stage = "packaged engine HELLO and STOP";
             engine(false);
             stage = "packaged engine rejects empty login";
@@ -56,6 +67,35 @@ public final class ConnectDeviceTest extends Instrumentation {
             result.putString("connect_result", "FAIL " + stage + " " + failure.getClass().getSimpleName());
             finish(Activity.RESULT_CANCELED, result);
         }
+    }
+
+    private void reducedMotion() {
+        check(!ValueAnimator.areAnimatorsEnabled());
+        TextView label = activity.findViewById(R.id.phase);
+        activity.onChanged(new CampusConnection.Snapshot(Phase.STARTING, Failure.NONE, false));
+        check(label.getAlpha() == 1f && label.getTranslationY() == 0f);
+        check(activity.getString(R.string.starting).contentEquals(label.getText()));
+        activity.onChanged(CampusConnection.snapshot());
+        check(label.getAlpha() == 1f && label.getTranslationY() == 0f);
+        check(activity.getString(R.string.idle).contentEquals(label.getText()));
+    }
+
+    private void edges() {
+        ScrollView page = activity.findViewById(R.id.page);
+        LinearLayout rows = activity.findViewById(R.id.rows);
+        check(page.getClipToPadding() && rows.getChildCount() > 0);
+        Rect visible = new Rect();
+        for (int index : new int[] {0, rows.getChildCount() - 1}) {
+            page.scrollTo(0, index == 0 ? 0 : page.getChildAt(0).getHeight());
+            View row = rows.getChildAt(index);
+            check(row.getLocalVisibleRect(visible) && visible.height() == row.getHeight());
+            int[] parent = new int[2], point = new int[2];
+            page.getLocationInWindow(parent);
+            row.getLocationInWindow(point);
+            check(point[1] >= parent[1] + page.getPaddingTop());
+            check(point[1] + row.getHeight() <= parent[1] + page.getHeight() - page.getPaddingBottom());
+        }
+        page.scrollTo(0, 0);
     }
 
     private void catalog() {

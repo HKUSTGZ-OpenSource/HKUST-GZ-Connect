@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from package_contract import ANDROID, APP, ABIS, BUILD, CATALOG, CREST, PLATFORM, SDK, run, version
+import network_guide
 from verify import verify
 
 
@@ -16,6 +17,7 @@ def resources(stage, output, code):
     for source, dest in [(CREST, icon), (CATALOG, asset)]:
         dest.parent.mkdir(parents=True)
         shutil.copyfile(source, dest)
+    (asset.parent / network_guide.NAME).write_bytes(network_guide.document())
     for folder, target in [(APP / "res", "app.zip"), (stage / "res", "logo.zip")]:
         run(BUILD / "aapt2", "compile", "--no-crunch", "--dir", folder, "-o", stage / target)
     run(BUILD / "aapt2", "link", "-I", PLATFORM, "--manifest", APP / "AndroidManifest.xml",

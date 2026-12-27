@@ -8,12 +8,13 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 from package_contract import ABIS, ANDROID, APP, BUILD, CATALOG, CREST, PACKAGE, require, run, version
+import network_guide
 
 NATIVES = {f"lib/{abi}/libconnect.so": machine for abi, machine in ABIS.items()}
 PERMISSIONS = {"INTERNET", "ACCESS_NETWORK_STATE", "FOREGROUND_SERVICE",
                "FOREGROUND_SERVICE_SYSTEM_EXEMPTED", "POST_NOTIFICATIONS"}
 MARKERS = (b"HKUSTGZ_TEST_ONLY_ENGINE_LIFECYCLE_V1", b"ConnectDeviceTest",
-           b"PlatformContractTest", b"InputContractTest", b"junit/",
+           b"PlatformContractTest", b"InputContractTest", b"GuideDeviceCheck", b"junit/",
            b"android/test/InstrumentationTestRunner")
 PRIVATE_MATERIAL = re.compile(rb"-----BEGIN (?:[A-Z0-9-]+ )*PRIVATE KEY-----")
 
@@ -89,7 +90,7 @@ def manifest(apk):
 
 
 def payload(apk):
-    expected = {"AndroidManifest.xml", "resources.arsc", "classes.dex",
+    expected = {"AndroidManifest.xml", "resources.arsc", "classes.dex", "assets/network-integration.md",
                 "assets/builtin-resources.json", "res/mipmap-nodpi-v4/ic_launcher.png", *NATIVES}
     for folder in ("layout", "drawable", "xml"):
         expected.update(f"res/{folder}/{p.name}" for p in (APP / "res" / folder).glob("*.xml"))
@@ -107,6 +108,8 @@ def payload(apk):
                 native(data, NATIVES[name])
             elif name == "assets/builtin-resources.json":
                 require(data == CATALOG.read_bytes(), "reviewed catalog mismatch")
+            elif name == "assets/network-integration.md":
+                require(data == network_guide.document(), "offline Markdown mismatch")
             elif name.endswith("ic_launcher.png"):
                 require(data == CREST.read_bytes(), "reviewed crest mismatch")
             elif name == "classes.dex":

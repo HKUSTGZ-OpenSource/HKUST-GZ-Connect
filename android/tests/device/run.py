@@ -17,7 +17,7 @@ def require(condition, message):
 
 
 def adb(*args, binary=False, timeout=45):
-    data = subprocess.run(["adb", "-s", "emulator-5554", *map(str, args)],
+    data = subprocess.run(["adb", "-s", SERIAL, *map(str, args)],
                           capture_output=True, check=True, timeout=timeout)
     return data.stdout if binary else data.stdout.decode("utf-8", "replace").strip()
 
@@ -30,10 +30,12 @@ def start():
     result = shell("am", "start", "-W", "-n", APP + "/.MainActivity")
     require("Status: ok" in result, "main activity did not start")
     wait_for("connection")
+    total = re.search(r"TotalTime: (\d+)", result)
+    return int(total[1]) if total else None
 
 
-def wait_for(identifier, *, system=False, timeout=25):
-    # XML stays transient. Only public catalog screenshots are retained.
+def wait_for(identifier, *, system=False, text=None, timeout=25):
+    # XML stays transient. Retain only public catalog and guide screenshots.
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         path = "/data/local/tmp/connect-qa-window.xml"
@@ -54,7 +56,8 @@ def wait_for(identifier, *, system=False, timeout=25):
                 if package != ("com.android.vpndialogs" if system else APP):
                     continue
                 expected = identifier if ":" in identifier else APP + ":id/" + identifier
-                if item.get("resource-id") == expected and item.get("enabled") == "true":
+                if (item.get("resource-id") == expected and item.get("enabled") == "true"
+                        and (text is None or item.get("text") == text)):
                     return item
         time.sleep(0.3)
     raise RuntimeError("expected visible control " + identifier + (" in Android VPN dialog" if system else ""))
@@ -82,7 +85,23 @@ def consent(allow):
         # AOSP ConfirmDialog ignores Back. Use the actual VPN Cancel action.
         tap(wait_for("android:id/button2", system=True))
     wait_for("connection")
-    require(wait_for("phase").get("text") == "Disconnected", "unexpected connection after consent")
+    require(wait_for("phase").get("text") == "Not connected", "unexpected connection after consent")
+
+
+def capture(out, label):
+    screenshot = adb("exec-out", "screencap", "-p", binary=True)
+    require(screenshot.startswith(b"\x89PNG\r\n\x1a\n"), "screenshot unavailable")
+    (out / (label + ".png")).write_bytes(screenshot)
+
+
+def guide(out, label):
+    tap(wait_for("help"))
+    wait_for("guide_copy")
+    wait_for("guide_save")
+    close = wait_for("guide_close")
+    capture(out, label)
+    tap(close)
+    wait_for("connection")
 
 
 def layout(out, label, size, scale, expected):
@@ -90,7 +109,7 @@ def layout(out, label, size, scale, expected):
     shell("wm", "density", 320)
     shell("wm", "size", size)
     shell("settings", "put", "system", "font_scale", scale)
-    start()
+    elapsed = start()
     headline = wait_for("phase")
     require(headline.get("text") == expected, "wrong locale or unexpected connection")
     action = wait_for("connection")
@@ -98,17 +117,20 @@ def layout(out, label, size, scale, expected):
     width, height = map(int, size.split("x"))
     require(0 <= l < r <= width and 0 <= t < b <= height and b-t >= 96,
             "primary action is clipped or smaller than 48 dp")
-    screenshot = adb("exec-out", "screencap", "-p", binary=True)
-    require(screenshot.startswith(b"\x89PNG\r\n\x1a\n"), "screenshot unavailable")
-    (out / (label + ".png")).write_bytes(screenshot)
+    if label == "compact-en":
+        # At 320 dp with 1.5x fonts, a split title was over 180 px on Android 10.
+        _, top, _, bottom = map(int, re.findall(r"\d+", headline.get("bounds")))
+        require(bottom - top <= 132, "compact status is split across lines")
+    capture(out, label)
+    return elapsed
 
 
 def run(api, packages, out):
+    require(adb("emu", "avd", "name").splitlines()[0] == "connect-qa-" + api,
+            "wrong emulator name")
     require(shell("getprop", "ro.kernel.qemu") == "1", "reserved for emulator only")
     require(shell("getprop", "ro.build.version.sdk") == api, "unexpected API")
     require(shell("getprop", "ro.product.cpu.abi") == "x86_64", "unexpected architecture")
-    require(adb("emu", "avd", "name").splitlines()[0] == "connect-qa-" + api,
-            "wrong emulator name")
     require(not shell("pm", "list", "packages", APP), "expected a clean emulator")
     out.mkdir(parents=True, exist_ok=False)
     for key in ["window_animation_scale", "transition_animation_scale", "animator_duration_scale"]:
@@ -123,8 +145,15 @@ def run(api, packages, out):
     version = lambda text: int(re.search(r"versionCode=(\d+)", text)[1])
     require(version(after) == version(before) + 1, "version code did not advance")
     require("Success" in adb("install", "-t", packages / "instrumentation.apk"), "test install failed")
-    layout(out, "compact-en", "640x1520", "1.5", "Disconnected")
-    layout(out, "phone-en", "824x1830", "1.0", "Disconnected")
+    timings = {}
+    timings["short-en"] = layout(out, "short-en", "824x864", "1.0", "Not connected")
+    timings["compact-en"] = layout(out, "compact-en", "640x1520", "1.5", "Not connected")
+    guide(out, "guide-compact-en")
+    # Search via Android's input path. Use only the bundled public hostname.
+    tap(wait_for("search"))
+    shell("input", "text", "hpc2login")
+    wait_for("search", text="hpc2login")
+    timings["phone-en"] = layout(out, "phone-en", "824x1830", "1.0", "Not connected")
     consent(False)
     consent(True)
     shell("am", "force-stop", APP)
@@ -136,18 +165,25 @@ def run(api, packages, out):
     require("connect_result=PASS" in result and "INSTRUMENTATION_CODE: -1" in result,
             "device check did not pass: " + next((line for line in result.splitlines()
             if re.fullmatch(r"INSTRUMENTATION_RESULT: connect_result=FAIL [a-zA-Z0-9 ]+", line)), "no result"))
+    observed = re.search(r"guide_backdrop=(opaque-fallback|blur-requested)", result)
+    require(observed and (api != "29" or observed[1] == "opaque-fallback"),
+            "unexpected guide backdrop behavior")
     if int(api) >= 33:
         shell("cmd", "locale", "set-app-locales", APP, "--user", "0", "--locales", "zh-CN")
-        layout(out, "phone-zh", "824x1830", "1.0", "未连接")
-        layout(out, "wide-zh", "1600x1800", "1.0", "未连接")
+        timings["phone-zh"] = layout(out, "phone-zh", "824x1830", "1.0", "未连接")
+        guide(out, "guide-zh")
+        timings["wide-zh"] = layout(out, "wide-zh", "1600x1800", "1.0", "未连接")
     else:
-        layout(out, "wide-en", "1600x1800", "1.0", "Disconnected")
+        timings["wide-en"] = layout(out, "wide-en", "1600x1800", "1.0", "Not connected")
     shell("am", "force-stop", APP)
     require("Success" in adb("uninstall", TEST), "test uninstall failed")
     require("Success" in adb("uninstall", APP), "app uninstall failed")
     require(not shell("pm", "list", "packages", APP), "app remains installed")
     report = {"api": int(api), "abi": "x86_64", "versionCode": version(after),
-              "passed": ["fresh install", "lower-code replacement", "launcher", "catalog", "search",
+              "am_start_total_ms": timings, "guide_backdrop": observed[1],
+              "passed": ["disabled motion", "guide backdrop parameters", "short viewport", "compact status", "keyboard search", "catalog edge rows",
+                         "guide display", "guide clipboard", "Markdown content URI export",
+                         "fresh install", "lower-code replacement", "launcher", "catalog", "search",
                          "VPN permission decline and grant", "blank input", "packaged HELLO/STOP",
                          "invalid native login", "startup disconnect", "startup onRevoke callback",
                          "force-stop and relaunch", "uninstall"],
@@ -162,5 +198,7 @@ if __name__ == "__main__":
     args.add_argument("api", choices=["29", "36"])
     args.add_argument("packages", type=Path)
     args.add_argument("report", type=Path)
+    args.add_argument("serial", choices=["emulator-5554", "emulator-5556"])
     values = args.parse_args()
+    SERIAL = values.serial
     run(values.api, values.packages, values.report)

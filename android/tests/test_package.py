@@ -27,6 +27,7 @@ def checks(unsigned, signed, test_pin):
     with TemporaryDirectory() as tmp, ZipFile(unsigned) as source:
         for name, value in [
             ("extra", b"fixture"), ("assets/builtin-resources.json", b"{}"),
+            ("assets/network-integration.md", b"# Stale guide"),
             ("classes.dex", b"ConnectDeviceTest"), ("lib/x86_64/libconnect.so", b"ELF"),
             ("res/mipmap-nodpi-v4/ic_launcher.png", b"other")]:
             changed = Path(tmp) / "changed.apk"
@@ -47,7 +48,7 @@ def checks(unsigned, signed, test_pin):
                 struct.pack_into("<Q", arm, pos + 48, 4096)
                 break
         rejects(lambda: verify.native(arm, 183), "4 KiB ELF load alignment")
-    print("verified disposable certificate and 9 package rejection cases")
+    print("verified disposable certificate and 10 package rejection cases")
 
 
 if __name__ == "__main__":

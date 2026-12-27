@@ -78,7 +78,7 @@ jobs:
         run: bash android/tests/device/emulator.sh 29 "$RUNNER_TEMP/android-test" "$RUNNER_TEMP/android-qa/api29"
       - name: Verify Android 16 install, bilingual UI, upgrade, VPN consent and cleanup
         run: bash android/tests/device/emulator.sh 36 "$RUNNER_TEMP/android-test" "$RUNNER_TEMP/android-qa/api36"
-      - name: Keep only public catalog screenshots and sanitized test receipts
+      - name: Keep only public catalog and guide screenshots and sanitized test receipts
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

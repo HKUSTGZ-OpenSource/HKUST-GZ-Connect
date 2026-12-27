@@ -64,6 +64,20 @@ class Contracts(unittest.TestCase):
             bright, dim = sorted((luminance(colors[bg]), luminance(colors[fg])), reverse=True)
             self.assertGreaterEqual((bright+.05)/(dim+.05), 4.5, (bg, fg))
 
+    def test_compact_layout_and_safe_insets(self):
+        root = ET.parse(RES / "layout/activity_main.xml").getroot()
+        prefix = "{http://schemas.android.com/apk/res/android}"
+        self.assertEqual(root.get(prefix + "clipToPadding"), "true")
+        view_ids = {node.get(prefix + "id"): node for node in root.iter()}
+        for action in ("help", "connection"):
+            target = view_ids["@+id/" + action]
+            self.assertGreaterEqual(int(target.get(prefix + "minHeight").removesuffix("dp")), 48)
+        english = table(RES / "values/strings.xml")
+        self.assertLessEqual(max(map(len, english["idle"].split())), 9)
+        self.assertLessEqual(len(english["search"]), 16)
+        self.assertIn("domain", english["search_scope"])
+        self.assertNotIn("setBackgroundBlurRadius", (SRC / "CampusLogin.java").read_text())
+
     def test_login_and_export_privacy(self):
         fields = ET.parse(RES / "layout/login.xml").findall(".//EditText")
         self.assertEqual(len(fields), 2)
@@ -80,9 +94,16 @@ class Contracts(unittest.TestCase):
         self.assertIn("FLAG_SECURE", login)
         self.assertNotIn("toString()", login)
         main = (SRC / "MainActivity.java").read_text()
-        self.assertIn("ACTION_CREATE_DOCUMENT", main)
-        self.assertNotIn("file://", main)
-        self.assertNotIn("getExternalStorage", main)
+        document = (SRC / "GuideDocument.java").read_text()
+        self.assertIn("ACTION_CREATE_DOCUMENT", document)
+        self.assertIn("SCHEME_CONTENT", document)
+        self.assertIn("text/markdown", document)
+        self.assertIn("network-integration.md", document)
+        self.assertNotIn("file://", document + main)
+        self.assertNotIn("getExternalStorage", document + main)
+        self.assertNotIn("getPrimaryClip", document + main)
+        self.assertNotIn("guide.txt", main)
+        self.assertNotIn("String guide()", (SRC / "ServiceCatalog.java").read_text())
 
 
 if __name__ == "__main__":
