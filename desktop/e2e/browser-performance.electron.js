@@ -137,6 +137,66 @@ function installSlowTimerTracker() {
   };
 }
 
+// Diagnostic observations only. The actual settlement predicate and all
+// deadlines stay independent of Chromium event order and missing events.
+const navigationSamples = [];
+const markNavigation = new WeakMap();
+function observeNavigation(contents) {
+  if (navigationSamples.length >= 50) return;
+  const start = performance.now();
+  const ms = { created: 0 };
+  const sample = { view: navigationSamples.length + 1, ms, processChanged: null };
+  navigationSamples.push(sample);
+  const mark = name => { ms[name] ??= roundMilliseconds(performance.now() - start); };
+  markNavigation.set(contents, mark);
+  const pid = () => { try { return contents.getOSProcessId(); } catch { return 0; } };
+  let failedProcess = 0;
+  const failure = name => (_event, _code, _reason, url, mainFrame) => {
+    if (!mainFrame || typeof url !== 'string' || !url.startsWith('http:')) return;
+    mark(name);
+    if (ms.commit === undefined) failedProcess ||= pid();
+  };
+  contents.on('did-fail-provisional-load', failure('provisional'));
+  contents.on('did-fail-load', failure('final'));
+  contents.on('did-navigate', (_event, url) => {
+    if (ms.commit !== undefined || typeof url !== 'string' || !url.startsWith('data:text/html')) return;
+    mark('commit');
+    const current = pid();
+    if (failedProcess > 0 && current > 0) sample.processChanged = failedProcess !== current;
+    failedProcess = 0;
+  });
+  contents.on('did-stop-loading', () => { if (ms.commit !== undefined) mark('stop'); });
+  contents.once('destroyed', () => {
+    failedProcess = 0;
+    mark('destroyed');
+    markNavigation.delete(contents);
+  });
+}
+
+function navigationSummary(samples) {
+  const settled = samples.filter(row => row.ms.settled !== undefined);
+  const interval = (from, to) => {
+    const values = settled.map(({ ms }) => ms[to] - ms[from]).filter(value => value >= 0);
+    if (!values.length) return { count: 0, medianMs: null, maxMs: null };
+    return { count: values.length, medianMs: roundMilliseconds(percentile(values, 0.5)),
+      maxMs: roundMilliseconds(Math.max(...values)) };
+  };
+  const count = value => samples.filter(row => row.processChanged === value).length;
+  return {
+    tracked: samples.length, settled: settled.length,
+    process: { changed: count(true), same: count(false), unknown: count(null) },
+    createdToNavigation: interval('created', 'navigation'),
+    navigationToProvisional: interval('navigation', 'provisional'),
+    navigationToFinal: interval('navigation', 'final'),
+    provisionalToLocal: interval('provisional', 'local'),
+    localToCommit: interval('local', 'commit'),
+    commitToStop: interval('commit', 'stop'),
+    commitToSettled: interval('commit', 'settled'),
+    settledToDestroyed: interval('settled', 'destroyed'),
+    slowest: settled.sort((a, b) => b.ms.settled - a.ms.settled)[0] || null,
+  };
+}
+
 function createViewTracker() {
   const live = new Set();
   let created = 0;
@@ -148,8 +208,11 @@ function createViewTracker() {
     created += 1;
     live.add(view);
     let errorPages = 0;
+    observeNavigation(view.webContents);
     view.webContents.on('did-start-navigation', ({ isMainFrame, url }) => {
       if (isMainFrame && url.startsWith('data:text/html')) errorPages += 1;
+      if (isMainFrame && url.startsWith('http:')) markNavigation.get(view.webContents)?.('navigation');
+      if (isMainFrame && url.startsWith('data:text/html')) markNavigation.get(view.webContents)?.('local');
     });
     view.webContents.once('destroyed', () => {
       if (errorPages === 1) singleErrorPages += 1;
@@ -237,13 +300,15 @@ async function settleOnErrorPage(tab, expectedUrl) {
     },
     `offline tab ${tab.id} to settle on its local error page`,
   );
+  markNavigation.get(contents)?.('settled');
   return contents;
 }
 
 async function createBaselineTabs(browser) {
   const urls = Array.from({ length: TAB_COUNT }, (_value, index) => offlineUrl('baseline', index));
   await browser.open(urls[0], 11080, 'campus');
-  browser.window.hide();
+  // Measure the foreground toolbar with the same visibility as an ordinary open.
+  assert.equal(browser.window.isVisible(), true, 'campus browser must be visible during the interaction test');
   for (const url of urls.slice(1)) {
     assert.ok(browser.createTab(url, 'campus'), `failed to create baseline tab for ${url}`);
   }
@@ -486,6 +551,11 @@ function reportProgress() {
   ));
   process.stderr.write(`browser performance progress: ${JSON.stringify({
     ...progress, stageMs, current, elapsedMs: roundMilliseconds(stageStarted - startedAt),
+    navigation: {
+      baseline: navigationSummary(navigationSamples.slice(0, TAB_COUNT)),
+      soak: navigationSummary(navigationSamples.slice(TAB_COUNT)),
+      lastUnsettled: navigationSamples.findLast(row => row.ms.settled === undefined) || null,
+    },
   })}\n`);
 }
 const hardTimeout = setTimeout(() => {
