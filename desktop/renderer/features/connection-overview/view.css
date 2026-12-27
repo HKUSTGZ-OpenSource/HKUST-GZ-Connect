@@ -1,5 +1,17 @@
 /* Connection Overview metrics and network-path presentation. :where keeps the
    existing selector specificity while scoping each rule to its mounted view. */
+:where(.connection-overview) .connection-emblem { display: none; }
+@media (min-width: 930px) {
+  :where(.connection-overview) .connection-emblem {
+    display: block; grid-column: 1; grid-row: 1 / 3;
+    width: 48px; height: 48px; padding: 10px;
+    border-radius: 16px; color: var(--navy); background: var(--panel);
+    transition: background-color var(--motion-standard), color var(--motion-standard);
+  }
+  :where(.connection-overview) .connected .connection-emblem { color: var(--ok); background: #e4f6ed; }
+  :where(.connection-overview) .conn-brand,
+  :where(.connection-overview) .connection-meta { margin-inline-start: 62px; }
+}
 :where(.connection-overview) .connection-toggle {
   grid-column: 2;
   grid-row: 1 / span 2;
@@ -19,6 +31,10 @@
   border: 1px solid #dbe3ef; border-radius: 13px;
   background: var(--field); color: var(--navy);
   font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: background-color var(--motion-standard), border-color var(--motion-fast), translate var(--motion-fast);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :where(.connection-overview) .connection-search:active { translate: 0 1px; }
 }
 :where(.connection-overview) .connection-search svg { width: 17px; height: 17px; }
 :where(.connection-overview) .connection-search kbd {
@@ -183,9 +199,12 @@
 :where(.connection-overview) .network-underlay-interface.active .network-underlay-line { border-top-style: solid; border-color: var(--tree-active); }
 :where(.connection-overview) .network-underlay-interface:has(.network-underlay-source.pending) .network-underlay-line { border-color: var(--gold); animation: connection-overview-line-pulse 800ms ease-in-out infinite alternate; }
 @keyframes connection-overview-line-pulse { to { opacity: .35; } }
-:where(.connection-overview) .network-underlay-badge { padding: 3px 6px; border-radius: 999px; color: #607087; background: #edf1f6; font-size: 11.5px; font-weight: 650; white-space: nowrap; }
+:where(.connection-overview) .network-underlay-badge,
+:where(.connection-overview) .network-egress-relation {
+  padding: 3px 6px; border-radius: var(--radius-pill); color: var(--muted);
+  background: #edf1f6; font-size: 11.5px; font-weight: 650; white-space: nowrap;
+}
 :where(.connection-overview) .network-underlay-interface.active .network-underlay-badge { color: #087048; background: #dff5e9; }
-:where(.connection-overview) .network-egress-relation { padding: 3px 6px; border-radius: 999px; color: #607087; background: #edf1f6; font-size: 11.5px; font-weight: 650; white-space: nowrap; }
 :where(.connection-overview) .network-egress-relation.baseline,
 :where(.connection-overview) .network-egress-relation.same { color: #087048; background: #dff5e9; }
 :where(.connection-overview) .network-egress-relation.different { color: #765500; background: #fff2c7; }

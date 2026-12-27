@@ -657,13 +657,9 @@ async function reducedMotionSnapshot(window) {
     const card = document.querySelector('#campusResources .cb-card');
     return {
       cardTransitionMs: getComputedStyle(card).transitionDuration,
-      enterAnimation: (() => {
-        const view = document.getElementById('serviceOfficialView');
-        view.classList.add('ws-view-enter');
-        const name = getComputedStyle(view).animationName;
-        view.classList.remove('ws-view-enter');
-        return name;
-      })(),
+      enterAnimation: getComputedStyle(document.getElementById('serviceOfficialView')).animationName,
+      tabAnimation: getComputedStyle(document.querySelector('.ws-tabs [aria-selected="true"]')).animationName,
+      markerAnimation: getComputedStyle(document.querySelector('.nav.active'), '::before').animationName,
     };
   })()`);
 }
@@ -1132,6 +1128,8 @@ async function main() {
     const reducedMotion = await reducedMotionSnapshot(window);
     assert.equal(reducedMotion.cardTransitionMs, '0s');
     assert.equal(reducedMotion.enterAnimation, 'none');
+    assert.equal(reducedMotion.tabAnimation, 'none');
+    assert.equal(reducedMotion.markerAnimation, 'none');
     const reducedNotification = await notificationDrawerSnapshot(window, { reducedMotion: true });
     assert.equal(reducedNotification.closed, true, 'Reduced Motion drawer close did not complete');
     assert.equal(reducedNotification.focusReturned, true, 'Reduced Motion drawer lost its trigger focus');

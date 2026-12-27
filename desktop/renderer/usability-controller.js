@@ -56,7 +56,10 @@
         const command = event.metaKey || event.ctrlKey;
         if (command && PAGE_SHORTCUTS[event.key] && !event.altKey) {
           event.preventDefault();
-          if (!document.getElementById('dash').hidden) openPage(PAGE_SHORTCUTS[event.key]);
+          const page = PAGE_SHORTCUTS[event.key];
+          if (!document.getElementById('dash').hidden && !document.querySelector(`.nav.active[data-page="${page}"]`)) {
+            openPage(page)?.focus({ preventScroll: true });
+          }
         } else if (command && event.key.toLowerCase() === 'k' && !event.altKey) {
           event.preventDefault();
           focusResourceSearch();

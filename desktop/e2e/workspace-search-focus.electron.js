@@ -167,6 +167,90 @@ async function checkSearchResults(window) {
     'exit personal search from the keyboard');
 }
 
+async function checkPageNavigation(window) {
+  const run = source => window.webContents.executeJavaScript(source);
+  const command = [process.platform === 'darwin' ? 'meta' : 'control'];
+  const landed = page => `document.activeElement.matches('.nav.active[aria-current="page"][data-page="${page}"]:focus-visible')
+    && document.querySelectorAll('.nav[aria-current="page"]').length === 1`;
+  key(window, 'K', command);
+  await waitFor(window, "document.activeElement.id === 'resourceSearch'", 'search before page shortcut');
+  window.setContentSize(820, 540);
+  await waitFor(window, 'innerWidth === 820', 'compact workspace');
+  assert.equal(await run(`(() => {
+    const content = document.querySelector('.content');
+    const input = document.getElementById('resourceSearch');
+    const header = getComputedStyle(document.querySelector('.ws-header'));
+    if (header.position === 'sticky' || header.backdropFilter !== 'none') return false;
+    content.scrollTop = 90;
+    for (const term of ['HPC2', '']) {
+      input.value = term;
+      input.dispatchEvent(new Event('input'));
+    }
+    return content.scrollTop === 90 && document.activeElement === input;
+  })()`), true, 'compact search returns to the same position without a pinned header');
+  key(window, '3', command);
+  await waitFor(window, landed('tower'), 'Control Tower shortcut landing');
+  await run("document.getElementById('towerPort').focus()");
+  key(window, '3', command);
+  await run(`window.api.fixtureEmitStatus({ connected:false, connecting:false, locale:'${locale}' })`);
+  assert.equal(await run('document.activeElement.id'), 'towerPort', 'same page and passive refresh keep the editor');
+  key(window, '4', command);
+  await waitFor(window, landed('settings'), 'Settings shortcut landing');
+  await run("document.getElementById('openAdvancedSettings').focus()");
+  key(window, 'Space');
+  await waitFor(window, landed('tower'), 'advanced settings landing');
+  key(window, '4', command);
+  await waitFor(window, landed('settings'), 'return to Settings');
+  await run(`window.api.fixtureEmitStatus({ lastError:'Example', recovery:{ category:'network', action:'open-tower' } });
+    document.getElementById('openNotificationDrawer').click()`);
+  await waitFor(window, "document.activeElement.id === 'closeNotificationDrawer'", 'drawer focus');
+  const point = await run(`(() => {
+    const r = document.querySelector('.nav[data-page="browser"]').getBoundingClientRect();
+    return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
+  })()`);
+  for (const type of ['mouseDown', 'mouseUp']) {
+    window.webContents.sendInputEvent({ type, ...point, button: 'left', clickCount: 1 });
+  }
+  assert.equal(await run(`new Promise(resolve => requestAnimationFrame(() =>
+    resolve(document.getElementById('notificationDrawer').contains(document.activeElement))))`),
+  true, 'clicking an inert sidebar keeps focus in the drawer');
+  key(window, 'Tab');
+  await waitFor(window, `document.querySelector('.nav.active').dataset.page === 'settings'
+    && document.getElementById('notificationDrawer').contains(document.activeElement)
+    && document.querySelector('.sidebar').inert && document.querySelector('.content').inert`,
+    'sidebar clicks cannot move keyboard focus out of a modal notification');
+  await run("document.getElementById('notificationAction').focus()");
+  key(window, 'Space');
+  await waitFor(window, `document.getElementById('notificationDrawer').hidden && ${landed('tower')}`,
+    'recovery action reveals the page and keeps keyboard focus');
+  assert.equal(await run("!!document.querySelector('.sidebar[inert], .content[inert]')"), false);
+  await run("document.getElementById('autoReconnect').click()");
+  for (const [name, value] of [['prefers-reduced-transparency', 'reduce'],
+    ['prefers-contrast', 'more'], ['forced-colors', 'active']]) {
+    await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name, value }] });
+    assert.equal(await run("getComputedStyle(document.getElementById('towerActions')).backdropFilter"), 'none');
+  }
+  await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [] });
+  for (const zoom of [1, 2]) {
+    window.webContents.setZoomFactor(zoom);
+    await waitFor(window, `Math.abs(innerWidth * ${zoom} - 820) <= 1`, 'compact control width');
+    await run(`document.querySelector('.content').scrollTop = 0;
+      document.getElementById('copyAiSetupPrompt').focus()`);
+    for (let step = 0; step < 24; step++) {
+      const { visible, id } = await run(`new Promise(resolve => requestAnimationFrame(() => {
+        const item = document.activeElement;
+        const r = item.getBoundingClientRect();
+        resolve({ id: item.id || item.className || item.tagName,
+          visible: item.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) });
+      }))`);
+      assert.ok(visible, `zoom ${zoom}: pending actions obscure keyboard focus on ${id}`);
+      if (id === 'towerSave') break;
+      key(window, 'Tab');
+    }
+    assert.equal(await run('document.activeElement.id'), 'towerSave', 'pending action reachable by keyboard');
+  }
+}
+
 async function main() {
   await app.whenReady();
   const window = new BrowserWindow({
@@ -299,6 +383,8 @@ async function main() {
       assert.equal(chip.other, 'none');
       assert.ok(chip.visible && chip.outline === 'solid' && chip.offset > 0, name + ': selected filter needs separate keyboard focus');
     }
+    await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [] });
+    await checkPageNavigation(window);
     process.stdout.write(`workspace search focus (${locale}): PASS (${rows.length} entry checks)\n`);
   } finally {
     if (!window.isDestroyed()) {

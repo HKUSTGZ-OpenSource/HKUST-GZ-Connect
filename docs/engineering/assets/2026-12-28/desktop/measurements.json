@@ -1,0 +1,1574 @@
+{
+  "start": "2026-12-28 03:43:42 CST Asia/Shanghai",
+  "end": "2026-12-28 03:47:45 CST Asia/Shanghai",
+  "beforeDesktopTree": "66a186e385a7d711e7a10c657f361f2bacb8d997",
+  "afterDesktopTree": "8dafd00288712ecc0e70823ed81441c9c55f36b1",
+  "runtime": {
+    "initial": {
+      "size": [
+        1040,
+        740
+      ],
+      "apps": 12,
+      "desk": 6,
+      "locale": "zh-CN",
+      "reduced": false,
+      "transparency": false,
+      "visible": "visible"
+    },
+    "electron": "43.8.1",
+    "chromium": "150.0.7871.250",
+    "embeddedNode": "24.22.0",
+    "platform": "linux",
+    "args": [
+      "--headless",
+      "--ozone-platform=headless",
+      "--disable-gpu",
+      "--disable-backgrounding-occluded-windows",
+      "--disable-background-timer-throttling",
+      "--disable-renderer-backgrounding",
+      "--disable-background-networking",
+      "--password-store=basic",
+      "--no-sandbox",
+      "--force-device-scale-factor=1"
+    ]
+  },
+  "order": "A B B A B A A B",
+  "harnessSHA256": {
+    "profile.sh": "331a42beeaad6cfd5c309439db71dad5322a3d93c7550816354d782ce8cc7560",
+    "interaction.cjs": "33fb5f020a512fa4e1af579bac1e4b33653da94bd9a73bae17a904fb7fab423c",
+    "trials.sh": "51dd9bede6f30623f721c4e128745b027f064733f057d4f2110a8c85ee5c0eb2"
+  },
+  "capture": {
+    "loadAverageStart": [
+      "0.29",
+      "0.54",
+      "0.96"
+    ],
+    "loadAverageEnd": [
+      "0.26",
+      "0.36",
+      "0.78"
+    ]
+  },
+  "notes": [
+    "One fresh process and disposable profile per run, with all non-file requests canceled.",
+    "One operation per requestAnimationFrame. Each group checks 100 successful state transitions.",
+    "Handler time excludes the frame wait. Frame intervals include interleaved rendering and scheduling.",
+    "Task, layout and style are Chromium Performance.getMetrics deltas in milliseconds.",
+    "cpuMs is the cumulative CPU time delta of the renderer process across its threads.",
+    "longTasks are durations from the renderer PerformanceObserver. Empty arrays mean no observed long task.",
+    "Memory is the renderer working set, sampled at each operation boundary, not a peak or a leak test."
+  ],
+  "runs": [
+    {
+      "side": "before",
+      "hostStart": {
+        "load": [
+          0.29,
+          0.54,
+          0.96
+        ],
+        "memoryFreeKiB": 3425284
+      },
+      "hostEnd": {
+        "load": [
+          0.25,
+          0.5,
+          0.93
+        ],
+        "memoryFreeKiB": 3230584
+      },
+      "measures": [
+        {
+          "name": "switch",
+          "count": 100,
+          "changed": 100,
+          "range": 638,
+          "handlerMs": {
+            "p50": 0.6,
+            "p95": 1.5,
+            "p99": 2.1,
+            "max": 2.8
+          },
+          "frameIntervalMs": {
+            "p50": 16.7,
+            "p95": 18.2,
+            "p99": 31.3,
+            "max": 33.7
+          },
+          "framesAbove25ms": 2,
+          "longTasks": [],
+          "elapsedMs": 1727.66,
+          "cpuMs": 1600,
+          "workingSetBeforeKiB": 152316,
+          "workingSetAfterKiB": 234268,
+          "taskMs": 940.04,
+          "scriptMs": 82.62,
+          "layoutMs": 314.71,
+          "styleMs": 274.77,
+          "layouts": 100,
+          "styles": 100
+        },
+        {
+          "name": "filter",
+          "count": 100,
+          "changed": 100,
+          "range": 638,
+          "handlerMs": {
+            "p50": 0.8,
+            "p95": 1,
+            "p99": 1.8,
+            "max": 1.8
+          },
+          "frameIntervalMs": {
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 17.8,
+            "max": 22.2
+          },
+          "framesAbove25ms": 0,
+          "longTasks": [],
+          "elapsedMs": 1697.44,
+          "cpuMs": 690,
+          "workingSetBeforeKiB": 234272,
+          "workingSetAfterKiB": 235024,
+          "taskMs": 433.56,
+          "scriptMs": 79.95,
+          "layoutMs": 69.66,
+          "styleMs": 92.52,
+          "layouts": 100,
+          "styles": 102
+        },
+        {
+          "name": "scroll",
+          "count": 100,
+          "changed": 100,
+          "range": 638,
+          "handlerMs": {
+            "p50": 0.2,
+            "p95": 0.3,
+            "p99": 0.7,
+            "max": 0.8
+          },
+          "frameIntervalMs": {
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.9,
+            "max": 17
+          },
+          "framesAbove25ms": 0,
+          "longTasks": [],
+          "elapsedMs": 1693.68,
+          "cpuMs": 210,
+          "workingSetBeforeKiB": 235024,
+          "workingSetAfterKiB": 230300,
+          "taskMs": 116.65,
+          "scriptMs": 2.06,
+          "layoutMs": 0,
+          "styleMs": 0,
+          "layouts": 0,
+          "styles": 0
+        },
+        {
+          "name": "search",
+          "count": 100,
+          "changed": 100,
+          "range": 638,
+          "handlerMs": {
+            "p50": 0.7,
+            "p95": 4.2,
+            "p99": 5.3,
+            "max": 17.9
+          },
+          "frameIntervalMs": {
+            "p50": 16.7,
+            "p95": 17,
+            "p99": 34,
+            "max": 35.5
+          },
+          "framesAbove25ms": 2,
+          "longTasks": [],
+          "elapsedMs": 1765.43,
+          "cpuMs": 1170,
+          "workingSetBeforeKiB": 221744,
+          "workingSetAfterKiB": 231872,
+          "taskMs": 476.26,
+          "scriptMs": 64.79,
+          "layoutMs": 87.66,
+          "styleMs": 91.14,
+          "layouts": 120,
+          "styles": 120
+        },
+        {
+          "name": "post-workspace",
+          "elapsedMs": 6046.97,
+          "cpuMs": 60,
+          "workingSetBeforeKiB": 231872,
+          "workingSetAfterKiB": 220888,
+          "taskMs": 19.41,
+          "scriptMs": 2.27,
+          "layoutMs": 0,
+          "styleMs": 0,
+          "layouts": 0,
+          "styles": 0,
+          "requestCountersUnchanged": true,
+          "runningAnimationsAtBothEndpoints": 0
+        },
+        {
+          "name": "idle-workspace",
+          "elapsedMs": 6041.74,
+          "cpuMs": 30,
+          "workingSetBeforeKiB": 220888,
+          "workingSetAfterKiB": 220896,
+          "taskMs": 18.74,
+          "scriptMs": 2.02,
+          "layoutMs": 0,
+          "styleMs": 0,
+          "layouts": 0,
+          "styles": 0,
+          "requestCountersUnchanged": true,
+          "runningAnimationsAtBothEndpoints": 0
+        },
+        {
+          "name": "idle-connected",
+          "elapsedMs": 6011.9,
+          "cpuMs": 30,
+          "workingSetBeforeKiB": 224884,
+          "workingSetAfterKiB": 218612,
+          "taskMs": 16.03,
+          "scriptMs": 5.14,
+          "layoutMs": 0,
+          "styleMs": 3.35,
+          "layouts": 0,
+          "styles": 6,
+          "requestCountersUnchanged": true,
+          "runningAnimationsAtBothEndpoints": 0
+        }
+      ]
+    },
+    {
+      "side": "after",
+      "hostStart": {
+        "load": [
+          0.25,
+          0.5,
+          0.93
+        ],
+        "memoryFreeKiB": 3408932
+      },
+      "hostEnd": {
+        "load": [
+          0.21,
+          0.47,
+          0.91
+        ],
+        "memoryFreeKiB": 3229772
+      },
+      "measures": [
+        {
+          "name": "switch",
+          "count": 100,
+          "changed": 100,
+          "range": 638,
+          "handlerMs": {
+            "p50": 0.6,
+            "p95": 1.5,
+            "p99": 3.2,
+            "max": 3.9
+          },
+          "frameIntervalMs": {
+            "p50": 16.7,
+            "p95": 16.9,
+            "p99": 18.5,
+            "max": 57.2
+          },
+          "framesAbove25ms": 1,
+          "longTasks": [
+            57
+          ],
+          "elapsedMs": 1789.33,
+          "cpuMs": 1430,
+          "workingSetBeforeKiB": 152224,
+          "workingSetAfterKiB": 235832,
+          "taskMs": 865.2,
+          "scriptMs": 77.92,
+          "layoutMs": 245.23,
+          "styleMs": 275.23,
+          "layouts": 100,
+          "styles": 151
+        },
+        {
+          "name": "filter",
+          "count": 100,
+          "changed": 100,
+          "range": 638,
+          "handlerMs": {
+            "p50": 0.9,
+            "p95": 2.5,
+            "p99": 3.4,
+            "max": 5.3
+          },
+          "frameIntervalMs": {
+            "p50": 16.7,
+            "p95": 17.5,
+            "p99": 18.3,
+            "max": 42.2
+          },
+          "framesAbove25ms": 1,
+          "longTasks": [],
+          "elapsedMs": 1713.75,
+          "cpuMs": 920,
+          "workingSetBeforeKiB": 235832,
+          "workingSetAfterKiB": 235900,
+          "taskMs": 581.2,
+          "scriptMs": 111.82,
+          "layoutMs": 104.52,
+          "styleMs": 145.16,
+          "layouts": 100,
+          "styles": 102
+        },
+        {
+          "name": "scroll",
+          "count": 100,
+          "changed": 100,
+          "range": 638,
+          "handlerMs": {
+            "p50": 0.2,
+            "p95": 0.4,
+            "p99": 1,
+            "max": 4
+          },
+          "frameIntervalMs": {
+            "p50": 16.7,
+            "p95": 16.9,
+            "p99": 17.8,
+            "max": 22.9
+          },
+          "framesAbove25ms": 0,
+          "longTasks": [],
+          "elapsedMs": 1706.23,
+          "cpuMs": 240,
+          "workingSetBeforeKiB": 235900,
+          "workingSetAfterKiB": 236516,
+          "taskMs": 127.84,
+          "scriptMs": 2.83,
+          "layoutMs": 0,
+          "styleMs": 0,
+          "layouts": 0,
+          "styles": 0
+        },
+        {
+          "name": "search",
+          "count": 100,
+          "changed": 100,
+          "range": 638,
+          "handlerMs": {
+            "p50": 0.6,
+            "p95": 1.1,
+            "p99": 2.4,
+            "max": 3.7
+          },
+          "frameIntervalMs": {
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 18.1,
+            "max": 21.8
+          },
+          "framesAbove25ms": 0,
+          "longTasks": [],
+          "elapsedMs": 1695.99,
+          "cpuMs": 1030,
+          "workingSetBeforeKiB": 228324,
+          "workingSetAfterKiB": 233960,
+          "taskMs": 409.72,
+          "scriptMs": 46.61,
+          "layoutMs": 71.8,
+          "styleMs": 105.83,
+          "layouts": 140,
+          "styles": 140
+        },
+        {
+          "name": "post-workspace",
+          "elapsedMs": 6019.5,
+          "cpuMs": 20,
+          "workingSetBeforeKiB": 233960,
+          "workingSetAfterKiB": 226824,
+          "taskMs": 5.6,
+          "scriptMs": 0.83,
+          "layoutMs": 0,
+          "styleMs": 0,
+          "layouts": 0,
+          "styles": 0,
+          "requestCountersUnchanged": true,
+          "runningAnimationsAtBothEndpoints": 0
+        },
+        {
+          "name": "idle-workspace",
+          "elapsedMs": 6024.89,
+          "cpuMs": 20,
+          "workingSetBeforeKiB": 226824,
+          "workingSetAfterKiB": 226828,
+          "taskMs": 9.57,
+          "scriptMs": 1.22,
+          "layoutMs": 0,
+          "styleMs": 0,
+          "layouts": 0,
+          "styles": 0,
+          "requestCountersUnchanged": true,
+          "runningAnimationsAtBothEndpoints": 0
+        },
+        {
+          "name": "idle-connected",
+          "elapsedMs": 6010.88,
+          "cpuMs": 70,
+          "workingSetBeforeKiB": 230756,
+          "workingSetAfterKiB": 224132,
+          "taskMs": 40.31,
+          "scriptMs": 10.79,
+          "layoutMs": 0,
+          "styleMs": 10.15,
+          "layouts": 0,
+          "styles": 6,
+          "requestCountersUnchanged": true,
+          "runningAnimationsAtBothEndpoints": 0
+        }
+      ]
+    },
+    {
+      "side": "after",
+      "hostStart": {
+        "load": [
+          0.21,
+          0.47,
+          0.91
+        ],
+        "memoryFreeKiB": 3402768
+      },
+      "hostEnd": {
+        "load": [
+          0.2,
+          0.44,
+          0.88
+        ],
+        "memoryFreeKiB": 3240956
+      },
+      "measures": [
+        {
+          "name": "switch",
+          "count": 100,
+          "changed": 100,
+          "range": 638,
+          "handlerMs": {
+            "p50": 0.6,
+            "p95": 1.3,
+            "p99": 1.7,
+            "max": 1.8
+          },
+          "frameIntervalMs": {
+            "p50": 16.7,
+            "p95": 16.9,
+            "p99": 19,
+            "max": 25.8
+          },
+          "framesAbove25ms": 1,
+          "longTasks": [],
+          "elapsedMs": 1694.04,
+          "cpuMs": 1530,
+          "workingSetBeforeKiB": 153248,
+          "workingSetAfterKiB": 234900,
+          "taskMs": 909.61,
+          "scriptMs": 59.78,
+          "layoutMs": 258.38,
+          "styleMs": 308.2,
+          "layouts": 100,
+          "styles": 151
+        },
+        {
+          "name": "filter",
+          "count": 100,
+          "changed": 100,
+          "range": 638,
+          "handlerMs": {
+            "p50": 0.9,
+            "p95": 1.2,
+            "p99": 3.5,
+            "max": 12.4
+          },
+          "frameIntervalMs": {
+            "p50": 16.7,
+            "p95": 17.9,
+            "p99": 20.4,
+            "max": 47.2
+          },
+          "framesAbove25ms": 1,
+          "longTasks": [],
+          "elapsedMs": 1731.97,
+          "cpuMs": 900,
+          "workingSetBeforeKiB": 234880,
+          "workingSetAfterKiB": 235588,
+          "taskMs": 576.42,
+          "scriptMs": 105.54,
+          "layoutMs": 91.95,
+          "styleMs": 152.69,
+          "layouts": 100,
+          "styles": 102
+        },
+        {
+          "name": "scroll",
+          "count": 100,
+          "changed": 100,
+          "range": 638,
+          "handlerMs": {
+            "p50": 0.2,
+            "p95": 0.4,
+            "p99": 0.7,
+            "max": 16.1
+          },
+          "frameIntervalMs": {
+            "p50": 16.7,
+            "p95": 16.9,
+            "p99": 43.7,
+            "max": 49.2
+          },
+          "framesAbove25ms": 3,
+          "longTasks": [
+            59
+          ],
+          "elapsedMs": 1767.49,
+          "cpuMs": 330,
+          "workingSetBeforeKiB": 235572,
+          "workingSetAfterKiB": 237104,
+          "taskMs": 186.64,
+          "scriptMs": 8.78,
+          "layoutMs": 0,
+          "styleMs": 0,
+          "layouts": 0,
+          "styles": 0
+        },
+        {
+          "name": "search",
+          "count": 100,
+          "changed": 100,
+          "range": 638,
+          "handlerMs": {
+            "p50": 0.6,
+            "p95": 1.5,
+            "p99": 3,
+            "max": 8.2
+          },
+          "frameIntervalMs": {
+            "p50": 16.7,
+            "p95": 19.6,
+            "p99": 66.9,
+            "max": 77.1
+          },
+          "framesAbove25ms": 3,
+          "longTasks": [
+            76
+          ],
+          "elapsedMs": 1804.91,
+          "cpuMs": 1350,
+          "workingSetBeforeKiB": 228924,
+          "workingSetAfterKiB": 239400,
+          "taskMs": 611.77,
+          "scriptMs": 58.59,
+          "layoutMs": 103.46,
+          "styleMs": 162.54,
+          "layouts": 140,
+          "styles": 140
+        },
+        {
+          "name": "post-workspace",
+          "elapsedMs": 6040.37,
+          "cpuMs": 80,
+          "workingSetBeforeKiB": 239400,
+          "workingSetAfterKiB": 226892,
+          "taskMs": 18.07,
+          "scriptMs": 2.37,
+          "layoutMs": 0,
+          "styleMs": 0,
+          "layouts": 0,
+          "styles": 0,
+          "requestCountersUnchanged": true,
+          "runningAnimationsAtBothEndpoints": 0
+        },
+        {
+          "name": "idle-workspace",
+          "elapsedMs": 6027.67,
+          "cpuMs": 20,
+          "workingSetBeforeKiB": 226892,
+          "workingSetAfterKiB": 226892,
+          "taskMs": 10.28,
+          "scriptMs": 0.48,
+          "layoutMs": 0,
+          "styleMs": 0,
+          "layouts": 0,
+          "styles": 0,
+          "requestCountersUnchanged": true,
+          "runningAnimationsAtBothEndpoints": 0
+        },
+        {
+          "name": "idle-connected",
+          "elapsedMs": 6016.22,
+          "cpuMs": 120,
+          "workingSetBeforeKiB": 230892,
+          "workingSetAfterKiB": 224268,
+          "taskMs": 72.22,
+          "scriptMs": 19.93,
+          "layoutMs": 0,
+          "styleMs": 18.62,
+          "layouts": 0,
+          "styles": 6,
+          "requestCountersUnchanged": true,
+          "runningAnimationsAtBothEndpoints": 0
+        }
+      ]
+    },
+    {
+      "side": "before",
+      "hostStart": {
+        "load": [
+          0.2,
+          0.44,
+          0.88
+        ],
+        "memoryFreeKiB": 3408844
+      },
+      "hostEnd": {
+        "load": [
+          0.12,
+          0.4,
+          0.85
+        ],
+        "memoryFreeKiB": 3261304
+      },
+      "measures": [
+        {
+          "name": "switch",
+          "count": 100,
+          "changed": 100,
+          "range": 638,
+          "handlerMs": {
+            "p50": 0.5,
+            "p95": 1.6,
+            "p99": 6.6,
+            "max": 8.1
+          },
+          "frameIntervalMs": {
+            "p50": 16.7,
+            "p95": 22.1,
+            "p99": 64.9,
+            "max": 123.4
+          },
+          "framesAbove25ms": 4,
+          "longTasks": [
+            65,
+            121
+          ],
+          "elapsedMs": 1902.58,
+          "cpuMs": 1700,
+          "workingSetBeforeKiB": 152264,
+          "workingSetAfterKiB": 211436,
+          "taskMs": 1047.56,
+          "scriptMs": 94.08,
+          "layoutMs": 346.41,
+          "styleMs": 283.07,
+          "layouts": 100,
+          "styles": 100
+        },
+        {
+          "name": "filter",
+          "count": 100,
+          "changed": 100,
+          "range": 638,
+          "handlerMs": {
+            "p50": 0.7,
+            "p95": 1.2,
+            "p99": 2,
+            "max": 2.3
+          },
+          "frameIntervalMs": {
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 17.3,
+            "max": 19.4
+          },
+          "framesAbove25ms": 0,
+          "longTasks": [],
+          "elapsedMs": 1705.05,
+          "cpuMs": 720,
+          "workingSetBeforeKiB": 211436,
+          "workingSetAfterKiB": 214020,
+          "taskMs": 439.68,
+          "scriptMs": 84.38,
+          "layoutMs": 72.51,
+          "styleMs": 96.29,
+          "layouts": 100,
+          "styles": 102
+        },
+        {
+          "name": "scroll",
+          "count": 100,
+          "changed": 100,
+          "range": 638,
+          "handlerMs": {
+            "p50": 0.2,
+            "p95": 0.3,
+            "p99": 0.3,
+            "max": 0.5
+          },
+          "frameIntervalMs": {
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.9,
+            "max": 17.5
+          },
+          "framesAbove25ms": 0,
+          "longTasks": [],
+          "elapsedMs": 1693.29,
+          "cpuMs": 170,
+          "workingSetBeforeKiB": 214028,
+          "workingSetAfterKiB": 214424,
+          "taskMs": 94.86,
+          "scriptMs": 1.64,
+          "layoutMs": 0,
+          "styleMs": 0,
+          "layouts": 0,
+          "styles": 0
+        },
+        {
+          "name": "search",
+          "count": 100,
+          "changed": 100,
+          "range": 638,
+          "handlerMs": {
+            "p50": 0.6,
+            "p95": 3.4,
+            "p99": 3.9,
+            "max": 4.1
+          },
+          "frameIntervalMs": {
+            "p50": 16.7,
+            "p95": 18.6,
+            "p99": 20,
+            "max": 20.2
+          },
+          "framesAbove25ms": 0,
+          "longTasks": [],
+          "elapsedMs": 1703.56,
+          "cpuMs": 950,
+          "workingSetBeforeKiB": 205984,
+          "workingSetAfterKiB": 212640,
+          "taskMs": 377.87,
+          "scriptMs": 46.1,
+          "layoutMs": 69.1,
+          "styleMs": 77.4,
+          "layouts": 120,
+          "styles": 120
+        },
+        {
+          "name": "post-workspace",
+          "elapsedMs": 6062.38,
+          "cpuMs": 70,
+          "workingSetBeforeKiB": 212640,
+          "workingSetAfterKiB": 204688,
+          "taskMs": 39.98,
+          "scriptMs": 2.26,
+          "layoutMs": 0,
+          "styleMs": 0,
+          "layouts": 0,
+          "styles": 0,
+          "requestCountersUnchanged": true,
+          "runningAnimationsAtBothEndpoints": 0
+        },
+        {
+          "name": "idle-workspace",
+          "elapsedMs": 6014.46,
+          "cpuMs": 10,
+          "workingSetBeforeKiB": 204692,
+          "workingSetAfterKiB": 204692,
+          "taskMs": 4.36,
+          "scriptMs": 0.21,
+          "layoutMs": 0,
+          "styleMs": 0,
+          "layouts": 0,
+          "styles": 0,
+          "requestCountersUnchanged": true,
+          "runningAnimationsAtBothEndpoints": 0
+        },
+        {
+          "name": "idle-connected",
+          "elapsedMs": 6018.71,
+          "cpuMs": 70,
+          "workingSetBeforeKiB": 208592,
+          "workingSetAfterKiB": 202288,
+          "taskMs": 59.68,
+          "scriptMs": 29.31,
+          "layoutMs": 0,
+          "styleMs": 4.87,
+          "layouts": 0,
+          "styles": 3,
+          "requestCountersUnchanged": true,
+          "runningAnimationsAtBothEndpoints": 0
+        }
+      ]
+    },
+    {
+      "side": "after",
+      "hostStart": {
+        "load": [
+          0.12,
+          0.4,
+          0.85
+        ],
+        "memoryFreeKiB": 3421240
+      },
+      "hostEnd": {
+        "load": [
+          0.07,
+          0.36,
+          0.82
+        ],
+        "memoryFreeKiB": 3257124
+      },
+      "measures": [
+        {
+          "name": "switch",
+          "count": 100,
+          "changed": 100,
+          "range": 638,
+          "handlerMs": {
+            "p50": 0.6,
+            "p95": 1.4,
+            "p99": 2,
+            "max": 2.3
+          },
+          "frameIntervalMs": {
+            "p50": 16.7,
+            "p95": 16.9,
+            "p99": 22.3,
+            "max": 50.6
+          },
+          "framesAbove25ms": 1,
+          "longTasks": [
+            50
+          ],
+          "elapsedMs": 1738.66,
+          "cpuMs": 1460,
+          "workingSetBeforeKiB": 153104,
+          "workingSetAfterKiB": 216584,
+          "taskMs": 850.78,
+          "scriptMs": 62.82,
+          "layoutMs": 242.74,
+          "styleMs": 279.63,
+          "layouts": 100,
+          "styles": 151
+        },
+        {
+          "name": "filter",
+          "count": 100,
+          "changed": 100,
+          "range": 638,
+          "handlerMs": {
+            "p50": 0.7,
+            "p95": 1.2,
+            "p99": 1.4,
+            "max": 1.5
+          },
+          "frameIntervalMs": {
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.9,
+            "max": 16.9
+          },
+          "framesAbove25ms": 0,
+          "longTasks": [],
+          "elapsedMs": 1697.28,
+          "cpuMs": 680,
+          "workingSetBeforeKiB": 216552,
+          "workingSetAfterKiB": 217452,
+          "taskMs": 416.46,
+          "scriptMs": 76.95,
+          "layoutMs": 73.52,
+          "styleMs": 102.98,
+          "layouts": 100,
+          "styles": 102
+        },
+        {
+          "name": "scroll",
+          "count": 100,
+          "changed": 100,
+          "range": 638,
+          "handlerMs": {
+            "p50": 0.2,
+            "p95": 0.3,
+            "p99": 0.4,
+            "max": 1.8
+          },
+          "frameIntervalMs": {
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 20.9,
+            "max": 41.8
+          },
+          "framesAbove25ms": 1,
+          "longTasks": [],
+          "elapsedMs": 1729.4,
+          "cpuMs": 220,
+          "workingSetBeforeKiB": 217520,
+          "workingSetAfterKiB": 218232,
+          "taskMs": 120.98,
+          "scriptMs": 3.48,
+          "layoutMs": 0,
+          "styleMs": 0,
+          "layouts": 0,
+          "styles": 0
+        },
+        {
+          "name": "search",
+          "count": 100,
+          "changed": 100,
+          "range": 638,
+          "handlerMs": {
+            "p50": 0.6,
+            "p95": 1.1,
+            "p99": 1.4,
+            "max": 3.6
+          },
+          "frameIntervalMs": {
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 22.4,
+            "max": 27.4
+          },
+          "framesAbove25ms": 1,
+          "longTasks": [],
+          "elapsedMs": 1707.22,
+          "cpuMs": 990,
+          "workingSetBeforeKiB": 209788,
+          "workingSetAfterKiB": 216836,
+          "taskMs": 402.45,
+          "scriptMs": 48.21,
+          "layoutMs": 72.77,
+          "styleMs": 96.4,
+          "layouts": 140,
+          "styles": 140
+        },
+        {
+          "name": "post-workspace",
+          "elapsedMs": 6041.46,
+          "cpuMs": 60,
+          "workingSetBeforeKiB": 216840,
+          "workingSetAfterKiB": 208000,
+          "taskMs": 27.82,
+          "scriptMs": 2.05,
+          "layoutMs": 0,
+          "styleMs": 0,
+          "layouts": 0,
+          "styles": 0,
+          "requestCountersUnchanged": true,
+          "runningAnimationsAtBothEndpoints": 0
+        },
+        {
+          "name": "idle-workspace",
+          "elapsedMs": 6030.99,
+          "cpuMs": 10,
+          "workingSetBeforeKiB": 208000,
+          "workingSetAfterKiB": 208008,
+          "taskMs": 9.02,
+          "scriptMs": 1.11,
+          "layoutMs": 0,
+          "styleMs": 0,
+          "layouts": 0,
+          "styles": 0,
+          "requestCountersUnchanged": true,
+          "runningAnimationsAtBothEndpoints": 0
+        },
+        {
+          "name": "idle-connected",
+          "elapsedMs": 6037.26,
+          "cpuMs": 60,
+          "workingSetBeforeKiB": 211980,
+          "workingSetAfterKiB": 205360,
+          "taskMs": 34.31,
+          "scriptMs": 8.76,
+          "layoutMs": 0,
+          "styleMs": 8.98,
+          "layouts": 0,
+          "styles": 6,
+          "requestCountersUnchanged": true,
+          "runningAnimationsAtBothEndpoints": 0
+        }
+      ]
+    },
+    {
+      "side": "before",
+      "hostStart": {
+        "load": [
+          0.07,
+          0.36,
+          0.82
+        ],
+        "memoryFreeKiB": 3423144
+      },
+      "hostEnd": {
+        "load": [
+          0.15,
+          0.35,
+          0.81
+        ],
+        "memoryFreeKiB": 3244020
+      },
+      "measures": [
+        {
+          "name": "switch",
+          "count": 100,
+          "changed": 100,
+          "range": 638,
+          "handlerMs": {
+            "p50": 0.7,
+            "p95": 1.5,
+            "p99": 3.3,
+            "max": 3.5
+          },
+          "frameIntervalMs": {
+            "p50": 16.7,
+            "p95": 19.6,
+            "p99": 27.4,
+            "max": 58.4
+          },
+          "framesAbove25ms": 2,
+          "longTasks": [
+            58
+          ],
+          "elapsedMs": 1772.09,
+          "cpuMs": 1550,
+          "workingSetBeforeKiB": 151428,
+          "workingSetAfterKiB": 230432,
+          "taskMs": 935.01,
+          "scriptMs": 87.1,
+          "layoutMs": 269.69,
+          "styleMs": 284.12,
+          "layouts": 100,
+          "styles": 100
+        },
+        {
+          "name": "filter",
+          "count": 100,
+          "changed": 100,
+          "range": 638,
+          "handlerMs": {
+            "p50": 1,
+            "p95": 2.5,
+            "p99": 5.5,
+            "max": 9.4
+          },
+          "frameIntervalMs": {
+            "p50": 16.7,
+            "p95": 18.2,
+            "p99": 21.6,
+            "max": 25.9
+          },
+          "framesAbove25ms": 1,
+          "longTasks": [],
+          "elapsedMs": 1699.72,
+          "cpuMs": 990,
+          "workingSetBeforeKiB": 230432,
+          "workingSetAfterKiB": 230752,
+          "taskMs": 603.67,
+          "scriptMs": 124.81,
+          "layoutMs": 104.21,
+          "styleMs": 125.88,
+          "layouts": 100,
+          "styles": 102
+        },
+        {
+          "name": "scroll",
+          "count": 100,
+          "changed": 100,
+          "range": 638,
+          "handlerMs": {
+            "p50": 0.2,
+            "p95": 0.5,
+            "p99": 1,
+            "max": 3.3
+          },
+          "frameIntervalMs": {
+            "p50": 16.7,
+            "p95": 17.5,
+            "p99": 18.1,
+            "max": 32.7
+          },
+          "framesAbove25ms": 1,
+          "longTasks": [],
+          "elapsedMs": 1694.27,
+          "cpuMs": 300,
+          "workingSetBeforeKiB": 230752,
+          "workingSetAfterKiB": 231124,
+          "taskMs": 169.05,
+          "scriptMs": 3.32,
+          "layoutMs": 0,
+          "styleMs": 0,
+          "layouts": 0,
+          "styles": 0
+        },
+        {
+          "name": "search",
+          "count": 100,
+          "changed": 100,
+          "range": 638,
+          "handlerMs": {
+            "p50": 0.8,
+            "p95": 3.9,
+            "p99": 9,
+            "max": 10.5
+          },
+          "frameIntervalMs": {
+            "p50": 16.7,
+            "p95": 18.3,
+            "p99": 31.7,
+            "max": 36.4
+          },
+          "framesAbove25ms": 2,
+          "longTasks": [],
+          "elapsedMs": 1711.44,
+          "cpuMs": 1150,
+          "workingSetBeforeKiB": 222932,
+          "workingSetAfterKiB": 232588,
+          "taskMs": 458.61,
+          "scriptMs": 61.46,
+          "layoutMs": 92.54,
+          "styleMs": 94.25,
+          "layouts": 120,
+          "styles": 120
+        },
+        {
+          "name": "post-workspace",
+          "elapsedMs": 6023.21,
+          "cpuMs": 30,
+          "workingSetBeforeKiB": 232588,
+          "workingSetAfterKiB": 221576,
+          "taskMs": 7.81,
+          "scriptMs": 0.76,
+          "layoutMs": 0,
+          "styleMs": 0,
+          "layouts": 0,
+          "styles": 0,
+          "requestCountersUnchanged": true,
+          "runningAnimationsAtBothEndpoints": 0
+        },
+        {
+          "name": "idle-workspace",
+          "elapsedMs": 6022.3,
+          "cpuMs": 10,
+          "workingSetBeforeKiB": 221584,
+          "workingSetAfterKiB": 221584,
+          "taskMs": 7.23,
+          "scriptMs": 0.51,
+          "layoutMs": 0,
+          "styleMs": 0,
+          "layouts": 0,
+          "styles": 0,
+          "requestCountersUnchanged": true,
+          "runningAnimationsAtBothEndpoints": 0
+        },
+        {
+          "name": "idle-connected",
+          "elapsedMs": 6021.16,
+          "cpuMs": 100,
+          "workingSetBeforeKiB": 225524,
+          "workingSetAfterKiB": 219228,
+          "taskMs": 62.96,
+          "scriptMs": 13.64,
+          "layoutMs": 0,
+          "styleMs": 12.51,
+          "layouts": 0,
+          "styles": 6,
+          "requestCountersUnchanged": true,
+          "runningAnimationsAtBothEndpoints": 0
+        }
+      ]
+    },
+    {
+      "side": "before",
+      "hostStart": {
+        "load": [
+          0.15,
+          0.35,
+          0.81
+        ],
+        "memoryFreeKiB": 3421176
+      },
+      "hostEnd": {
+        "load": [
+          0.34,
+          0.38,
+          0.8
+        ],
+        "memoryFreeKiB": 3243332
+      },
+      "measures": [
+        {
+          "name": "switch",
+          "count": 100,
+          "changed": 100,
+          "range": 638,
+          "handlerMs": {
+            "p50": 0.6,
+            "p95": 1.5,
+            "p99": 2.3,
+            "max": 5.8
+          },
+          "frameIntervalMs": {
+            "p50": 16.7,
+            "p95": 21.5,
+            "p99": 26.5,
+            "max": 104.9
+          },
+          "framesAbove25ms": 2,
+          "longTasks": [
+            93
+          ],
+          "elapsedMs": 1778.53,
+          "cpuMs": 1820,
+          "workingSetBeforeKiB": 153152,
+          "workingSetAfterKiB": 235572,
+          "taskMs": 994.25,
+          "scriptMs": 89.11,
+          "layoutMs": 311.28,
+          "styleMs": 285.1,
+          "layouts": 100,
+          "styles": 100
+        },
+        {
+          "name": "filter",
+          "count": 100,
+          "changed": 100,
+          "range": 638,
+          "handlerMs": {
+            "p50": 0.9,
+            "p95": 1.8,
+            "p99": 5.5,
+            "max": 7.2
+          },
+          "frameIntervalMs": {
+            "p50": 16.7,
+            "p95": 18.1,
+            "p99": 22,
+            "max": 82.2
+          },
+          "framesAbove25ms": 1,
+          "longTasks": [
+            79
+          ],
+          "elapsedMs": 1760.26,
+          "cpuMs": 1050,
+          "workingSetBeforeKiB": 235572,
+          "workingSetAfterKiB": 236320,
+          "taskMs": 604.63,
+          "scriptMs": 110.55,
+          "layoutMs": 97.73,
+          "styleMs": 160.76,
+          "layouts": 100,
+          "styles": 102
+        },
+        {
+          "name": "scroll",
+          "count": 100,
+          "changed": 100,
+          "range": 638,
+          "handlerMs": {
+            "p50": 0.2,
+            "p95": 0.4,
+            "p99": 1.8,
+            "max": 11.9
+          },
+          "frameIntervalMs": {
+            "p50": 16.7,
+            "p95": 19.3,
+            "p99": 39.4,
+            "max": 63.7
+          },
+          "framesAbove25ms": 2,
+          "longTasks": [
+            50
+          ],
+          "elapsedMs": 1759.9,
+          "cpuMs": 370,
+          "workingSetBeforeKiB": 236328,
+          "workingSetAfterKiB": 231976,
+          "taskMs": 194.31,
+          "scriptMs": 7.2,
+          "layoutMs": 0,
+          "styleMs": 0,
+          "layouts": 0,
+          "styles": 0
+        },
+        {
+          "name": "search",
+          "count": 100,
+          "changed": 100,
+          "range": 638,
+          "handlerMs": {
+            "p50": 0.8,
+            "p95": 4.5,
+            "p99": 10.5,
+            "max": 42.5
+          },
+          "frameIntervalMs": {
+            "p50": 16.7,
+            "p95": 17.5,
+            "p99": 22.5,
+            "max": 47.7
+          },
+          "framesAbove25ms": 1,
+          "longTasks": [],
+          "elapsedMs": 1711.92,
+          "cpuMs": 1370,
+          "workingSetBeforeKiB": 223672,
+          "workingSetAfterKiB": 233128,
+          "taskMs": 565.75,
+          "scriptMs": 66.77,
+          "layoutMs": 118.64,
+          "styleMs": 126.14,
+          "layouts": 120,
+          "styles": 120
+        },
+        {
+          "name": "post-workspace",
+          "elapsedMs": 6144.03,
+          "cpuMs": 140,
+          "workingSetBeforeKiB": 233128,
+          "workingSetAfterKiB": 222008,
+          "taskMs": 103.19,
+          "scriptMs": 10.93,
+          "layoutMs": 0,
+          "styleMs": 0,
+          "layouts": 0,
+          "styles": 0,
+          "requestCountersUnchanged": true,
+          "runningAnimationsAtBothEndpoints": 0
+        },
+        {
+          "name": "idle-workspace",
+          "elapsedMs": 6011.98,
+          "cpuMs": 10,
+          "workingSetBeforeKiB": 222008,
+          "workingSetAfterKiB": 222012,
+          "taskMs": 5.07,
+          "scriptMs": 0.19,
+          "layoutMs": 0,
+          "styleMs": 0,
+          "layouts": 0,
+          "styles": 0,
+          "requestCountersUnchanged": true,
+          "runningAnimationsAtBothEndpoints": 0
+        },
+        {
+          "name": "idle-connected",
+          "elapsedMs": 6003.87,
+          "cpuMs": 70,
+          "workingSetBeforeKiB": 225968,
+          "workingSetAfterKiB": 219688,
+          "taskMs": 47.27,
+          "scriptMs": 16.09,
+          "layoutMs": 0,
+          "styleMs": 9.04,
+          "layouts": 0,
+          "styles": 6,
+          "requestCountersUnchanged": true,
+          "runningAnimationsAtBothEndpoints": 0
+        }
+      ]
+    },
+    {
+      "side": "after",
+      "hostStart": {
+        "load": [
+          0.34,
+          0.38,
+          0.8
+        ],
+        "memoryFreeKiB": 3421780
+      },
+      "hostEnd": {
+        "load": [
+          0.26,
+          0.36,
+          0.78
+        ],
+        "memoryFreeKiB": 3239876
+      },
+      "measures": [
+        {
+          "name": "switch",
+          "count": 100,
+          "changed": 100,
+          "range": 638,
+          "handlerMs": {
+            "p50": 0.6,
+            "p95": 1.9,
+            "p99": 2.7,
+            "max": 6.8
+          },
+          "frameIntervalMs": {
+            "p50": 16.7,
+            "p95": 20.4,
+            "p99": 33.3,
+            "max": 168.1
+          },
+          "framesAbove25ms": 4,
+          "longTasks": [
+            150
+          ],
+          "elapsedMs": 1896.11,
+          "cpuMs": 1990,
+          "workingSetBeforeKiB": 154132,
+          "workingSetAfterKiB": 234708,
+          "taskMs": 1182.08,
+          "scriptMs": 83.42,
+          "layoutMs": 334.33,
+          "styleMs": 449.16,
+          "layouts": 100,
+          "styles": 151
+        },
+        {
+          "name": "filter",
+          "count": 100,
+          "changed": 100,
+          "range": 638,
+          "handlerMs": {
+            "p50": 0.9,
+            "p95": 1.3,
+            "p99": 1.6,
+            "max": 2.8
+          },
+          "frameIntervalMs": {
+            "p50": 16.7,
+            "p95": 17,
+            "p99": 18.8,
+            "max": 25.5
+          },
+          "framesAbove25ms": 1,
+          "longTasks": [],
+          "elapsedMs": 1711.96,
+          "cpuMs": 890,
+          "workingSetBeforeKiB": 234684,
+          "workingSetAfterKiB": 235100,
+          "taskMs": 547.61,
+          "scriptMs": 95.87,
+          "layoutMs": 85.22,
+          "styleMs": 144.5,
+          "layouts": 100,
+          "styles": 102
+        },
+        {
+          "name": "scroll",
+          "count": 100,
+          "changed": 100,
+          "range": 638,
+          "handlerMs": {
+            "p50": 0.2,
+            "p95": 0.4,
+            "p99": 0.9,
+            "max": 1
+          },
+          "frameIntervalMs": {
+            "p50": 16.7,
+            "p95": 16.9,
+            "p99": 17.9,
+            "max": 18.2
+          },
+          "framesAbove25ms": 0,
+          "longTasks": [],
+          "elapsedMs": 1808.88,
+          "cpuMs": 350,
+          "workingSetBeforeKiB": 235100,
+          "workingSetAfterKiB": 236500,
+          "taskMs": 181,
+          "scriptMs": 6.17,
+          "layoutMs": 0,
+          "styleMs": 0,
+          "layouts": 0,
+          "styles": 0
+        },
+        {
+          "name": "search",
+          "count": 100,
+          "changed": 100,
+          "range": 638,
+          "handlerMs": {
+            "p50": 0.7,
+            "p95": 1.5,
+            "p99": 3.6,
+            "max": 14.3
+          },
+          "frameIntervalMs": {
+            "p50": 16.7,
+            "p95": 17.7,
+            "p99": 21,
+            "max": 29.6
+          },
+          "framesAbove25ms": 1,
+          "longTasks": [],
+          "elapsedMs": 1697.38,
+          "cpuMs": 1340,
+          "workingSetBeforeKiB": 230364,
+          "workingSetAfterKiB": 239324,
+          "taskMs": 550.2,
+          "scriptMs": 67.79,
+          "layoutMs": 99.77,
+          "styleMs": 124.6,
+          "layouts": 140,
+          "styles": 140
+        },
+        {
+          "name": "post-workspace",
+          "elapsedMs": 6051.83,
+          "cpuMs": 90,
+          "workingSetBeforeKiB": 239328,
+          "workingSetAfterKiB": 226436,
+          "taskMs": 19.13,
+          "scriptMs": 3.34,
+          "layoutMs": 0,
+          "styleMs": 0,
+          "layouts": 0,
+          "styles": 0,
+          "requestCountersUnchanged": true,
+          "runningAnimationsAtBothEndpoints": 0
+        },
+        {
+          "name": "idle-workspace",
+          "elapsedMs": 6028.16,
+          "cpuMs": 20,
+          "workingSetBeforeKiB": 226444,
+          "workingSetAfterKiB": 226444,
+          "taskMs": 7.85,
+          "scriptMs": 0.79,
+          "layoutMs": 0,
+          "styleMs": 0,
+          "layouts": 0,
+          "styles": 0,
+          "requestCountersUnchanged": true,
+          "runningAnimationsAtBothEndpoints": 0
+        },
+        {
+          "name": "idle-connected",
+          "elapsedMs": 6004.82,
+          "cpuMs": 60,
+          "workingSetBeforeKiB": 230396,
+          "workingSetAfterKiB": 223788,
+          "taskMs": 43.61,
+          "scriptMs": 10.16,
+          "layoutMs": 0,
+          "styleMs": 13.08,
+          "layouts": 0,
+          "styles": 6,
+          "requestCountersUnchanged": true,
+          "runningAnimationsAtBothEndpoints": 0
+        }
+      ]
+    }
+  ]
+}

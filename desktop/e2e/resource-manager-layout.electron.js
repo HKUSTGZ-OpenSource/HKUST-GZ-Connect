@@ -95,13 +95,26 @@ async function exerciseRoutingResize(window) {
       stacks.style.width = '439px';
       await settle();
       slots.push(stacks.dataset.stackColumns);
+      document.querySelector('.nav[data-page="browser"]').click();
+      // A pending rule render may outlive its page. Detect a forced layout
+      // without measuring time, then verify that the next reveal remeasures.
+      stacks.getBoundingClientRect = () => { throw new Error('measured a hidden routing stack'); };
+      try {
+        stacks.style.width = '440px';
+        window.routingManager.start().renderStacks();
+        await settle();
+        slots.push(stacks.dataset.stackColumns);
+      } finally { delete stacks.getBoundingClientRect; }
+      document.querySelector('.nav[data-page="tower"]').click();
+      await settle();
+      slots.push(stacks.dataset.stackColumns);
       return { slots, retained, errors };
     } finally {
       window.removeEventListener('error', onError);
       stacks.style.width = originalWidth;
     }
   })()`);
-  assert.deepEqual(result, { slots: ['1', '2', '1'], retained: true, errors: [] },
+  assert.deepEqual(result, { slots: ['1', '2', '1', '1', '2'], retained: true, errors: [] },
     'routing stacks must resize without observer loops or replacement when revisiting the same width');
 }
 

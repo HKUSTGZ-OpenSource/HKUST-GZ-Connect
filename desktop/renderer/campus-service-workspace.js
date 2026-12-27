@@ -73,8 +73,6 @@
       const plainField = `${field.charAt(0).toLowerCase()}${field.slice(1)}`;
       return (english() ? bag?.en : bag?.zh) || entry?.[plainField] || entry?.[field] || '';
     };
-    const isReduced = () => doc.defaultView
-      ?.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 
     /* ---------------- official service desk (§6/§7, option A) ---------------- */
 
@@ -322,9 +320,6 @@
       const hideEl = tab === 'official' ? personalView : view;
       hideEl.hidden = true;
       showEl.hidden = false;
-      // Toggling hidden restarts the entry transition without a forced layout.
-      if (!isReduced()) showEl.classList.add('ws-view-enter');
-      else showEl.classList.remove('ws-view-enter');
       updatePlaceholder();
       if (focus) {
         const target = tab === 'official'
@@ -415,14 +410,15 @@
 
     function exitSearch({ restore = true, clear = true } = {}) {
       if (!searching) return;
+      // A zero offset works on the outgoing results. Nonzero offsets may be
+      // clamped until the longer catalog is visible again.
+      const content = restore && doc.querySelector('.content');
+      if (content && !savedScrollTop) content.scrollTop = 0;
       searching = false;
       if (clear) input.value = '';
       searchView.hidden = true;
       (tab === 'official' ? view : personalView).hidden = false;
-      if (restore) {
-        const content = doc.querySelector('.content');
-        if (content) content.scrollTop = savedScrollTop;
-      }
+      if (content && savedScrollTop) content.scrollTop = savedScrollTop;
     }
 
     function clearSearch() {

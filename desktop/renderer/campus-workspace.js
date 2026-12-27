@@ -282,7 +282,6 @@ function renderGrid(grid, pager, results, current, selectPage, focusFirst) {
   // Both grids follow the same site and action when items move between pages.
   const selected = previous ? results.findIndex(item => item.id === previous.dataset.resourceId) : -1;
   const page = paged(results, selected >= 0 ? Math.floor(selected / pageCapacity()) : current);
-  grid.classList.add('resource-grid-enter');
   grid.replaceChildren(...page.items.map(resource => resourceItem(resource, { showLastOpened: recent })));
   renderPager(pager, page, selectPage);
   if (focusFirst || previous || pagerIndex >= 0 || (!recent && active === $('clearWorkspaceFilter'))) {

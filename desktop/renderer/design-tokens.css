@@ -26,6 +26,10 @@
   --color-success: #087048;
   --color-danger: #ad3936;
   --dialog-backdrop: rgb(7 22 48 / 32%);
+  --overlay-alpha: 1;
+  --overlay-filter: none;
+  --overlay-highlight: none;
+  --color-overlay-muted: #40516a;
   --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", "PingFang SC",
     "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
 
@@ -42,6 +46,7 @@
   --radius-feature-card: 22px;
   --radius-pill: 999px;
 
+  --motion-press: 85ms;
   --motion-fast: 140ms;
   --motion-standard: 190ms;
   --motion-slow: 220ms;
@@ -68,6 +73,22 @@
   --card: var(--color-surface);
   --ok: var(--color-success);
   --err: var(--color-danger);
+}
+
+/* Only small, overlapping surfaces opt in. Body text and forms stay solid. */
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) and (forced-colors: none) {
+    :root {
+      --overlay-alpha: .84;
+      --overlay-filter: blur(12px) saturate(125%);
+      --overlay-highlight: inset 0 1px 0 rgb(255 255 255 / 75%);
+    }
+  }
+}
+
+@keyframes surface-arrive {
+  from { translate: 0 4px; }
+  to { translate: none; }
 }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {

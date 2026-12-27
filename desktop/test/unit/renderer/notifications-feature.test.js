@@ -7,6 +7,7 @@ const { create } = require('../../../renderer/features/notifications/index.mjs')
 class Element {
   constructor() {
     this.hidden = false;
+    this.inert = false;
     this.disabled = false;
     this.textContent = '';
     this.dataset = {};
@@ -50,14 +51,16 @@ function fixture({ reducedMotion = false, getLogsResult = 'synthetic log' } = {}
   document.getElementById = (id) => elements[id] || null;
   document.activeElement = new Element();
   const calls = [];
+  const pageTarget = new Element();
   const timers = new Map();
   const frames = new Map();
   let sequence = 0;
   const ports = {
     document,
+    background: [new Element(), new Element()],
     translate: (key) => key,
     getLogs: () => { calls.push(['logs']); return getLogsResult; },
-    openPage: (page) => calls.push(['page', page]),
+    openPage: (page) => { calls.push(['page', page]); return pageTarget; },
     reconnect: async () => calls.push(['reconnect']),
     matchMedia: () => ({ matches: reducedMotion }),
     timers: {
@@ -68,7 +71,7 @@ function fixture({ reducedMotion = false, getLogsResult = 'synthetic log' } = {}
     },
   };
   const feature = create(ports);
-  return { feature, document, elements, calls, timers, frames, ports };
+  return { feature, document, elements, calls, timers, frames, ports, pageTarget };
 }
 
 test('notification owner preserves compact status presentation and known actions', async () => {
@@ -111,6 +114,61 @@ test('drawer opens, traps focus and closes back to its trigger after 180ms', () 
   assert.equal(f.elements.notificationDrawer.hidden, true);
   assert.equal(previousFocus.focused, true);
   f.feature.dispose();
+});
+
+test('a recovery link closes notifications and returns focus to the destination', () => {
+  const f = fixture();
+  f.feature.start();
+  f.feature.open();
+  f.feature.renderStatus({ recovery: { category: 'network', action: 'open-tower' } });
+  f.elements.notificationAction.dispatch('click');
+  f.elements.notificationAction.dispatch('click');
+  assert.deepEqual(f.calls, [['logs'], ['page', 'tower']]);
+  assert.equal(f.timers.size, 1);
+  [...f.timers.values()][0].callback();
+  assert.equal(f.elements.notificationDrawer.hidden, true);
+  assert.equal(f.pageTarget.focused, true);
+  f.feature.dispose();
+});
+
+test('a delayed dismissal leaves a new focus target alone', () => {
+  const f = fixture();
+  f.feature.start();
+  f.feature.open();
+  f.feature.renderStatus({ recovery: { category: 'network', action: 'open-tower' } });
+  f.elements.notificationAction.dispatch('click');
+  f.document.activeElement = new Element();
+  [...f.timers.values()][0].callback();
+  assert.equal(f.elements.notificationDrawer.hidden, true);
+  assert.notEqual(f.pageTarget.focused, true);
+  f.feature.dispose();
+});
+
+test('notifications isolate the dashboard through rapid reopen, Escape and disposal', () => {
+  const f = fixture();
+  const [nav, content] = f.ports.background;
+  const trigger = f.document.activeElement;
+  content.inert = true;
+  f.feature.start();
+  f.feature.open();
+  assert.equal(nav.inert, true);
+  f.feature.close();
+  const staleDismissal = [...f.timers.values()][0].callback;
+  f.document.activeElement = f.elements.closeNotificationDrawer;
+  f.feature.open();
+  staleDismissal();
+  assert.equal(f.elements.notificationDrawer.hidden, false);
+  assert.equal(nav.inert, true);
+  f.document.dispatch('keydown', { key: 'Escape', preventDefault() {} });
+  [...f.timers.values()][0].callback();
+  assert.equal(trigger.focused, true);
+  assert.equal(nav.inert, false);
+  assert.equal(content.inert, true, 'another owner’s preexisting lock survives');
+  f.feature.open();
+  assert.equal(nav.inert, true);
+  f.feature.dispose();
+  assert.equal(nav.inert, false);
+  assert.equal(content.inert, true);
 });
 
 test('reduced motion uses zero delay and disposal retires listeners and scheduled work', () => {

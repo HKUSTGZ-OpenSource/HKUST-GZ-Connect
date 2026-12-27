@@ -7,20 +7,15 @@
   --control-tint: #f5f6f8;
   --control-deep: var(--color-action);
   --control-depth: 0 1px 2px #1928400c, inset 0 1px 1px #fffd, inset 0 -1px 1px #102a5006;
-  --ws-enter: var(--motion-slow) var(--ease-standard);
 }
 @supports (backdrop-filter: blur(1px)) {
   @media (prefers-reduced-transparency: no-preference) {
     :where([data-workspace-surface]) {
-      --control-blur: blur(16px) saturate(150%);
+      --control-blur: blur(6px) saturate(120%);
       --control-tint: rgb(255 255 255 / 78%);
       --control-deep: rgb(255 223 133 / 84%);
-    }
-    @media (min-width: 600px) {
-      [data-workspace-surface] {
-        --ws-glass: rgb(255 255 255 / 88%);
-        --ws-blur: blur(20px) saturate(135%);
-      }
+      --ws-glass: rgb(255 255 255 / 90%);
+      --ws-blur: blur(20px) saturate(135%);
     }
   }
 }
@@ -37,7 +32,6 @@ body:has(dialog[open]) [data-workspace-surface], body[data-workspace-surface]:ha
 [data-workspace-surface] .ws-header {
   display: grid; align-items: center; gap: 14px;
   grid-template-columns: minmax(0,1fr) minmax(230px,32%) auto;
-  backdrop-filter: var(--ws-blur);
 }
 [data-workspace-surface] .ws-title {
   display: grid; grid-template-columns: auto minmax(0,1fr);
@@ -52,7 +46,6 @@ body:has(dialog[open]) [data-workspace-surface], body[data-workspace-surface]:ha
   border: 1px solid #15284818; border-radius: var(--radius-compact-card);
   color: var(--color-text-muted); background: var(--control-tint);
   box-shadow: inset 0 1px 1px #20345505, 0 1px 3px #20345506;
-  backdrop-filter: var(--control-blur);
 }
 .ws-search svg { width: 17px; height: 17px; flex: none; }
 .ws-search input {
@@ -107,7 +100,7 @@ body:has(dialog[open]) [data-workspace-surface], body[data-workspace-surface]:ha
   transition: background-color 170ms var(--ease-standard), box-shadow 170ms var(--ease-standard),
     transform 220ms var(--ease-standard), color 140ms;
 }
-[data-workspace-surface] :is(.workspace-launch,.secondary-create,.pbtn,.soft-button,.module-refresh),
+[data-workspace-surface] :is(.workspace-launch,.pbtn-org,.primary-actions .soft-button,.module-refresh),
 [data-workspace-surface] :is(.primary-tabs,.ws-tabs) button:is(.active,[aria-selected="true"]) {
   backdrop-filter: var(--control-blur);
 }
@@ -127,7 +120,7 @@ body:has(dialog[open]) [data-workspace-surface], body[data-workspace-surface]:ha
 [data-workspace-surface] .secondary-create:hover { --control-fill: var(--color-action-hover); }
 [data-workspace-surface] .pbtn { min-height: 36px; padding: 6px 15px; font-weight: 500; }
 [data-workspace-surface] .cb-edit-toolbar {
-  background: var(--ws-glass); border: 1px solid var(--line); backdrop-filter: var(--ws-blur);
+  background: var(--card); border: 1px solid var(--line);
   border-radius: var(--radius-card); gap: 8px; flex-wrap: wrap;
 }
 [data-workspace-surface] :is(.pbtn-org,.primary-actions .soft-button)[aria-pressed="true"] {
@@ -156,7 +149,22 @@ body:has(dialog[open]) [data-workspace-surface], body[data-workspace-surface]:ha
 [data-workspace-surface] .primary-navigation {
   flex-wrap: wrap; padding: 0 0 18px; gap: 16px;
   border-bottom: 1px solid var(--line);
-  backdrop-filter: var(--ws-blur);
+}
+/* Compact and zoomed views keep their full reading height. During board
+   editing the header scrolls away so it cannot cover a drop target. */
+@media (min-width: 980px) and (min-height: 640px) {
+  [data-workspace-surface] :is(.ws-header,.primary-navigation) {
+    --muted: var(--color-overlay-muted);
+    position: sticky; top: 0; z-index: 6;
+    margin: -10px -12px; padding: 10px 12px; border-radius: 0 0 16px 16px;
+    background: rgb(251 249 243 / var(--overlay-alpha)); backdrop-filter: var(--ws-blur);
+    box-shadow: var(--shadow-sm);
+  }
+  [data-workspace-surface]:has(.cb-edit-toolbar:not([hidden])) :is(.ws-header,.primary-navigation) {
+    position: static; background: var(--bg); backdrop-filter: none; box-shadow: none;
+  }
+  [data-workspace-surface="home"] .primary-navigation { margin-block-end: 8px; }
+  [data-workspace-surface] :is(button,input,summary,[tabindex]):focus-visible { scroll-margin-block-start: 100px; }
 }
 [data-workspace-surface="home"] .primary-navigation .ws-crest { width: 27px; height: 42px; }
 [data-workspace-surface] .primary-actions { margin-inline-start: auto; }
@@ -177,7 +185,8 @@ body:has(dialog[open]) [data-workspace-surface], body[data-workspace-surface]:ha
   min-height: 33px; font: inherit; font-size: 13px; font-weight: 500;
   padding: 6px 20px; background: transparent; color: var(--muted); border: 0; border-radius: 12px;
   cursor: pointer;
-  transition: background-color 200ms var(--ease-standard), box-shadow 200ms var(--ease-standard), transform 230ms var(--ease-standard);
+  transition: background-color var(--motion-fast), box-shadow var(--motion-standard) var(--ease-standard),
+    transform var(--motion-standard) var(--ease-standard);
 }
 [data-workspace-surface] :is(.primary-tabs,.ws-tabs) button:hover { background: #ffffff70; }
 [data-workspace-surface] :is(.primary-tabs,.ws-tabs) button:is(.active,[aria-selected="true"]) {
@@ -225,10 +234,10 @@ body[data-workspace-surface] .workspace-panel { background: none; border: 0; pad
 [data-workspace-surface] :is(.cb-site,.orow):hover { background: var(--panel); }
 [data-workspace-surface] .cb-site-open:hover { background: transparent; }
 [data-workspace-surface] :is(.resource-favorite,.orow-favorite,.resource-star) {
-  appearance: none; border: 0; border-radius: 50%; color: #788392; font: 18px/1 "Segoe UI Symbol", "Apple Symbols", sans-serif;
+  appearance: none; border: 0; border-radius: 50%; color: var(--muted); font: 18px/1 "Segoe UI Symbol", "Apple Symbols", sans-serif;
   display: grid; place-items: center; padding: 0; line-height: 1;
 }
-[data-workspace-surface] :is(.resource-favorite,.orow-favorite,.resource-star):is(.active,:hover) { color: #a56b00; background: #fff7df; }
+[data-workspace-surface] :is(.resource-favorite,.orow-favorite,.resource-star):is(.active,:hover) { color: var(--color-gold-text); background: #fff7df; }
 :is([data-workspace-surface], .official-catalog-dialog) .orow-icon svg {
   width: 19px; height: 19px; stroke: currentColor; stroke-width: 1.7;
   stroke-linejoin: round; stroke-linecap: round; fill: none;
@@ -348,9 +357,9 @@ body[data-workspace-surface] .workspace-panel { background: none; border: 0; pad
   [data-workspace-surface="control"] .orow-list-apps { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  /* Board draw measures its deck. Never translate an entering ancestor. */
-  [data-workspace-surface] .ws-view-enter,
-  [data-workspace-surface] .resource-grid:not([hidden]) { animation: ws-arrive var(--ws-enter); }
+  /* Only a user press moves a tab. Returning to the workspace must not
+     replay a composited animation above every catalog row. */
+  [data-workspace-surface] .resource-grid:not([hidden]) { animation: surface-arrive var(--motion-standard) var(--ease-standard); }
   [data-workspace-surface] :is(.cb-site-icon,.resource-favorite) {
     transition: transform var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard);
   }
@@ -358,19 +367,12 @@ body[data-workspace-surface] .workspace-panel { background: none; border: 0; pad
   [data-workspace-surface] :is(.workspace-launch,.pbtn,.soft-button,.secondary-create,.chip,.cb-card-more,
     .cb-show-all,.module-refresh,.module-link,.cb-empty-action,.week-navigation button,.ocard-more,.primary-tabs button,.ws-tabs button):enabled:active {
     transform: scale(.977);
-    transition-duration: 85ms;
+    transition-duration: var(--motion-press);
     box-shadow: none;
   }
   [data-workspace-surface] :is(.cb-site-open:hover .cb-site-icon,.orow-open:hover .orow-icon) { transform: scale(1.08); }
-  [data-workspace-surface] .ws-view-enter .official-main-card-body {
-    animation: ws-arrive 260ms var(--ease-standard) 50ms backwards;
-  }
-  [data-workspace-surface] .ws-view-enter [data-official-region="desk"] .official-main-card-body {
-    animation-delay: 90ms;
-  }
   [data-workspace-surface] :is(.resource-favorite,.orow-favorite,.resource-star):active { scale: .88; }
 }
-@keyframes ws-arrive { from { opacity: .5; transform: translateY(5px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
   [data-workspace-surface] *, [data-workspace-surface] *::before, [data-workspace-surface] *::after {
     transition: none !important; animation: none !important;
