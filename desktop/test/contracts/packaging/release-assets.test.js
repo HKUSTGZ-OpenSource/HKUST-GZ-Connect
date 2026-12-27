@@ -164,7 +164,8 @@ test('ordinary CI gates popup MFA, exact-tree secrets and real Windows DACLs', (
 });
 
 test('ordinary CI exposes a stable three-platform package-verifier gate', () => {
-  assert.match(ciWorkflow, /package-verifier-platform:[\s\S]*macos-latest/u);
+  assert.match(ciWorkflow, /package-verifier-platform:[\s\S]*os: macos-26-intel\s+platform: mac/u);
+  assert.match(ciWorkflow, /desktop-electron:\s+timeout-minutes: \d+\s+runs-on: macos-26-intel/u);
   assert.match(ciWorkflow, /package-verifier-platform:[\s\S]*windows-latest/u);
   assert.match(ciWorkflow, /package-verifier-platform:[\s\S]*ubuntu-latest/u);
   assert.match(
@@ -256,6 +257,10 @@ test('release builds strictly verify macOS signatures and smoke-test unpacked ap
     /packaged Linux stderr \(tail\)[\s\S]*tail -n 120/u,
     'Linux smoke failures must retain bounded Chromium diagnostics',
   );
+  assert.match(workflow, /os: macos-15\s+platform: mac/u);
+  assert.match(workflow, /smoke_app release\/mac-arm64\/hkustgzconnect\.app arm64/u);
+  assert.match(workflow, /smoke_app release\/mac\/hkustgzconnect\.app x64/u);
+  assert.doesNotMatch(workflow, /launch smoke skipped/u);
   assert.match(workflow, /softwareupdate --install-rosetta --agree-to-license/u);
   assert.match(workflow, /timeout --kill-after=2s 3s xvfb-run -a/u);
   assert.match(workflow, /HKUSTGZ_USER_DATA_DIR/u);

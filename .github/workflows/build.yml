@@ -14,7 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
+          # Apple Silicon runs both the native arm64 app and the x64 app via Rosetta.
+          - os: macos-15
             platform: mac
           - os: windows-latest
             platform: win
@@ -238,6 +239,10 @@ jobs:
         shell: bash
         working-directory: desktop
         run: |
+          if [ "$(uname -m)" != 'arm64' ]; then
+            echo "Apple Silicon is required to launch both macOS packages" >&2
+            exit 1
+          fi
           smoke_app() (
             local app_path="$1"
             local app_arch="$2"
@@ -265,15 +270,12 @@ jobs:
 
             local executable="${app_path}/Contents/MacOS/hkustgzconnect"
             local -a command=("$executable")
-            if [ "$(uname -m)" = 'arm64' ] && [ "$app_arch" = 'x64' ]; then
+            if [ "$app_arch" = 'x64' ]; then
               if ! /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null; then
                 sudo /usr/sbin/softwareupdate --install-rosetta --agree-to-license
               fi
               /usr/bin/arch -x86_64 /usr/bin/true
               command=(/usr/bin/arch -x86_64 "$executable")
-            elif [ "$(uname -m)" != 'arm64' ] && [ "$app_arch" = 'arm64' ]; then
-              echo "macOS arm64 launch smoke skipped on an x86_64 runner"
-              return 0
             fi
 
             HKUSTGZ_USER_DATA_DIR="$smoke_profile" "${command[@]}" \
