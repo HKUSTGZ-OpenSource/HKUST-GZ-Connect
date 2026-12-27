@@ -7,8 +7,9 @@ const authChallengeListeners = new Set();
 const statusListeners = new Set();
 const environmentListeners = new Set();
 const telemetryListeners = new Set();
-const counts = { state: 0, network: 0, campus: 0, refresh: 0, favorites: 0 };
+const counts = { state: 0, network: 0, campus: 0, refresh: 0, favorites: 0, loginSaves: 0, loginConnects: 0 };
 let localeEvents = 0;
+let openSettings;
 document.addEventListener('app-locale-changed', () => { localeEvents++; });
 let authResponseCount = 0;
 const websiteHolds = [];
@@ -280,6 +281,10 @@ contextBridge.exposeInMainWorld('api', {
   refreshCampusData: async () => { counts.refresh++; return campusDataSnapshot(); },
   refreshCampusSchedule: async () => campusDataSnapshot(),
   save: async (patch) => {
+    if (signInFixture && Object.hasOwn(patch, 'username')) {
+      counts.loginSaves++;
+      return await websiteRequest('sign-in') || { ok: true };
+    }
     state.settings = { ...state.settings, ...(patch || {}) };
     if (Object.hasOwn(patch || {}, 'language')) {
       state.locale = ['zh','en'].includes(patch.language) ? patch.language : fixtureLocale;
@@ -294,10 +299,15 @@ contextBridge.exposeInMainWorld('api', {
     }
     return { ok: true, settings: state.settings };
   },
-  connect: async () => ({ ok: true }),
+  connect: async () => {
+    if (signInFixture) counts.loginConnects++;
+    return { ok: true };
+  },
   disconnect: async () => ({ ok: true }),
   reconnect: async () => ({ ok: true }),
-  logout: async () => ({ ok: true }),
+  onOpenSettings: listener => { openSettings = listener; },
+  fixtureOpenSettings: () => openSettings(),
+  logout: async () => (signInFixture && await websiteRequest('logout')) || { ok: true },
   clearBrowserData: async () => { browserDataClearCount++; return { ok: true }; },
   fixtureBrowserDataClearCount: () => browserDataClearCount,
   getLogs: async () => '',

@@ -175,7 +175,7 @@ function keyboardFixture(window) {
 
 async function exerciseSignIn(window, output) {
   await window.loadFile(renderer, { query: { fixture: 'sign-in' } });
-  const { execute: evaluate, press } = keyboardFixture(window);
+  const { execute: evaluate, press, frame } = keyboardFixture(window);
   await settle(window, 440, 540);
   const layout = await evaluate(`(() => {
     const login = document.getElementById('login');
@@ -196,6 +196,54 @@ async function exerciseSignIn(window, output) {
   await evaluate("document.getElementById('lgBtn').focus()");
   await press('Space');
   assert.equal(await evaluate('document.activeElement.id'), 'lgPass', 'focus the missing password');
+  const progress = () => evaluate(`(() => {
+    const { loginSaves, loginConnects } = window.api.fixtureRequestCounts();
+    return [loginSaves, loginConnects, document.getElementById('lgBtn').disabled];
+  })()`);
+  const selectSchool = index => evaluate(`(() => {
+    const select = document.getElementById('schoolProfileSelect');
+    select.selectedIndex = ${index};
+    select.dispatchEvent(new Event('change'));
+  })()`);
+  await evaluate("document.getElementById('lgPass').value = 'fixture'");
+  for (const [index, outcome] of ['failure', 'reject', 'changed-school', 'success'].entries()) {
+    await evaluate("window.api.testHoldWebsiteRequest('sign-in')");
+    if (index === 0) {
+      await press('Return');
+      await press('Return');
+    } else {
+      await evaluate("document.getElementById('lgBtn').click(); document.getElementById('lgBtn').click()");
+    }
+    await evaluate("window.api.fixtureEmitStatus({ connecting: false, lastError: 'stale' })");
+    assert.deepEqual(await progress(), [index + 1, 0, true], 'save must survive repeated input and unrelated status');
+    await evaluate("window.api.fixtureEmitStatus({ lastError: null })");
+    if (outcome === 'changed-school') await selectSchool(1);
+    const response = outcome === 'changed-school' ? 'success' : outcome;
+    await evaluate(`window.api.testFinishWebsiteRequest(0, ${JSON.stringify(response)})`);
+    await frame();
+    if (outcome === 'changed-school') {
+      assert.deepEqual(await progress(), [index + 1, 0, true], 'a stale save cannot connect or enable an inactive school');
+      await selectSchool(0);
+    } else if (outcome !== 'success') {
+      assert.deepEqual(await progress(), [index + 1, 0, false], 'failed saves must enable another attempt');
+      assert.match(await evaluate("document.getElementById('lgErr').textContent"), /Synthetic/);
+    } else {
+      assert.deepEqual(await progress(), [index + 1, 1, true], 'only one connection follows the successful retry');
+    }
+  }
+  await evaluate(`window.api.fixtureEmitStatus({ connected: false, connecting: false, lastError: 'retry' });
+    window.api.testHoldWebsiteRequest('sign-in');
+    document.getElementById('lgBtn').click();
+    window.api.fixtureOpenSettings();
+    window.api.testHoldWebsiteRequest('logout');
+    document.getElementById('logoutBtn').click();`);
+  assert.deepEqual(await evaluate('window.api.testPendingWebsiteRequests()'), ['sign-in', 'logout']);
+  await evaluate('window.api.testFinishWebsiteRequest(0)');
+  await frame();
+  assert.equal((await progress())[1], 1, 'a save settling while logout is queued must not reconnect');
+  await evaluate('window.api.testFinishWebsiteRequest(0)');
+  await frame();
+  assert.equal(await evaluate("document.getElementById('lgErr').textContent"), '', 'logout clears old feedback');
 }
 
 async function exerciseNewTabSettings(window) {

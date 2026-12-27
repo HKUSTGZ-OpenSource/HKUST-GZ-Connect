@@ -133,6 +133,13 @@ async function run() {
   browser.window.hide();
   const owner = browser.activeTab();
   const ownerContents = owner.view.webContents;
+  await waitFor(
+    () => ownerContents.getURL() === LOGIN_URL && !ownerContents.isLoadingMainFrame() &&
+      ownerContents.executeJavaScript(
+        "Boolean(document.querySelector('#login #username') && document.querySelector('#login #password'))",
+      ),
+    'ordinary login form readiness',
+  );
   ownerContents.send('campus-credential-fill', {
     origin: 'https://sso.example.invalid',
     username: 'synthetic-user',
