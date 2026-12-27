@@ -77,29 +77,29 @@
 
   <!-- ============ DASHBOARD ============ -->
   <div id="dash" class="dash" hidden>
-    <aside class="sidebar">
+    <nav class="sidebar">
       <div class="side-group">
-        <button class="nav active" data-page="connect" title="连接" data-i18n-attr="title:nav.connect">
+        <button class="nav active" data-page="connect" aria-current="page" aria-keyshortcuts="Control+1 Meta+1" title="连接" data-i18n-attr="title:nav.connect">
           <span id="navConnectionState" class="nav-connection-state disconnected" aria-hidden="true"></span>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l7 3v5c0 4.6-3.1 7.7-7 9-3.9-1.3-7-4.4-7-9V6l7-3z"/><path d="M9 11.5a4 4 0 0 1 6 0M11 13.6a1.6 1.6 0 0 1 2 0"/></svg>
           <span class="nav-label" data-i18n="nav.connect">连接</span>
         </button>
-        <button class="nav" data-page="browser" title="校园浏览器" data-i18n-attr="title:nav.browserFull">
+        <button class="nav" data-page="browser" aria-keyshortcuts="Control+2 Meta+2" title="校园浏览器" data-i18n-attr="title:nav.browserFull">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 8h18M7 6h.01M10 6h.01"/><path d="M9 12h6v7l-3-2-3 2z"/></svg>
           <span class="nav-label" data-i18n="nav.browser">校园浏览</span>
         </button>
       </div>
       <div class="side-group bottom">
-        <button class="nav" data-page="tower" title="控制塔" data-i18n-attr="title:nav.tower">
+        <button class="nav" data-page="tower" aria-keyshortcuts="Control+3 Meta+3" title="控制塔" data-i18n-attr="title:nav.tower">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8" cy="8" r="2.2"/><line x1="3" y1="8" x2="5.8" y2="8"/><line x1="10.2" y1="8" x2="21" y2="8"/><circle cx="16" cy="16" r="2.2"/><line x1="3" y1="16" x2="13.8" y2="16"/><line x1="18.2" y1="16" x2="21" y2="16"/></svg>
           <span class="nav-label" data-i18n="nav.tower">控制塔</span>
         </button>
-        <button class="nav" data-page="settings" title="设置" data-i18n-attr="title:nav.settings">
+        <button class="nav" data-page="settings" aria-keyshortcuts="Control+4 Meta+4" title="设置" data-i18n-attr="title:nav.settings">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 14a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 0 1-4 0v-.1A1.6 1.6 0 0 0 7 19.3a1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0-1.1-2.7H1a2 2 0 0 1 0-4h.1A1.6 1.6 0 0 0 2.8 7a1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.6 1.6 0 0 0 8 2.6h.1A1.6 1.6 0 0 0 9 1a2 2 0 0 1 4 0v.1A1.6 1.6 0 0 0 16 2.7a1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V7a1.6 1.6 0 0 0 1.6 1H23a2 2 0 0 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg>
           <span class="nav-label" data-i18n="nav.settings">设置</span>
         </button>
       </div>
-    </aside>
+    </nav>
 
     <main class="content">
       <!-- CONNECT -->
@@ -107,6 +107,10 @@
         <div class="connection-layout connection-overview">
           <div class="connection-primary">
             <div class="hero-card" id="connTop">
+              <svg class="connection-emblem" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2.5 20 6v5c0 4.8-3.3 8.7-8 10.5C7.3 19.7 4 15.8 4 11V6Z"/>
+                <path d="M7.8 10.5a6.2 6.2 0 0 1 8.4 0M10 13a3 3 0 0 1 4 0M12 15.5h.01"/>
+              </svg>
               <div class="conn-brand">
                 <div id="connectSchoolName" class="conn-loc" data-i18n="connect.location">香港科技大学(广州)</div>
                 <span id="profileTrustBadge" class="profile-trust-badge" hidden data-i18n="school.unverified">未审核</span>
@@ -285,7 +289,9 @@
         <div class="tower-grid">
         <section id="towerToolsSection" class="card tower-card tower-integration-card" aria-labelledby="integrationSectionTitle">
           <div class="card-heading">
-            <span class="card-heading-icon" aria-hidden="true">↗</span>
+            <svg class="card-heading-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 9 3 3-3 3m6 0h4"/>
+            </svg>
             <div>
               <h3 id="integrationSectionTitle" class="card-title" data-i18n="integration.title">在其他软件中访问校园网络</h3>
               <p class="card-sub" data-i18n="integration.hint">连接后，把提示词交给能操作本机的 AI，让浏览器、VS Code 等日常软件仅在访问校内资源时使用校园网络。</p>
@@ -320,7 +326,9 @@
         </section>
         <div id="towerPortSection" class="card tower-card tower-network-card">
           <div class="card-heading">
-            <span class="card-heading-icon" aria-hidden="true">⌁</span>
+            <svg class="card-heading-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 7V3m6 4V3M5 7h14M7 7v5a5 5 0 0 0 10 0V7m-5 10v4"/>
+            </svg>
             <div>
               <div class="card-title" data-i18n="tower.connectionPort">连接与端口</div>
               <p class="card-sub" data-i18n="tower.connectionPortSub">管理本地入口与自动恢复策略。</p>
@@ -354,7 +362,12 @@
         </div>
 
         <div id="towerPolicySection" class="card tower-card tower-policy-card">
-          <div class="card-heading"><span class="card-heading-icon" aria-hidden="true">↻</span><div><div class="card-title" data-i18n="tower.connectionPolicy">连接策略</div><p class="card-sub" data-i18n="tower.connectionPolicySub">控制启动和断线后的恢复行为。</p></div></div>
+          <div class="card-heading">
+            <svg class="card-heading-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 11a8 8 0 1 1 2 6M4 5v6h6m2-3v5l3 2"/>
+            </svg>
+            <div><div class="card-title" data-i18n="tower.connectionPolicy">连接策略</div><p class="card-sub" data-i18n="tower.connectionPolicySub">控制启动和断线后的恢复行为。</p></div>
+          </div>
           <label class="sw"><span data-i18n="tower.autoReconnect">自动重连</span><input type="checkbox" id="autoReconnect" /></label>
           <div class="frow"><label class="fk" for="maxAttempts" data-i18n="tower.maxAttempts">重试次数</label><input id="maxAttempts" class="inp sm" type="number" min="0" max="10" /></div>
           <label class="sw"><span data-i18n="tower.startAtLogin">开机自启</span><input type="checkbox" id="startAtLogin" /></label>
@@ -364,7 +377,10 @@
 
         <div id="towerRoutingSection" class="card tower-card tower-routing-card tower-access-card">
           <div class="card-heading routing-card-heading">
-            <span class="card-heading-icon" aria-hidden="true">↗</span>
+            <svg class="card-heading-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/>
+              <path d="M6 8.5v7m3 2.5a9 9 0 0 0 9-9"/>
+            </svg>
             <div>
               <div class="card-title" data-i18n="routing.accessTitle">校园访问方式</div>
               <p class="card-sub" data-i18n="routing.accessSummary">学校基础规则自动维护；这里只管理个人例外，校园浏览器会立即使用。</p>
@@ -387,9 +403,15 @@
         </div>
 
         <div id="towerQuickSection" class="card tower-card tower-quick-card">
-          <div class="card-heading"><span class="card-heading-icon" aria-hidden="true">⌘</span><div>
-          <div class="card-title" data-i18n="integration.quickTools">快速工具</div>
-          <p class="card-sub" data-i18n="tower.quickToolsSub">复制本地入口，或打开浏览器与诊断日志。</p></div></div>
+          <div class="card-heading">
+            <svg class="card-heading-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M14 3 5 14h6l-1 7 9-11h-6Z"/>
+            </svg>
+            <div>
+              <div class="card-title" data-i18n="integration.quickTools">快速工具</div>
+              <p class="card-sub" data-i18n="tower.quickToolsSub">复制本地入口，或打开浏览器与诊断日志。</p>
+            </div>
+          </div>
           <div class="frow"><span class="fk" data-i18n="tower.socksProxy">SOCKS5 代理</span><code class="code" id="socksEndpoint">—</code><button class="mini" data-copy="socks" data-i18n="tower.copy">复制</button></div>
           <div class="tools">
             <button class="mini" id="openBrowser" data-i18n="tower.openBrowser">打开应用内校园浏览器</button>

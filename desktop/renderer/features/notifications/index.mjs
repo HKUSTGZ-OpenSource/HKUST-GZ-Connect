@@ -46,7 +46,7 @@ export async function runAction(action, { openPage, reconnect } = {}) {
 }
 
 export function create({ document: doc, translate, getLogs, openPage, reconnect,
-  matchMedia, timers } = {}) {
+  background = [], matchMedia, timers } = {}) {
   if (!doc || typeof doc.getElementById !== 'function' ||
       typeof doc.addEventListener !== 'function' || typeof doc.removeEventListener !== 'function' ||
       [translate, getLogs, openPage, reconnect, matchMedia,
@@ -68,20 +68,23 @@ export function create({ document: doc, translate, getLogs, openPage, reconnect,
   }
 
   let started = false, disposed = false, returnFocus = null, closeTimer = null, openFrame = null;
+  let transition = 0;
+  const blocked = new Set();
   const unlisten = [];
   function listen(target, type, handler) {
     target.addEventListener(type, handler);
     unlisten.push(() => target.removeEventListener(type, handler));
   }
-  function cancelClose() {
-    if (closeTimer === null) return;
-    timers.clearTimeout(closeTimer);
+  function beginTransition() {
+    if (closeTimer !== null) timers.clearTimeout(closeTimer);
+    if (openFrame !== null) timers.cancelAnimationFrame(openFrame);
     closeTimer = null;
-  }
-  function cancelOpenFrame() {
-    if (openFrame === null) return;
-    timers.cancelAnimationFrame(openFrame);
     openFrame = null;
+    return ++transition;
+  }
+  function releaseBackground() {
+    for (const element of blocked) element.inert = false;
+    blocked.clear();
   }
 
   async function loadLogs() {
@@ -96,30 +99,41 @@ export function create({ document: doc, translate, getLogs, openPage, reconnect,
 
   function close() {
     if (disposed || drawer.hidden) return false;
-    cancelOpenFrame();
-    cancelClose();
+    const ticket = beginTransition();
     drawer.classList.remove('open');
     backdrop.classList.remove('open');
+    const leaving = doc.activeElement;
     closeTimer = timers.setTimeout(() => {
+      if (disposed || ticket !== transition) return;
       closeTimer = null;
-      if (disposed) return;
       drawer.hidden = true;
       backdrop.hidden = true;
-      returnFocus?.focus?.();
+      releaseBackground();
+      // A new dialog or another user action can take focus during dismissal.
+      if (doc.activeElement === leaving || doc.activeElement === doc.body) returnFocus?.focus?.();
+      returnFocus = null;
     }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180);
     return true;
   }
 
   function open() {
     if (disposed) return false;
-    cancelClose();
-    cancelOpenFrame();
-    returnFocus = doc.activeElement;
+    const ticket = beginTransition();
+    if (drawer.hidden) {
+      returnFocus = doc.activeElement;
+      // The rail sits outside the visual backdrop. Both regions remain
+      // unavailable until close completes, preserving any preexisting lock.
+      for (const element of background) {
+        if (element.inert) continue;
+        blocked.add(element);
+        element.inert = true;
+      }
+    }
     drawer.hidden = false;
     backdrop.hidden = false;
     openFrame = timers.requestAnimationFrame(() => {
+      if (disposed || ticket !== transition || drawer.hidden) return;
       openFrame = null;
-      if (disposed || drawer.hidden) return;
       drawer.classList.add('open');
       backdrop.classList.add('open');
       closeButton.focus();
@@ -129,14 +143,21 @@ export function create({ document: doc, translate, getLogs, openPage, reconnect,
   }
 
   function onAction() {
-    Promise.resolve(runAction(action.dataset.action, { openPage, reconnect })).catch(() => {});
+    if (closeTimer !== null) return;
+    const navigate = page => {
+      const destination = openPage(page);
+      if (page !== 'settings') returnFocus = destination;
+      close();
+    };
+    Promise.resolve(runAction(action.dataset.action, { openPage: navigate, reconnect })).catch(() => {});
   }
   function onKeydown(event) {
-    if (event.key === 'Escape' && !drawer.hidden) {
+    if (drawer.hidden || doc.activeElement?.closest('dialog[open]')) return;
+    if (event.key === 'Escape') {
       event.preventDefault();
       close();
     }
-    if (event.key !== 'Tab' || drawer.hidden) return;
+    if (event.key !== 'Tab') return;
     const focusable = [...drawer.querySelectorAll(
       'button, summary, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
     )].filter((element) => !element.disabled && !element.hidden &&
@@ -144,7 +165,10 @@ export function create({ document: doc, translate, getLogs, openPage, reconnect,
       (!element.closest('details:not([open])') || element.tagName === 'SUMMARY'));
     if (!focusable.length) return;
     const first = focusable[0], last = focusable[focusable.length - 1];
-    if (event.shiftKey && doc.activeElement === first) { event.preventDefault(); last.focus(); }
+    if (!focusable.includes(doc.activeElement)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    } else if (event.shiftKey && doc.activeElement === first) { event.preventDefault(); last.focus(); }
     else if (!event.shiftKey && doc.activeElement === last) { event.preventDefault(); first.focus(); }
   }
   function renderStatus(state) {
@@ -159,6 +183,10 @@ export function create({ document: doc, translate, getLogs, openPage, reconnect,
     listen(backdrop, 'click', close);
     listen(refresh, 'click', loadLogs);
     listen(action, 'click', onAction);
+    listen(doc, 'mousedown', event => {
+      // A hit on the inert rail targets its parent. Keep focus in the drawer.
+      if (!drawer.hidden && event.target === drawer.parentElement) event.preventDefault();
+    });
     listen(doc, 'keydown', onKeydown);
     return true;
   }
@@ -166,8 +194,8 @@ export function create({ document: doc, translate, getLogs, openPage, reconnect,
     if (disposed) return false;
     disposed = true;
     started = false;
-    cancelClose();
-    cancelOpenFrame();
+    beginTransition();
+    releaseBackground();
     for (const remove of unlisten.splice(0).reverse()) remove();
     drawer.classList.remove('open');
     backdrop.classList.remove('open');

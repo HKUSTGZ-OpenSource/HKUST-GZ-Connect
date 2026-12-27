@@ -190,17 +190,18 @@
     function renderStacks({ focusRouteId = null } = {}) {
       const container = $('routingRuleStacks');
       const groups = routingGroups(rules, translate);
-      // A hidden Control Tower has zero width. Keep the last visible layout.
-      const width = container.getBoundingClientRect().width;
+      // A resize frame can outlive this page. Measuring a hidden stack here
+      // forces layout of the incoming page. The observer remeasures on reveal.
+      const width = container.closest('[hidden]') ? 0 : container.getBoundingClientRect().width;
       if (width > 0) slots = routeStackSlots(width);
       const markup = balancedPartitions(groups, slots)
         .map(renderStack).join('');
       const nextSignature = `${slots}\u0000${busy ? 'busy' : 'ready'}\u0000${markup}`;
-      container.style.setProperty('--stack-columns', String(slots));
-      container.dataset.stackColumns = String(slots);
-      container.setAttribute('aria-busy', String(busy));
       const changed = renderedContainer !== container || renderSignature !== nextSignature;
       if (changed) {
+        container.style.setProperty('--stack-columns', String(slots));
+        container.dataset.stackColumns = String(slots);
+        container.setAttribute('aria-busy', String(busy));
         container.innerHTML = markup;
         renderedContainer = container;
         renderSignature = nextSignature;
@@ -389,7 +390,10 @@
       api.onOpenRoutingRules?.(() => {
         openTower();
         load().finally(() => root.requestAnimationFrame?.(() => (
-          $('towerRoutingSection').scrollIntoView({ behavior: 'smooth', block: 'start' })
+          $('towerRoutingSection').scrollIntoView({
+            behavior: root.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+            block: 'start',
+          })
         )));
       });
       doc.addEventListener('app-locale-changed', () => {
@@ -404,7 +408,7 @@
           // next frame so the callback never writes back during resize delivery.
           resizeFrame = root.requestAnimationFrame(() => {
             resizeFrame = null;
-            renderStacks();
+            if (!entry.target.closest('[hidden]')) renderStacks();
           });
         });
         observer.observe($('routingRuleStacks'));

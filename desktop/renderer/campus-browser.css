@@ -49,13 +49,16 @@ body {
   font-size: 12px;
   cursor: pointer;
   text-align: left;
-  transition: background var(--motion-fast), color var(--motion-fast), border-color var(--motion-fast);
+  transition: background-color var(--motion-fast), color var(--motion-fast), border-color var(--motion-fast),
+    box-shadow var(--motion-standard) var(--ease-standard);
 }
 .tab:hover { background: var(--card); color: var(--ink); }
 .tab.active {
   border-color: var(--gold-soft);
   background: var(--color-selection);
+  box-shadow: inset 0 2px var(--gold);
   color: var(--navy);
+  font-weight: 600;
 }
 .tab-title {
   flex: 1;
@@ -145,7 +148,7 @@ button:focus-visible, .tab:focus-visible, .tab-close:focus-visible, select:focus
   display: grid;
   place-items: center;
   padding: 0;
-  transition: background var(--motion-fast), color var(--motion-fast);
+  transition: background-color var(--motion-fast), color var(--motion-fast), scale var(--motion-fast) var(--ease-standard);
 }
 .icon svg {
   width: 16px;
@@ -158,6 +161,9 @@ button:focus-visible, .tab:focus-visible, .tab-close:focus-visible, select:focus
   stroke-linejoin: round;
 }
 .icon:hover:not(:disabled) { background: var(--panel); }
+@media (prefers-reduced-motion: no-preference) {
+  .icon:enabled:active { scale: .92; transition-duration: var(--motion-press); }
+}
 .icon:disabled { color: #c6ced9; cursor: default; }
 .favorite-page.active { color: var(--color-gold-text); background: var(--color-selection); }
 .favorite-page.active svg { fill: currentColor; }
@@ -171,13 +177,13 @@ form {
   background: var(--field);
   display: flex;
   align-items: center;
-  transition: border-color var(--motion-fast), box-shadow var(--motion-fast), background var(--motion-fast);
+  transition: border-color var(--motion-fast), background-color var(--motion-fast);
 }
 form:focus-within, .find-bar input:focus {
   border-color: var(--color-focus);
   background: var(--card);
   outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
+  outline-offset: -1px;
 }
 input {
   flex: 1;
@@ -371,7 +377,7 @@ input {
   .route-badge { max-width: 78px; overflow: hidden; text-overflow: ellipsis; }
 }
 @media (prefers-contrast: more), (forced-colors: active) {
-  .tab.active { border-color: currentColor; text-decoration: underline; }
+  .tab.active { border-color: currentColor; text-decoration: underline; box-shadow: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }

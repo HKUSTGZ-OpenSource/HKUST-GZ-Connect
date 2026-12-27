@@ -37,6 +37,7 @@ const updateNoticesFeature = rendererFeatures.mount('update-notices', {
 });
 const notificationsFeature = rendererFeatures.mount('notifications', {
   document,
+  background: document.querySelectorAll('#dash > .sidebar, #dash > .content'),
   translate: (key, vars) => t(key, vars),
   getLogs: () => window.api.getLogs(),
   openPage: setPage,
@@ -76,7 +77,15 @@ function setPage(page) {
   // after showing a new page forces Chromium to lay it out inside this click.
   const content = document.querySelector('.content');
   if (content) content.scrollTop = 0;
-  document.querySelectorAll('.nav').forEach((n) => n.classList.toggle('active', n.dataset.page === page));
+  let current;
+  for (const button of document.querySelectorAll('.nav')) {
+    const active = button.dataset.page === page;
+    button.classList.toggle('active', active);
+    if (active) {
+      button.setAttribute('aria-current', 'page');
+      current = button;
+    } else button.removeAttribute('aria-current');
+  }
   document.querySelectorAll('.page').forEach((p) => { const on = p.dataset.page === page; p.classList.toggle('active', on); p.hidden = !on; });
   if (content) { content.classList.toggle('tower-scroll', page === 'tower'); content.classList.remove('user-scrolling'); }
   if (page === 'browser') {
@@ -85,6 +94,8 @@ function setPage(page) {
   }
   if (page === 'settings') updateNoticesFeature.runCheck(false);
   if (page === 'connect') connectionOverviewFeature?.refreshEnvironment(st.loggedIn === true);
+  // The initiating control owns focus. Status refreshes never redirect it.
+  return current;
 }
 window.api.onOpenSettings?.(() => { show('dash'); setPage('settings'); refreshState(); });
 
@@ -325,7 +336,7 @@ window.addEventListener('focus', () => {
 
 $('openBrowser').addEventListener('click', () => openCampus());
 $('openLog2').addEventListener('click', () => window.api.openLog());
-$('openAdvancedSettings').addEventListener('click', () => setPage('tower'));
+$('openAdvancedSettings').addEventListener('click', () => setPage('tower').focus({ preventScroll: true }));
 
 // settings
 $('logoutBtn').addEventListener('click', async () => {

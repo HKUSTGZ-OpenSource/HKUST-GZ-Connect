@@ -74,11 +74,6 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 .pager-button:disabled { color: #bec7d4; background: #f8fafc; cursor: default; }
 
 .resource-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.resource-grid-enter .resource-item { animation: resource-enter 160ms cubic-bezier(.2, .8, .2, 1) both; }
-@keyframes resource-enter {
-  from { opacity: .78; transform: translateY(2px); }
-  to { opacity: 1; transform: translateY(0); }
-}
 .resource-item {
   position: relative;
   min-width: 0;
@@ -166,6 +161,9 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   color: var(--ink); background: var(--card); box-shadow: var(--shadow-lg);
 }
 .group-dialog::backdrop { background: var(--dialog-backdrop); }
+@media (prefers-reduced-motion: no-preference) {
+  .group-dialog[open] { animation: surface-arrive var(--motion-standard) var(--ease-standard); }
+}
 .group-dialog form { display: flex; flex-direction: column; gap: 10px; padding: 22px; }
 .group-dialog h2 { margin: 0 0 4px; color: var(--navy); font-size: 17px; }
 .group-dialog label { color: var(--muted); font-size: 12px; font-weight: 700; }

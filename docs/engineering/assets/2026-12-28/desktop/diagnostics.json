@@ -1,0 +1,180 @@
+{
+  "earlierTrial": {
+    "purpose": "Experimental revision, prior to the final fix. These timings are excluded from the current comparison.",
+    "start": "2026-12-28 03:30:01 CST Asia/Shanghai",
+    "end": "2026-12-28 03:34:05 CST Asia/Shanghai",
+    "baseline": "ba90f9325cd72413eb07f89b637a7ef02c6cfe10",
+    "prototype": {
+      "commit": "c646ffd231d4928c45491956b677e03c1ff9221e",
+      "tree": "d7a7ff01bdfb0c3d0a2f61ccba87975a8eb8e4b3",
+      "desktopTree": "ad16b89b4091221700fa1a53b701b4943b68b37d",
+      "rendererTree": "aad5824b245f94b2d79887083cf7ac2c51af5962"
+    },
+    "switchTrials": [
+      {
+        "side": "before",
+        "handlerP95Ms": 1.4,
+        "frameP95Ms": 17.3,
+        "cpuMs": 1500,
+        "styleMs": 262.34,
+        "layoutMs": 291.9,
+        "workingSetAfterKiB": 228308
+      },
+      {
+        "side": "prototype",
+        "handlerP95Ms": 1.8,
+        "frameP95Ms": 20.2,
+        "cpuMs": 2050,
+        "styleMs": 377.56,
+        "layoutMs": 380.76,
+        "workingSetAfterKiB": 245700
+      },
+      {
+        "side": "prototype",
+        "handlerP95Ms": 2.2,
+        "frameP95Ms": 23,
+        "cpuMs": 2040,
+        "styleMs": 415.77,
+        "layoutMs": 300.28,
+        "workingSetAfterKiB": 245896
+      },
+      {
+        "side": "before",
+        "handlerP95Ms": 1.6,
+        "frameP95Ms": 24.9,
+        "cpuMs": 1860,
+        "styleMs": 326.02,
+        "layoutMs": 294.68,
+        "workingSetAfterKiB": 229456
+      },
+      {
+        "side": "prototype",
+        "handlerP95Ms": 1.5,
+        "frameP95Ms": 22.7,
+        "cpuMs": 1830,
+        "styleMs": 391.35,
+        "layoutMs": 279.54,
+        "workingSetAfterKiB": 226812
+      },
+      {
+        "side": "before",
+        "handlerP95Ms": 1.5,
+        "frameP95Ms": 21.7,
+        "cpuMs": 2030,
+        "styleMs": 317.9,
+        "layoutMs": 322.02,
+        "workingSetAfterKiB": 216076
+      },
+      {
+        "side": "before",
+        "handlerP95Ms": 1.3,
+        "frameP95Ms": 17.1,
+        "cpuMs": 1560,
+        "styleMs": 277.2,
+        "layoutMs": 282.83,
+        "workingSetAfterKiB": 213888
+      },
+      {
+        "side": "prototype",
+        "handlerP95Ms": 1.5,
+        "frameP95Ms": 19.1,
+        "cpuMs": 1800,
+        "styleMs": 319.73,
+        "layoutMs": 320.52,
+        "workingSetAfterKiB": 221828
+      }
+    ]
+  },
+  "layerDiagnostics": {
+    "description": "Separate untimed Chromium LayerTree diagnostics. Observations at about 45 ms after returning to Workspace and again 450 ms later. Drawing layer rectangles overlap. Their sum is not a memory or paint-time measurement.",
+    "before": {
+      "drawingLayerCount": 8,
+      "drawingLayerAreaCssPx": 2140858,
+      "scaling": [],
+      "overlapping": [
+        "(paint)",
+        ".content"
+      ]
+    },
+    "prototype": {
+      "drawingLayerCount": 12,
+      "drawingLayerAreaCssPx": 2901891,
+      "scaling": [
+        "::before",
+        "#serviceTabOfficial"
+      ],
+      "overlapping": [
+        "(paint)",
+        ".content",
+        ".nav",
+        "#officialMainDeck",
+        ".week-body",
+        ".titlebar"
+      ]
+    },
+    "prototypeSettled": {
+      "drawingLayerCount": 7,
+      "drawingLayerAreaCssPx": 2147318,
+      "scaling": [],
+      "overlapping": [
+        "(paint)",
+        ".content"
+      ]
+    },
+    "prototypeWithoutTabAnimation": {
+      "drawingLayerCount": 12,
+      "drawingLayerAreaCssPx": 2902009,
+      "scaling": [
+        "::before"
+      ],
+      "overlapping": [
+        "(paint)",
+        ".content",
+        ".nav",
+        "#officialMainDeck",
+        ".week-body",
+        ".titlebar"
+      ]
+    },
+    "prototypeWithoutMarkerAnimation": {
+      "drawingLayerCount": 9,
+      "drawingLayerAreaCssPx": 2852041,
+      "scaling": [
+        "#serviceTabOfficial"
+      ],
+      "overlapping": [
+        "(paint)",
+        ".content",
+        "#officialMainDeck",
+        ".week-body"
+      ]
+    },
+    "prototypeWithoutBothAnimations": {
+      "drawingLayerCount": 7,
+      "drawingLayerAreaCssPx": 2147436,
+      "scaling": [],
+      "overlapping": [
+        "(paint)",
+        ".content"
+      ]
+    },
+    "after": {
+      "drawingLayerCount": 7,
+      "drawingLayerAreaCssPx": 2147436,
+      "scaling": [],
+      "overlapping": [
+        "(paint)",
+        ".content"
+      ]
+    },
+    "afterSettled": {
+      "drawingLayerCount": 7,
+      "drawingLayerAreaCssPx": 2147436,
+      "scaling": [],
+      "overlapping": [
+        "(paint)",
+        ".content"
+      ]
+    }
+  }
+}

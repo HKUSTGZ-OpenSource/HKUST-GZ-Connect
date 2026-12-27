@@ -1,0 +1,297 @@
+{
+  "captured": "2026-12-28 Asia/Shanghai",
+  "platform": "Linux x64, Electron 43.8.1, headless Ozone, GPU disabled, device scale 1",
+  "data": "Offline synthetic fixtures and the built-in public catalog with documentation IP addresses. No live campus session.",
+  "source": {
+    "before": {
+      "commit": "ba90f9325cd72413eb07f89b637a7ef02c6cfe10",
+      "tree": "38fd4382f3637fc7ce9f4083e59e88241033130b",
+      "desktopTree": "66a186e385a7d711e7a10c657f361f2bacb8d997",
+      "rendererTree": "7ac3c337e8f0f0d3c772a07374e71474dbeeeda8"
+    },
+    "after": {
+      "commit": "8228a5cf210032b33cc1880e47b8bb00f5ad316b",
+      "tree": "d53978804133cffe24f053d1e7c30fa6c8123480",
+      "desktopTree": "8dafd00288712ecc0e70823ed81441c9c55f36b1",
+      "rendererTree": "8b4db251d787775d9558cd801bc43f3b27c80562"
+    },
+    "integrationBase": {
+      "commit": "63eae925c8aeab5883f90f31c2f150d07685f630",
+      "tree": "f7970c2fcc03358667ee3934ace32d47c78b55f8",
+      "desktopTree": "66a186e385a7d711e7a10c657f361f2bacb8d997",
+      "rendererTree": "7ac3c337e8f0f0d3c772a07374e71474dbeeeda8"
+    },
+    "integrationCandidate": {
+      "commit": "8228a5cf210032b33cc1880e47b8bb00f5ad316b",
+      "tree": "d53978804133cffe24f053d1e7c30fa6c8123480",
+      "desktopTree": "8dafd00288712ecc0e70823ed81441c9c55f36b1",
+      "rendererTree": "8b4db251d787775d9558cd801bc43f3b27c80562"
+    }
+  },
+  "screenshots": [
+    {
+      "surface": "login",
+      "fixture": "zh-login-focus",
+      "before": {
+        "file": "login-before.png",
+        "sha256": "3f4898f2086e8878448f314666cd7dea1347f66819cec2075f8015811104b605",
+        "locale": "zh-CN",
+        "width": 440,
+        "height": 540,
+        "scrollTop": 0,
+        "filteredAreaPercent": 0
+      },
+      "after": {
+        "file": "login-after.png",
+        "sha256": "dbd1bd08452e5b18321c1c5c0c0aa74822c2fab1ffe6b5df0c35b077b5d996e9",
+        "locale": "zh-CN",
+        "width": 440,
+        "height": 540,
+        "scrollTop": 0,
+        "filteredAreaPercent": 0
+      }
+    },
+    {
+      "surface": "connection",
+      "fixture": "zh-connected",
+      "before": {
+        "file": "connection-before.png",
+        "sha256": "8383a4d380ca6fa079f92d4a6cbf31e8a09359817f3bf5abe5e6afa674efc949",
+        "locale": "zh-CN",
+        "width": 1040,
+        "height": 740,
+        "scrollTop": 0,
+        "filteredAreaPercent": 0
+      },
+      "after": {
+        "file": "connection-after.png",
+        "sha256": "b04ce040b293696892ec986703db8d7400aa52e67f702a8b75b9f4db5260b7e1",
+        "locale": "zh-CN",
+        "width": 1040,
+        "height": 740,
+        "scrollTop": 0,
+        "filteredAreaPercent": 0
+      }
+    },
+    {
+      "surface": "workspace",
+      "fixture": "zh-reference",
+      "before": {
+        "file": "workspace-before.png",
+        "sha256": "88b64e80787f2c374ee913b1c060d477c6adb7424e21602422a98309313feae4",
+        "locale": "zh-CN",
+        "width": 1024,
+        "height": 576,
+        "scrollTop": 0,
+        "filteredAreaPercent": 11.3
+      },
+      "after": {
+        "file": "workspace-after.png",
+        "sha256": "b4b3fcf711c53ae907ca5d81ae82082b3b7ddfc6503c9fb1feec7fc41ecdfdc0",
+        "locale": "zh-CN",
+        "width": 1024,
+        "height": 576,
+        "scrollTop": 0,
+        "filteredAreaPercent": 1.7
+      }
+    },
+    {
+      "surface": "anchored",
+      "fixture": "zh-scrolled",
+      "before": {
+        "file": "anchored-before.png",
+        "sha256": "09a82f1751b5484e711039bf793a8fddfda46992f05630fca3f1e7875f3ae130",
+        "locale": "zh-CN",
+        "width": 1040,
+        "height": 740,
+        "scrollTop": 311,
+        "filteredAreaPercent": 0.2
+      },
+      "after": {
+        "file": "anchored-after.png",
+        "sha256": "d54c20837d1158799bc3ac7e84c84bcb84e4e40448d10619ebbd7a92605af08e",
+        "locale": "zh-CN",
+        "width": 1040,
+        "height": 740,
+        "scrollTop": 311,
+        "filteredAreaPercent": 9.6
+      }
+    },
+    {
+      "surface": "personal",
+      "fixture": "zh-personal",
+      "before": {
+        "file": "personal-before.png",
+        "sha256": "302dd10b31b2868fc8553ec26492121233c8ce8aa433894425a4f10a64445ded",
+        "locale": "zh-CN",
+        "width": 1040,
+        "height": 740,
+        "scrollTop": 0,
+        "filteredAreaPercent": 10.5
+      },
+      "after": {
+        "file": "personal-after.png",
+        "sha256": "143cf347d1c4dccd7720e26d6c41bf4c6dd4eb6998f57ec3f4d9f9c7194a4ab7",
+        "locale": "zh-CN",
+        "width": 1040,
+        "height": 740,
+        "scrollTop": 0,
+        "filteredAreaPercent": 10.6
+      }
+    },
+    {
+      "surface": "controls",
+      "fixture": "zh-pending",
+      "before": {
+        "file": "controls-before.png",
+        "sha256": "2f5da93d3e6a79e48899f17c912c5bbcea5e3c4ee9b81dd384a2822c0ac23e32",
+        "locale": "zh-CN",
+        "width": 1040,
+        "height": 740,
+        "scrollTop": 0,
+        "filteredAreaPercent": 0
+      },
+      "after": {
+        "file": "controls-after.png",
+        "sha256": "5b1fe7743d707506f3aaed8616d177ae93aba8519f36003ec149d88571684975",
+        "locale": "zh-CN",
+        "width": 1040,
+        "height": 740,
+        "scrollTop": 0,
+        "filteredAreaPercent": 2.8
+      }
+    },
+    {
+      "surface": "integration",
+      "fixture": "en-manual",
+      "before": {
+        "file": "integration-before.png",
+        "sha256": "ae2b7db94fb9aa3f9b7619c874408c6ee2d318d748b933f226900a2bbfcfcf22",
+        "locale": "en",
+        "width": 1040,
+        "height": 740,
+        "scrollTop": 0,
+        "filteredAreaPercent": 0
+      },
+      "after": {
+        "file": "integration-after.png",
+        "sha256": "67cc9b47da5301d86da59bd773c875ab12effaa32dc7d265a0e71a38ceff7b22",
+        "locale": "en",
+        "width": 1040,
+        "height": 740,
+        "scrollTop": 0,
+        "filteredAreaPercent": 0
+      }
+    },
+    {
+      "surface": "rules",
+      "fixture": "zh-rule-form",
+      "before": {
+        "file": "rules-before.png",
+        "sha256": "ac6255dbf69dbfeabe536ae798c38961deadbb1b1efd7ac815339e454e4ad86e",
+        "locale": "zh-CN",
+        "width": 1040,
+        "height": 740,
+        "scrollTop": 432,
+        "filteredAreaPercent": 0
+      },
+      "after": {
+        "file": "rules-after.png",
+        "sha256": "617eeaafbf58dfad9856b12e07995b3c8bbacada8bdc2cdc1fdf4001dece4c66",
+        "locale": "zh-CN",
+        "width": 1040,
+        "height": 740,
+        "scrollTop": 432,
+        "filteredAreaPercent": 7.3
+      }
+    },
+    {
+      "surface": "settings",
+      "fixture": "zh-settings",
+      "before": {
+        "file": "settings-before.png",
+        "sha256": "443dc5b892ae68601f84022b144aa4eddc9615e0d1b533146d1e56d4a0491165",
+        "locale": "zh-CN",
+        "width": 1040,
+        "height": 740,
+        "scrollTop": 0,
+        "filteredAreaPercent": 0
+      },
+      "after": {
+        "file": "settings-after.png",
+        "sha256": "bc17742df00d91ddbb47a92bd0585c1ae1f7ea4257d167f2dd98a61182c0a76b",
+        "locale": "zh-CN",
+        "width": 1040,
+        "height": 740,
+        "scrollTop": 0,
+        "filteredAreaPercent": 0
+      }
+    },
+    {
+      "surface": "notifications",
+      "fixture": "zh-notifications",
+      "before": {
+        "file": "notifications-before.png",
+        "sha256": "14d94e329ec18aca1595a25aed8d9f8c64584943ba0e5d42619d2e1867d8ba6a",
+        "locale": "zh-CN",
+        "width": 1040,
+        "height": 740,
+        "scrollTop": 0,
+        "filteredAreaPercent": 0
+      },
+      "after": {
+        "file": "notifications-after.png",
+        "sha256": "3ff5062484a7fe2e61036546aca5e9f56c91bdcd9690e65f936ae600f4c7fb36",
+        "locale": "zh-CN",
+        "width": 1040,
+        "height": 740,
+        "scrollTop": 0,
+        "filteredAreaPercent": 4.6
+      }
+    },
+    {
+      "surface": "browser",
+      "fixture": "en-chrome-1040",
+      "before": {
+        "file": "browser-before.png",
+        "sha256": "4c65ea1cb58714956ad9a8f9dc2fb642c226d5ec47b440959daece70a7b56815",
+        "locale": "en",
+        "width": 1040,
+        "height": 112,
+        "scrollTop": 0,
+        "filteredAreaPercent": 0
+      },
+      "after": {
+        "file": "browser-after.png",
+        "sha256": "cb566a562dbb07764368647abed6681461e84982761bbaada845e0145409d956",
+        "locale": "en",
+        "width": 1040,
+        "height": 112,
+        "scrollTop": 0,
+        "filteredAreaPercent": 0
+      }
+    },
+    {
+      "surface": "opaque",
+      "fixture": "en-opacity-pending",
+      "before": {
+        "file": "opaque-before.png",
+        "sha256": "b586887d5bc6e5b50db9490429c5fb04dc721bfb7ae66e6a642f27769f985b80",
+        "locale": "en",
+        "width": 1040,
+        "height": 740,
+        "scrollTop": 0,
+        "filteredAreaPercent": 0
+      },
+      "after": {
+        "file": "opaque-after.png",
+        "sha256": "3eea97758f47bb7704132369d45d1b93398d0dc8dfda40f3c04b0d60ad02bd00",
+        "locale": "en",
+        "width": 1040,
+        "height": 740,
+        "scrollTop": 0,
+        "filteredAreaPercent": 0
+      }
+    }
+  ]
+}
