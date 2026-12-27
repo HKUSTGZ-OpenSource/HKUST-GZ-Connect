@@ -210,6 +210,7 @@ class BrowserPagePresentationOwner {
         this.effects.scheduleToolbarUpdate();
       });
       on('did-stop-loading', () => {
+        record.provisional = null;
         tab.loading = false;
         tab.loadingLabel = '';
         tab.renderingError = false;
@@ -227,13 +228,22 @@ class BrowserPagePresentationOwner {
         this.effects.scheduleToolbarUpdate();
       });
       on('page-title-updated', () => this.effects.scheduleToolbarUpdate());
-      // Provisional failures must retain retry URLs just like committed failures.
-      const failed = (_event, code, description, url, mainFrame) => {
+      // Electron may report both failures for one navigation. A web retry
+      // starts a new attempt even if the spinner never stopped. Loading our
+      // local data: page between those two events must preserve the pairing.
+      on('did-start-navigation', ({ isMainFrame, url }) => {
+        if (record.provisional && isMainFrame && this.safePopupUrl(url)) record.provisional = null;
+      });
+      const failed = provisional => (_event, code, description, url, mainFrame) => {
         if (!mainFrame || code === -3 || !this.safePopupUrl(url)) return;
+        const prior = record.provisional;
+        record.provisional = provisional ? { code, admission: this.captureAdmission(tab) } : null;
+        if (!provisional && prior && prior.code === code && tab.renderingError &&
+            tab.failedUrl === url && this.admissionCurrent(prior.admission)) return;
         this.renderFailure(record, url, description);
       };
-      on('did-fail-load', failed);
-      on('did-fail-provisional-load', failed);
+      on('did-fail-load', failed(false));
+      on('did-fail-provisional-load', failed(true));
       on('ipc-message', (_event, channel, candidate) => {
         if (channel === 'campus-credential-candidate') this.effects.stageCredentialCandidate(tab, candidate);
         else if (channel === 'campus-credential-page-state') {
@@ -297,6 +307,7 @@ class BrowserPagePresentationOwner {
     this.clearSlowTimer(tab);
     if (!this.current(record)) return;
     const rejected = () => {
+      if (!crash && record.failureRevision === revision) record.provisional = null;
       if (crash && this.current(record) && record.failureRevision === revision &&
           tab.crashed && tab.renderingError) this.effects.reportError(feedback());
     };

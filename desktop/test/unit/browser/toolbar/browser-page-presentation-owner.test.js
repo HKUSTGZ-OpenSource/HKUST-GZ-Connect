@@ -138,6 +138,70 @@ test('load failure/crash retain safe retry state and suppress stale crash feedba
   assert.equal(f.effects.some(([name]) => name === 'reportError'), false);
 });
 
+test('paired main-frame failures present one local page and preserve retry and timer state', () => {
+  const f = fixture(), tab = f.addTab(), contents = tab.view.webContents;
+  f.owner.attach(tab);
+  const args = [{}, -312, 'ERR_UNSAFE_PORT', contents.url, true, 16, 2];
+  contents.emit('did-start-loading');
+  const timer = tab.slowTimer;
+  contents.emit('did-fail-provisional-load', ...args);
+  assert.equal(contents.loads.length, 1, 'provisional failure can be the only notification');
+  contents.emit('did-start-navigation', { isMainFrame: true, url: contents.loads[0] });
+  contents.emit('did-fail-load', {}, -3, 'aborted', contents.url, true);
+  contents.emit('did-fail-load', {}, -312, 'child', contents.url, false);
+  contents.emit('did-fail-load', {}, -312, 'local', 'file:///synthetic', true);
+  contents.emit('did-fail-load', ...args);
+  assert.equal(contents.loads.length, 1);
+  assert.equal(f.effects.filter(([name]) => name === 'clearCredentialCandidate').length, 1);
+  assert.equal(tab.failedUrl, contents.url);
+  assert.equal(timer.cancelled, true);
+  timer.callback();
+  assert.equal(tab.slowTimer, null);
+  assert.equal(tab.slow, false);
+  contents.emit('did-stop-loading');
+  contents.emit('did-start-loading');
+  contents.emit('did-fail-load', ...args);
+  assert.equal(contents.loads.length, 2, 'a standalone failure on retry still renders');
+  const late = contents.listeners('did-fail-load')[0];
+  contents.emit('destroyed');
+  late(...args);
+  assert.equal(contents.loads.length, 2);
+  assert.equal(f.owner.records.size, 0);
+});
+
+test('a failed local error document does not prevent the final notification from retrying', async () => {
+  const f = fixture(), tab = f.addTab(), contents = tab.view.webContents;
+  f.owner.attach(tab);
+  const load = contents.loadURL;
+  contents.loadURL = () => Promise.reject(new Error('synthetic local load failure'));
+  const args = [{}, -105, 'synthetic', contents.url, true];
+  contents.emit('did-fail-provisional-load', ...args);
+  await new Promise(setImmediate);
+  contents.loadURL = load;
+  contents.emit('did-fail-load', ...args);
+  assert.equal(contents.loads.length, 1);
+  f.owner.reset();
+});
+
+test('a provisional failure cannot suppress another navigation or renderer crash', () => {
+  for (const change of ['url', 'code', 'intent', 'loading', 'navigation', 'provisional', 'crash']) {
+    const f = fixture(), tab = f.addTab(), contents = tab.view.webContents;
+    f.owner.attach(tab);
+    contents.emit('did-fail-provisional-load', {}, -105, 'synthetic', contents.url, true);
+    if (change === 'intent') tab.navigationIntent = 1;
+    if (change === 'loading') contents.emit('did-start-loading');
+    if (change === 'navigation') contents.emit('did-start-navigation', { isMainFrame: true, url: contents.url });
+    const nextUrl = change === 'url' ? contents.url + 'another' : contents.url;
+    if (change === 'crash') contents.emit('render-process-gone', {}, { reason: 'crashed' });
+    else contents.emit(change === 'provisional' ? 'did-fail-provisional-load' : 'did-fail-load',
+      {}, change === 'code' ? -7 : -105, 'synthetic', nextUrl, true);
+    assert.equal(contents.loads.length, 2, change);
+    assert.equal(tab.failedUrl, nextUrl);
+    assert.equal(f.effects.filter(([name]) => name === 'clearCredentialCandidate').length, 2);
+    f.owner.reset();
+  }
+});
+
 test('web navigation and bounded portal recording retain the existing protocol/origin policy', () => {
   const f = fixture(), tab = f.addTab(), contents = tab.view.webContents;
   f.owner.attach(tab); let prevented = 0;
