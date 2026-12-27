@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.hkustgz.connect.tests">
+    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36" />
+    <application android:label="Connect isolated device checks" android:allowBackup="false" />
+    <instrumentation android:name="org.hkustgz.connect.ConnectDeviceTest"
+        android:targetPackage="org.hkustgz.connect" />
+</manifest>

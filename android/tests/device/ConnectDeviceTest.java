@@ -1,0 +1,154 @@
+package org.hkustgz.connect;
+
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.content.Intent;
+import android.net.VpnService;
+import android.os.Bundle;
+import android.view.View;
+import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.io.DataInputStream;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import org.hkustgz.connect.CampusConnection.Failure;
+import org.hkustgz.connect.CampusConnection.Phase;
+
+/** Separate instrumentation APK, disposable emulator certificate only. */
+public final class ConnectDeviceTest extends Instrumentation {
+    private volatile String stage = "start";
+    private MainActivity activity;
+
+    @Override public void onCreate(Bundle args) {
+        super.onCreate(args);
+        start();
+    }
+
+    @Override public void onStart() {
+        Bundle result = new Bundle();
+        try {
+            stage = "cold start";
+            Intent launch = new Intent(getTargetContext(), MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            activity = (MainActivity) startActivitySync(launch);
+            waitForIdleSync();
+            stage = "catalog";
+            runOnMainSync(this::catalog);
+            stage = "packaged engine HELLO and STOP";
+            engine(false);
+            stage = "packaged engine rejects empty login";
+            engine(true);
+            stage = "stop before authentication";
+            cancel(false);
+            stage = "revocation callback before authentication";
+            cancel(true);
+            runOnMainSync(() -> activity.finish());
+            result.putString("connect_result", "PASS");
+            finish(Activity.RESULT_OK, result);
+        } catch (Throwable failure) {
+            // No exception messages, URLs, user inputs or logcat are exported.
+            result.putString("connect_result", "FAIL " + stage + " " + failure.getClass().getSimpleName());
+            finish(Activity.RESULT_CANCELED, result);
+        }
+    }
+
+    private void catalog() {
+        check(CampusConnection.snapshot().phase == Phase.IDLE);
+        check(VpnService.prepare(activity) == null);
+        LinearLayout rows = activity.findViewById(R.id.rows);
+        EditText search = activity.findViewById(R.id.search);
+        CheckBox campusOnly = activity.findViewById(R.id.campus_only);
+        check(rows.getChildCount() == 45 && visible(rows) == 45);
+        campusOnly.performClick();
+        check(visible(rows) == 5);
+        search.setText("hpc2login");
+        check(visible(rows) == 1);
+        search.setText("no-match.invalid");
+        check(visible(rows) == 0 && activity.findViewById(R.id.empty).getVisibility() == View.VISIBLE);
+        campusOnly.performClick();
+        search.setText("选课");
+        check(visible(rows) > 0);
+        search.setText("");
+        check(visible(rows) == 45);
+        Button button = activity.findViewById(R.id.connection);
+        TextView detail = activity.findViewById(R.id.detail);
+        for (Failure code : Failure.values()) {
+            activity.onChanged(new CampusConnection.Snapshot(Phase.IDLE, code, false));
+            check(button.isEnabled() && detail.getText().length() > 0);
+        }
+        activity.onChanged(CampusConnection.snapshot());
+        byte[] invalid = {10};
+        byte[] other = {32};
+        CampusConnection.connect(activity, invalid, other);
+        check(invalid[0] == 0 && other[0] == 0);
+        check(CampusConnection.snapshot().failure == Failure.INVALID_INPUT && CampusConnection.owner == null);
+    }
+
+    private static int visible(LinearLayout rows) {
+        int result = 0;
+        for (int i = 0; i < rows.getChildCount(); ++i) {
+            if (rows.getChildAt(i).getVisibility() == View.VISIBLE) ++result;
+        }
+        return result;
+    }
+
+    private void engine(boolean malformed) throws Exception {
+        Process engine = EngineProcess.launch(activity);
+        try (DataInputStream status = new DataInputStream(engine.getInputStream())) {
+            EngineWire.hello(status);
+            engine.getOutputStream().write(malformed ? new byte[] {1, 0, 0} : EngineWire.HALT);
+            engine.getOutputStream().close();
+            check(status.readUnsignedByte() == EngineWire.CLOSED && status.readUnsignedShort() == 2);
+            check(EngineWire.failure(status.readUnsignedByte()) == (malformed ? Failure.INVALID_INPUT : Failure.NONE));
+            check(status.readUnsignedByte() == 0);
+            check(engine.waitFor(5, TimeUnit.SECONDS) && engine.exitValue() == (malformed ? 1 : 0));
+        } finally {
+            if (engine.isAlive()) engine.destroyForcibly();
+        }
+    }
+
+    private void cancel(boolean revoke) throws Exception {
+        AtomicBoolean attached = new AtomicBoolean();
+        AtomicBoolean unexpected = new AtomicBoolean();
+        CountDownLatch closed = new CountDownLatch(1);
+        CampusConnection.Listener observer = state -> {
+            if (state.phase == Phase.STARTING && CampusConnection.owner != null
+                    && attached.compareAndSet(false, true)) {
+                // This callback runs synchronously before the worker can accept credentials.
+                if (revoke) CampusConnection.owner.onRevoke();
+                else CampusConnection.disconnect(activity);
+            } else if (state.phase == Phase.IDLE && attached.get()) {
+                if (state.failure != (revoke ? Failure.PERMISSION : Failure.NONE)
+                        || CampusConnection.owner != null) unexpected.set(true);
+                closed.countDown();
+            } else if (state.phase == Phase.AUTHENTICATING || state.phase == Phase.PREPARING
+                    || state.phase == Phase.CONNECTED) {
+                unexpected.set(true);
+                CampusConnection.disconnect(activity);
+            }
+        };
+        try {
+            runOnMainSync(() -> {
+                CampusConnection.observe(observer);
+                byte[] login = {1};
+                byte[] value = {2};
+                CampusConnection.connect(activity, login, value);
+                check(login[0] == 0 && value[0] == 0);
+            });
+            check(closed.await(12, TimeUnit.SECONDS) && !unexpected.get());
+            waitForIdleSync();
+        } finally {
+            runOnMainSync(() -> CampusConnection.remove(observer));
+        }
+    }
+
+    private static void check(boolean pass) {
+        if (!pass) throw new AssertionError();
+    }
+}

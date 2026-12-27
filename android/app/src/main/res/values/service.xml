@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vpn_channel">Campus connection</string>
+    <string name="vpn_starting">Connecting to the campus network…</string>
+    <string name="vpn_connected">Campus routing is active</string>
+    <string name="vpn_stopping">Disconnecting…</string>
+    <string name="vpn_disconnect">Disconnect</string>
+</resources>

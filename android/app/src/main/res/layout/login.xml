@@ -1,0 +1,22 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:importantForAutofill="noExcludeDescendants"
+    android:importantForContentCapture="noExcludeDescendants">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:paddingHorizontal="24dp" android:paddingVertical="12dp">
+        <TextView style="@style/Body" android:text="@string/ephemeral" />
+        <TextView style="@style/Body" android:text="@string/account" android:layout_marginTop="18dp"
+            android:labelFor="@+id/account" />
+        <EditText style="@style/Field" android:id="@id/account"
+            android:inputType="textNoSuggestions|textEmailAddress" android:maxLength="1025"
+            android:imeOptions="actionNext|flagNoPersonalizedLearning|flagNoExtractUi"/>
+        <TextView style="@style/Body" android:text="@string/password" android:layout_marginTop="14dp"
+            android:labelFor="@+id/password" />
+        <EditText style="@style/Field" android:id="@id/password"
+            android:inputType="textPassword" android:maxLength="1025"
+            android:imeOptions="actionDone|flagNoPersonalizedLearning|flagNoExtractUi" />
+        <TextView style="@style/Body" android:id="@+id/input_error" android:layout_marginTop="8dp"
+            android:visibility="gone" android:accessibilityLiveRegion="polite"
+            android:textColor="#AD3936" android:text="@string/invalid_input" />
+    </LinearLayout>
+</ScrollView>

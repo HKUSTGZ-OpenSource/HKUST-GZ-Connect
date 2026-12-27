@@ -1,0 +1,26 @@
+[package]
+name = "connect-android"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+license = "GPL-3.0-only"
+publish = false
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+ec-compat = { path = "../../independent", default-features = false }
+libc = "0.2"
+hex = "0.4"
+serde_json = "1"
+sha2 = "0.11"
+tokio = { version = "1", features = ["io-util", "macros", "rt-multi-thread", "sync", "time"] }
+ts_netstack_smoltcp = { package = "geiserx_ts_netstack_smoltcp", version = "=0.43.0", features = ["std", "tokio"] }
+url = "2"
+zeroize = "1"
+
+[profile.release]
+strip = true
+lto = false
+codegen-units = 16
