@@ -131,9 +131,6 @@
     "renderer/i18n.js": [
       "I18N"
     ],
-    "renderer/proxy-auth-migration.js": [
-      "proxyAuthMigration"
-    ],
     "renderer/routing-manager.js": [
       "routingManager"
     ],
@@ -169,7 +166,14 @@
       "root": "renderer/features/feature-host",
       "entrypoint": "renderer/features/feature-host/index.mjs",
       "exports": ["FEATURE_DEFINITIONS", "createRendererFeatures"],
-      "allowedDependencies": ["campus-data", "official-favorites", "auth-challenge", "integration-center", "connection-overview", "update-notices", "notifications", "control-tower", "browser-new-tab-settings", "browser-data-settings", "category-dialog", "usability"]
+      "allowedDependencies": ["campus-data", "official-favorites", "auth-challenge", "integration-center", "connection-overview", "update-notices", "notifications", "control-tower", "browser-new-tab-settings", "browser-data-settings", "category-dialog", "usability", "proxy-auth-migration"]
+    },
+    {
+      "id": "proxy-auth-migration",
+      "root": "renderer/features/proxy-auth-migration",
+      "entrypoint": "renderer/features/proxy-auth-migration/index.mjs",
+      "exports": ["create"],
+      "allowedDependencies": []
     },
     {
       "id": "usability",

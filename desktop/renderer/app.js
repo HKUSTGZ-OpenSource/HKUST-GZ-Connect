@@ -365,8 +365,8 @@ window.api.onStatus((s) => {
   if (s.update) updateNoticesFeature.renderResult(s.update);
 });
 window.api.onTelemetry(renderTelemetry);
-proxyAuthFeature = window.proxyAuthMigration.createProxyAuthMigration({
-  api: window.api,
+proxyAuthFeature = rendererFeatures.mount('proxy-auth-migration', {
+  api: { save: (patch) => window.api.save(patch) },
   document,
   translate: (key, vars) => t(key, vars),
   getSettings: () => settings,
@@ -374,7 +374,6 @@ proxyAuthFeature = window.proxyAuthMigration.createProxyAuthMigration({
   isTowerBusy: () => controlTowerFeature?.isSaving() === true,
   flash: (message, isError) => controlTowerFeature?.flash(message, isError),
 });
-proxyAuthFeature.start();
 controlTowerFeature = rendererFeatures.mount('control-tower', {
   document,
   api: window.api,

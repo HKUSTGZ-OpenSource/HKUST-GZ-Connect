@@ -11,6 +11,7 @@ import { create as createBrowserNewTabSettings } from '../browser-new-tab-settin
 import { create as createBrowserDataSettings } from '../browser-data-settings/index.mjs';
 import { create as createCategoryDialog } from '../category-dialog/index.mjs';
 import { create as createUsability } from '../usability/index.mjs';
+import { create as createProxyAuthMigration } from '../proxy-auth-migration/index.mjs';
 
 // Only owners with an explicit start/dispose contract belong in this catalog.
 export const FEATURE_DEFINITIONS = Object.freeze([
@@ -26,6 +27,7 @@ export const FEATURE_DEFINITIONS = Object.freeze([
   Object.freeze({ id: 'browser-data-settings', create: createBrowserDataSettings }),
   Object.freeze({ id: 'category-dialog', create: createCategoryDialog }),
   Object.freeze({ id: 'usability', create: createUsability }),
+  Object.freeze({ id: 'proxy-auth-migration', create: createProxyAuthMigration }),
 ]);
 
 export function createRendererFeatures({ target } = {}) {

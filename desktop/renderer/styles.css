@@ -355,9 +355,6 @@ button:disabled { cursor: wait; opacity: .62; }
 .app-name { font-weight: 650; }
 .app-meta { margin-left: auto; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .app-empty { font-size: 12px; color: var(--muted); padding: 4px 0; }
-.proxy-auth-migration { padding: 9px 10px; border: 1px solid var(--gold-soft); border-radius: var(--radius-control); background: #fff8e8; color: #6b4b00; font-size: 12px; line-height: 1.45; }
-.proxy-auth-migration p { margin: 0; }
-.proxy-auth-migration-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
 .gateway-title { margin-top: 12px; }
 .frow { display: flex; align-items: center; gap: 10px; }
 .fk { font-size: 13px; font-weight: 600; }
