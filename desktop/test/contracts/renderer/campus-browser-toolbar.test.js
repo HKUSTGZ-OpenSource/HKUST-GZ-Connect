@@ -7,7 +7,8 @@ const test = require('node:test');
 
 const renderer = path.join(__dirname, '..', '..', '..', 'renderer');
 const html = fs.readFileSync(path.join(renderer, 'campus-browser.html'), 'utf8');
-const js = fs.readFileSync(path.join(renderer, 'campus-browser.js'), 'utf8');
+const bootstrap = fs.readFileSync(path.join(renderer, 'campus-browser.js'), 'utf8');
+const js = fs.readFileSync(path.join(renderer, 'features/browser-toolbar/index.mjs'), 'utf8');
 
 test('browser toolbar exposes the active tab network route', () => {
   assert.match(html, /id="routeSelector"/);
@@ -20,7 +21,7 @@ test('browser toolbar exposes the active tab network route', () => {
   assert.doesNotMatch(html, /id="routeRules"/);
   assert.doesNotMatch(js, /command\('manage-routing-rules'/);
   assert.match(html, /id="addressForm"[\s\S]*id="routeSelector"[\s\S]*<\/form>/u);
-  assert.match(fs.readFileSync(path.join(renderer, 'campus-browser.css'), 'utf8'),
+  assert.match(fs.readFileSync(path.join(renderer, 'features/browser-toolbar/view.css'), 'utf8'),
     /\.route-badge\[hidden\][^{]*\{\s*display:\s*none/u);
   assert.match(html, /id="browserSettings"/u);
   assert.match(js, /command\('open-settings'/u);
@@ -32,8 +33,10 @@ test('browser toolbar exposes the active tab network route', () => {
 });
 
 test('browser toolbar uses a typed preload channel and never encodes commands in its URL', () => {
-  assert.match(js, /window\.campusToolbar\?\.command/);
-  assert.match(js, /window\.campusToolbar\?\.onState/);
+  assert.match(bootstrap, /const api = window\.campusToolbar/);
+  assert.match(bootstrap, /command: \(name, value\) => api\.command\(name, value\)/);
+  assert.match(bootstrap, /onState: callback => api\.onState\(callback\)/);
+  assert.doesNotMatch(js, /window\.campusBrowserUI|window\.I18N/u);
   assert.doesNotMatch(js, /window\.location\.hash|location\.hash\s*=/);
   const browserSource = fs.readFileSync(
     path.join(__dirname, '..', '..', '..', 'lib', 'browser', 'session', 'campus-browser.js'),

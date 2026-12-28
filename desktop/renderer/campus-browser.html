@@ -8,8 +8,9 @@
   <title>校园工作台</title>
   <link rel="stylesheet" href="design-tokens.css" />
   <link rel="stylesheet" href="campus-browser.css" />
+  <link rel="stylesheet" href="features/browser-toolbar/view.css" />
 </head>
-<body>
+<body class="browser-toolbar">
   <header class="browser-chrome">
     <div class="tabs-row">
       <div id="tabs" class="tabs" role="tablist" aria-label="网页标签" data-i18n-attr="aria-label:browser.tabs"></div>
@@ -101,7 +102,6 @@
               data-i18n-attr="title:browser.findClose; aria-label:browser.findCloseLabel">×</button>
     </div>
   </header>
-  <script type="module" src="i18n.js"></script>
-  <script defer="defer" src="campus-browser.js"></script>
+  <script type="module" src="campus-browser.js"></script>
 </body>
 </html>

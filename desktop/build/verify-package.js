@@ -36,6 +36,22 @@ const RETIRED_CARD_BOARD_ENTRIES = Object.freeze([
     .map(name => `/renderer/components/card-board/${name}.js`),
   '/renderer/campus-category-stacks.js',
 ]);
+const REQUIRED_BROWSER_TOOLBAR_ENTRIES = Object.freeze(
+  ['index.mjs', 'model.mjs', 'tabs.mjs', 'bookmarks.mjs', 'view.css']
+    .map(name => '/renderer/features/browser-toolbar/' + name),
+);
+
+function assertBrowserToolbarPackage({ entries, bootstrap, html, host }) {
+  assertRequiredPackageEntries(entries, REQUIRED_BROWSER_TOOLBAR_ENTRIES);
+  if (!bootstrap.includes("features.mount('browser-toolbar',") ||
+      !bootstrap.includes("from './features/feature-host/index.mjs'") ||
+      !html.includes('<script type="module" src="campus-browser.js"></script>') ||
+      !host.includes("from '../browser-toolbar/index.mjs'") ||
+      !host.includes("Object.freeze({ id: 'browser-toolbar', create: createBrowserToolbar })") ||
+      /campusBrowserUI|window[.]I18N/u.test(bootstrap)) {
+    throw new Error('packaged browser toolbar does not use its native lifecycle owner');
+  }
+}
 
 function assertCardBoardPackageEntries(entries) {
   assertRequiredPackageEntries(entries, REQUIRED_CARD_BOARD_ENTRIES);
@@ -603,6 +619,7 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
     '/renderer/design-tokens.css',
     '/renderer/campus-browser.html',
     '/renderer/campus-browser.js',
+    ...REQUIRED_BROWSER_TOOLBAR_ENTRIES,
     '/renderer/campus-browser.css',
     '/renderer/campus-workspace.html',
     '/renderer/campus-workspace.js',
@@ -681,6 +698,9 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
   const packagedRenderer = extractArchiveFile(archive, 'renderer/app.js').toString('utf8');
   const packagedFeatureHost = extractArchiveFile(archive, 'renderer/features/feature-host/index.mjs')
     .toString('utf8');
+  assertBrowserToolbarPackage({ entries,
+    bootstrap: extractArchiveFile(archive, 'renderer/campus-browser.js').toString('utf8'),
+    html: extractArchiveFile(archive, 'renderer/campus-browser.html').toString('utf8'), host: packagedFeatureHost });
   assertConnectionOverviewNativeFeature(packagedRenderer, packagedFeatureHost);
   const packagedPreload = extractArchiveFile(archive, 'preload.js').toString('utf8');
   const packagedMain = extractArchiveFile(archive, 'main.js').toString('utf8');
@@ -809,9 +829,11 @@ module.exports = {
   TEST_ONLY_ENGINE_MARKER,
   REQUIRED_CONNECTION_OVERVIEW_ENTRIES,
   REQUIRED_CARD_BOARD_ENTRIES,
+  REQUIRED_BROWSER_TOOLBAR_ENTRIES,
   RETIRED_CARD_BOARD_ENTRIES,
   assertCardBoardPackageEntries,
   assertCardBoardNativeImports,
+  assertBrowserToolbarPackage,
   archiveEntryPath,
   assertConnectionOverviewPackageEntries,
   assertConnectionOverviewNativeFeature,

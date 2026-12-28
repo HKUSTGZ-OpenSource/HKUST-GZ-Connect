@@ -1013,7 +1013,7 @@ async function main() {
       browser.open(BLANK_CAMPUS_HOME, 11080, ROUTE_DIRECT));
     browser.window.hide();
     await runStage('toolbar initialization', () =>
-      waitFor(browser.window, '!!window.campusBrowserUI', 'toolbar initialization'));
+      waitFor(browser.window, '!!document.querySelector("#tabs .tab[role=tab]")', 'toolbar initialization'));
     await runStage('initial shortcut hint', () => assertNewTabShortcutHint(browser));
     await runStage('workspace home', () => assertWorkspaceHome(browser));
     await runStage('new-tab native keyboard', async () => {
