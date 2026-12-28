@@ -28,6 +28,23 @@ fn normal_dependencies(laboratory: bool) -> BTreeSet<String> {
 }
 
 #[test]
+fn production_tls_has_one_reviewed_provider() {
+    let production = normal_dependencies(false);
+    for dependency in ["aws-lc-rs", "aws-lc-sys"] {
+        assert!(
+            production.contains(dependency),
+            "TLS provider lost {dependency}"
+        );
+    }
+    // rcgen may use ring to generate ephemeral test certificates; the normal
+    // dependency graph must not select it for any shipped TLS client.
+    assert!(
+        !production.contains("ring"),
+        "production acquired a second TLS provider"
+    );
+}
+
+#[test]
 fn laboratory_dependencies_require_explicit_opt_in() {
     let production = normal_dependencies(false);
     // Default-mode CI has not downloaded optional research crates. Requiring

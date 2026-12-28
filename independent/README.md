@@ -306,6 +306,11 @@ Dependency or compiler upgrades must pass the same fixtures, live public
 metadata comparison, official-package comparison, provenance review, and
 license review before merge.
 
+The Engine and Android use an explicitly selected AWS-LC TLS provider with
+matching locked dependencies. The [provider maintenance contract](../docs/engineering/tls-provider-maintenance.md)
+records the supported API, retained trust policy, native build inputs, complete
+distribution notices and required platform/compatibility checks.
+
 Operational responses to repository deletion, vendor upgrades, certificate
 rotation, cryptographic migration, and full protocol replacement are defined
 in `UPGRADE_PLAYBOOK.md`.

@@ -2,14 +2,14 @@
 //! Only valid self-issued leaves rejected for UnknownIssuer are eligible.
 
 use crate::gateway_connector::GatewayConnectorGeneration;
+use crate::gateway_tls::client_config_builder;
 use crate::{Error, ErrorKind, Result};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::client::{WebPkiServerVerifier, verify_server_name};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::server::ParsedCertificate;
 use rustls::{
-    CertificateError, ClientConfig, ClientConnection, DigitallySignedStruct, RootCertStore,
-    SignatureScheme,
+    CertificateError, ClientConnection, DigitallySignedStruct, RootCertStore, SignatureScheme,
 };
 use sha2::{Digest, Sha256};
 use std::sync::{Arc, Mutex};
@@ -107,7 +107,7 @@ pub(super) fn observe(connector: &GatewayConnectorGeneration, timeout: Duration)
     {
         return Err(failed());
     }
-    let builder = ClientConfig::builder();
+    let builder = client_config_builder().map_err(|_| failed())?;
     let roots = Arc::new(RootCertStore::from_iter(
         webpki_roots::TLS_SERVER_ROOTS.iter().cloned(),
     ));
@@ -162,7 +162,12 @@ mod tests {
             webpki_roots::TLS_SERVER_ROOTS.iter().cloned(),
         ));
         let observer = Observer {
-            verifier: WebPkiServerVerifier::builder(roots).build().unwrap(),
+            verifier: WebPkiServerVerifier::builder_with_provider(
+                roots,
+                crate::gateway_tls::crypto_provider(),
+            )
+            .build()
+            .unwrap(),
             fingerprint: Mutex::new(None),
         };
         let leaf = CertificateDer::from(bytes.as_slice());

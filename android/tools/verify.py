@@ -7,7 +7,7 @@ import struct
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
-from package_contract import ABIS, ANDROID, APP, BUILD, CATALOG, CREST, PACKAGE, require, run, version
+from package_contract import ABIS, ANDROID, APP, BUILD, CATALOG, CREST, NOTICES, PACKAGE, require, run, version
 import network_guide
 
 NATIVES = {f"lib/{abi}/libconnect.so": machine for abi, machine in ABIS.items()}
@@ -91,7 +91,8 @@ def manifest(apk):
 
 def payload(apk):
     expected = {"AndroidManifest.xml", "resources.arsc", "classes.dex", "assets/network-integration.md",
-                "assets/builtin-resources.json", "res/mipmap-nodpi-v4/ic_launcher.png", *NATIVES}
+                "assets/builtin-resources.json", "assets/THIRD_PARTY_NOTICES.txt",
+                "res/mipmap-nodpi-v4/ic_launcher.png", *NATIVES}
     for folder in ("layout", "drawable", "xml"):
         expected.update(f"res/{folder}/{p.name}" for p in (APP / "res" / folder).glob("*.xml"))
     result = {}
@@ -110,6 +111,8 @@ def payload(apk):
                 require(data == CATALOG.read_bytes(), "reviewed catalog mismatch")
             elif name == "assets/network-integration.md":
                 require(data == network_guide.document(), "offline Markdown mismatch")
+            elif name == "assets/THIRD_PARTY_NOTICES.txt":
+                require(data == NOTICES.read_bytes(), "TLS provider notices mismatch")
             elif name.endswith("ic_launcher.png"):
                 require(data == CREST.read_bytes(), "reviewed crest mismatch")
             elif name == "classes.dex":

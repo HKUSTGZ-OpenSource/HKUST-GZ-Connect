@@ -1,5 +1,6 @@
 # ---- secrets / local runtime (never commit) ----
 config.toml
+!/.cargo/config.toml
 runtime.toml
 *.log
 .hkustgzconnect/

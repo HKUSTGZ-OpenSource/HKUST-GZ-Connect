@@ -28,11 +28,15 @@ def checks(unsigned, signed, test_pin):
         for name, value in [
             ("extra", b"fixture"), ("assets/builtin-resources.json", b"{}"),
             ("assets/network-integration.md", b"# Stale guide"),
+            ("assets/THIRD_PARTY_NOTICES.txt", b"incomplete notices"),
+            ("assets/THIRD_PARTY_NOTICES.txt", None),
             ("classes.dex", b"ConnectDeviceTest"), ("lib/x86_64/libconnect.so", b"ELF"),
             ("res/mipmap-nodpi-v4/ic_launcher.png", b"other")]:
             changed = Path(tmp) / "changed.apk"
             with ZipFile(changed, "w") as output:
                 for item in source.namelist():
+                    if name == item and value is None:
+                        continue
                     output.writestr(item, value if name == item else source.read(item))
                 if name == "extra":
                     output.writestr("assets/extra.txt", value)
@@ -48,7 +52,7 @@ def checks(unsigned, signed, test_pin):
                 struct.pack_into("<Q", arm, pos + 48, 4096)
                 break
         rejects(lambda: verify.native(arm, 183), "4 KiB ELF load alignment")
-    print("verified disposable certificate and 10 package rejection cases")
+    print("verified disposable certificate and 12 package rejection cases")
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@
 //! HTTP is allowed only to discover an HTTPS root through bounded redirects.
 
 use crate::gateway_connector::GatewayConnectorGeneration;
+use crate::gateway_tls::client_config;
 use crate::{Error, ErrorKind, Result};
 use reqwest::blocking::Client;
 use reqwest::header::LOCATION;
@@ -91,6 +92,7 @@ pub fn resolve_gateway_locator(value: &str, timeout: Duration) -> Result<String>
         let client = connector
             .apply_to_reqwest_builder(
                 Client::builder()
+                    .use_preconfigured_tls(client_config(connector.origin(), None)?)
                     .redirect(Policy::none())
                     .cookie_store(false)
                     .timeout(remaining),

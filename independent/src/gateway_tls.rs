@@ -8,7 +8,10 @@ use crate::{Error, ErrorKind, Result};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::crypto::{CryptoProvider, verify_tls12_signature, verify_tls13_signature};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
-use rustls::{ClientConfig, DigitallySignedStruct, RootCertStore, SignatureScheme};
+use rustls::{
+    ClientConfig, ConfigBuilder, DigitallySignedStruct, RootCertStore, SignatureScheme,
+    WantsVerifier,
+};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
@@ -95,8 +98,25 @@ impl GatewayTlsTrust {
     }
 }
 
+/// Each TLS entrypoint selects the upstream provider explicitly. Do not install
+/// a process-wide default: dependencies and test features must not choose trust.
+pub(crate) fn crypto_provider() -> Arc<CryptoProvider> {
+    Arc::new(rustls::crypto::aws_lc_rs::default_provider())
+}
+
+pub(crate) fn client_config_builder() -> Result<ConfigBuilder<ClientConfig, WantsVerifier>> {
+    ClientConfig::builder_with_provider(crypto_provider())
+        .with_protocol_versions(&[&rustls::version::TLS13, &rustls::version::TLS12])
+        .map_err(|_| {
+            Error::classified(
+                ErrorKind::Configuration,
+                "cannot configure Gateway TLS provider",
+            )
+        })
+}
+
 pub(crate) fn client_config(origin: &str, trust: Option<&GatewayTlsTrust>) -> Result<ClientConfig> {
-    let builder = ClientConfig::builder();
+    let builder = client_config_builder()?;
     match trust {
         Some(trust) => {
             trust.check_origin(origin)?;
@@ -198,6 +218,98 @@ mod tests {
     use base64::{Engine, engine::general_purpose::STANDARD};
     use serde_json::json;
 
+    fn handshake(
+        client: ClientConfig,
+        server: rustls::ServerConfig,
+        name: &str,
+    ) -> std::result::Result<rustls::ProtocolVersion, rustls::Error> {
+        let mut client = rustls::ClientConnection::new(
+            Arc::new(client),
+            ServerName::try_from(name.to_owned()).unwrap(),
+        )?;
+        let mut server = rustls::ServerConnection::new(Arc::new(server))?;
+        for _ in 0..16 {
+            let mut request = Vec::new();
+            while client.wants_write() {
+                client.write_tls(&mut request).unwrap();
+            }
+            if !request.is_empty() {
+                server.read_tls(&mut request.as_slice()).unwrap();
+                server.process_new_packets()?;
+            }
+            let mut response = Vec::new();
+            while server.wants_write() {
+                server.write_tls(&mut response).unwrap();
+            }
+            if !response.is_empty() {
+                client.read_tls(&mut response.as_slice()).unwrap();
+                client.process_new_packets()?;
+            }
+            if !client.is_handshaking() && !server.is_handshaking() {
+                assert_eq!(client.protocol_version(), server.protocol_version());
+                return Ok(client.protocol_version().unwrap());
+            }
+        }
+        panic!("synthetic TLS handshake exceeded its bounded exchange count");
+    }
+
+    #[test]
+    fn explicit_provider_retains_tls12_tls13_pki_names_and_origin_pins() {
+        let name = "gateway.example.test";
+        let origin = "https://gateway.example.test";
+        // Ephemeral loopback identities remain in memory and are never logged.
+        let identity = rcgen::generate_simple_self_signed(vec![name.into()]).unwrap();
+        let certificate = identity.cert.der().clone();
+        let key = rustls::pki_types::PrivatePkcs8KeyDer::from(identity.signing_key.serialize_der());
+        let fingerprint = hex::encode(Sha256::digest(certificate.as_ref()));
+        let trust = GatewayTlsTrust::new(origin, &fingerprint).unwrap();
+        let wrong_pin = GatewayTlsTrust::new(origin, &"00".repeat(32)).unwrap();
+        let trusted = || {
+            let mut roots = RootCertStore::empty();
+            roots.add(certificate.clone()).unwrap();
+            client_config_builder()
+                .unwrap()
+                .with_root_certificates(roots)
+                .with_no_client_auth()
+        };
+        for version in [&rustls::version::TLS12, &rustls::version::TLS13] {
+            let server = || {
+                rustls::ServerConfig::builder_with_provider(crypto_provider())
+                    .with_protocol_versions(&[version])
+                    .unwrap()
+                    .with_no_client_auth()
+                    .with_single_cert(vec![certificate.clone()], key.clone_key().into())
+                    .unwrap()
+            };
+            assert_eq!(
+                handshake(trusted(), server(), name).unwrap(),
+                version.version
+            );
+            assert_eq!(
+                handshake(client_config(origin, Some(&trust)).unwrap(), server(), name).unwrap(),
+                version.version
+            );
+            assert!(handshake(client_config(origin, None).unwrap(), server(), name).is_err());
+            assert!(handshake(trusted(), server(), "other.example.test").is_err());
+            assert!(
+                handshake(
+                    client_config(origin, Some(&wrong_pin)).unwrap(),
+                    server(),
+                    name
+                )
+                .is_err()
+            );
+            assert!(
+                handshake(
+                    client_config(origin, Some(&trust)).unwrap(),
+                    server(),
+                    "other.example.test"
+                )
+                .is_err()
+            );
+        }
+    }
+
     #[test]
     fn confirmed_self_signed_leaf_rejects_change_wrong_name_expiry_and_malformed_der() {
         // Generated synthetic public certificate; no private key is retained.
@@ -212,7 +324,7 @@ mod tests {
         let verifier = LeafVerifier {
             leaf_sha256: Sha256::digest(&bytes).into(),
             server_name: name.clone(),
-            provider: Arc::clone(ClientConfig::builder().crypto_provider()),
+            provider: crypto_provider(),
         };
         let leaf = CertificateDer::from(bytes.as_slice());
         assert!(
