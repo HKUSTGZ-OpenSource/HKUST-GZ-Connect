@@ -294,4 +294,3 @@ export function create({
 
   return Object.freeze({ open, preview, reset, start, dispose });
 }
-
