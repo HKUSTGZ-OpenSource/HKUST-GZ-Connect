@@ -19,6 +19,18 @@ function evaluate(source, url, host) {
   return context.FindProxyForURL(url, host);
 }
 
+test('public policy exposes the original rule normalizers without publishing rule storage', () => {
+  const policy = require('../../../../lib/routing/policy/domain-route-policy');
+  const privateRules = require('../../../../lib/routing/rules/routing-rule-store');
+  for (const name of ['normalizeRoutingRules', 'normalizeRuleHost', 'normalizeRoutingTarget']) {
+    assert.equal(typeof policy[name], 'function', name);
+    assert.equal(policy[name], privateRules[name], name);
+  }
+  for (const name of ['loadRoutingRules', 'saveRoutingRules', 'fsyncDirectory']) {
+    assert.equal(Object.hasOwn(policy, name), false, name);
+  }
+});
+
 test('normalizes the shared policy without retaining paths, queries, or credentials', () => {
   const policy = normalizeDomainRoutePolicy({
     userRules: [{

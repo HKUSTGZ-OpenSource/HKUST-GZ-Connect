@@ -5,6 +5,17 @@ const test = require('node:test');
 const vm = require('node:vm');
 const { buildPac, normalizeRouteDomains } = require('../../../../lib/routing/pac/pac');
 
+test('public route normalization and the private PAC generator share one original operation', () => {
+  const route = require('../../../../lib/routing/policy/campus-route');
+  const pac = require('../../../../lib/routing/pac/pac');
+  assert.equal(typeof route.normalizeRouteDomains, 'function');
+  assert.equal(route.normalizeRouteDomains, pac.normalizeRouteDomains);
+  assert.equal(route.DEFAULT_ROUTE_DOMAINS, pac.DEFAULT_ROUTE_DOMAINS);
+  assert.equal(route.DEFAULT_ROUTE_DOMAINS, route.SCHOOL_CAMPUS_HOSTS);
+  assert.deepEqual(route.normalizeRouteDomains(['*.EXAMPLE.EDU', '.example.edu', 'bad/path']), ['example.edu']);
+  assert.deepEqual(route.normalizeRouteDomains([], []), []);
+});
+
 test('route domains are normalized, deduplicated, and bounded', () => {
   assert.deepEqual(
     normalizeRouteDomains('*.HKUST-GZ.EDU.CN\n.hkust.edu.hk;bad/domain\nhkust.edu.hk'),

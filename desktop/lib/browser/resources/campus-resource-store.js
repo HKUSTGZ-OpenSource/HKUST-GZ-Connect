@@ -8,7 +8,7 @@ const {
 } = require('../../resources/runtime/campus-resources');
 const { sanitizeCustomResourceUrl } = require('../../resources/schema/campus-resource-contract');
 const { normalizeCampusUrl } = require('../session/campus-browser');
-const { isIsolatedNetworkHost } = require('../../routing/policy/host-safety');
+const { isIsolatedNetworkHost } = require('../../routing/policy/campus-route');
 
 function builtinIdentity(resources) {
   const builtins = (Array.isArray(resources) ? resources : [])

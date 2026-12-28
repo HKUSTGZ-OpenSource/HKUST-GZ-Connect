@@ -6,8 +6,9 @@ const { ROUTE_CAMPUS, ROUTE_DIRECT } = require('../routing/policy/campus-route')
 const {
   normalizeDomainRoutePolicy,
   normalizeResourceRoutes,
+  normalizeRoutingRules,
+  normalizeRuleHost,
 } = require('../routing/policy/domain-route-policy');
-const { normalizeRoutingRules, normalizeRuleHost } = require('../routing/rules/routing-rule-store');
 const {
   normalizeGatewayOrigin,
   validateProfileId,

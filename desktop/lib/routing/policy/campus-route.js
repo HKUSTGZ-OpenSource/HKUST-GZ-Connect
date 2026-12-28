@@ -1,5 +1,8 @@
 'use strict';
 
+const { domainToASCII } = require('url');
+const { isIsolatedNetworkHost, isUnsafeBrowserTargetUrl } = require('./host-safety');
+
 const ROUTE_CAMPUS = 'campus';
 const ROUTE_DIRECT = 'direct';
 const CAMPUS_PARTITION = 'persist:campus-workspace-campus';
@@ -11,6 +14,50 @@ const NEUTRAL_CAMPUS_PARTITION = 'persist:campus-workspace-neutral';
 // while preventing a missing Profile argument from selecting another deployment.
 const DIRECT_PARTNER_HOSTS = Object.freeze([]);
 const SCHOOL_CAMPUS_HOSTS = Object.freeze([]);
+
+// Domain normalization is shared policy. PAC rendering consumes this same
+// operation; reading settings does not need to load the private PAC generator.
+const DEFAULT_ROUTE_DOMAINS = SCHOOL_CAMPUS_HOSTS;
+const MAX_ROUTE_DOMAINS = 64;
+
+function collectRouteDomains(input) {
+  const normalized = [];
+  for (const value of Array.isArray(input) ? input : []) {
+    const candidate = String(value)
+      .trim()
+      .toLowerCase()
+      .replace(/^\*\./, '')
+      .replace(/^\.+|\.+$/g, '');
+    if (!candidate || /[\\/?#:@[\]%]/.test(candidate)) continue;
+    const domain = domainToASCII(candidate);
+    if (!domain
+      || domain.length > 253
+      || domain.split('.').some((label) =>
+        !label
+        || label.length > 63
+        || !/^[a-z0-9-]+$/.test(label)
+        || label.startsWith('-')
+        || label.endsWith('-'))
+      || normalized.includes(domain)) {
+      continue;
+    }
+    normalized.push(domain);
+    if (normalized.length >= MAX_ROUTE_DOMAINS) break;
+  }
+  return normalized;
+}
+
+function normalizeRouteDomains(input, defaultDomains = DEFAULT_ROUTE_DOMAINS) {
+  const values = Array.isArray(input)
+    ? input
+    : typeof input === 'string'
+      ? input.split(/[\s,;]+/)
+      : defaultDomains;
+  const normalized = collectRouteDomains(values);
+  if (normalized.length) return normalized;
+  const fallback = collectRouteDomains(defaultDomains);
+  return fallback;
+}
 
 function validRoute(route) {
   return route === ROUTE_CAMPUS || route === ROUTE_DIRECT;
@@ -59,6 +106,7 @@ function partitionForRoute(route) {
 
 module.exports = {
   CAMPUS_PARTITION,
+  DEFAULT_ROUTE_DOMAINS,
   DIRECT_PARTNER_HOSTS,
   DIRECT_PARTITION,
   NEUTRAL_CAMPUS_PARTITION,
@@ -67,6 +115,9 @@ module.exports = {
   SCHOOL_CAMPUS_HOSTS,
   builtinRouteForHost,
   hostMatches,
+  isIsolatedNetworkHost,
+  isUnsafeBrowserTargetUrl,
+  normalizeRouteDomains,
   partitionForRoute,
   proxyConfigForRoute,
   routeForUrl,
