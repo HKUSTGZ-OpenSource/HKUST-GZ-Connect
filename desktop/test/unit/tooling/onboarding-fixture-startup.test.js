@@ -15,6 +15,7 @@ const {
 const helper = path.resolve(__dirname, '../../../e2e/support/onboarding-fixture-lifecycle.js');
 const preload = path.resolve(__dirname, '../../../e2e/support/onboarding-fixture-preload.cjs');
 const BOOTSTRAP = 'electron/js2c/browser_init';
+const SWITCH_MARKER = `--profile-switch-relaunch=switch-${'a'.repeat(32)}`;
 const executable = process.execPath;
 
 function fixture() {
@@ -44,6 +45,10 @@ for (const [name, argv, engine, entrypoint] of [
   ['Electron browser bootstrap before the stage', [executable, BOOTSTRAP, STAGE],
     { type: 'browser', electron: '43.8.1' }, STAGE],
   ['Electron browser bootstrap before the relaunch directory', [executable, BOOTSTRAP, DESKTOP],
+    { type: 'browser', electron: '43.8.1' }, DESKTOP],
+  ['Electron relaunch bootstrap with its single switch marker', [executable, BOOTSTRAP, DESKTOP, SWITCH_MARKER],
+    { type: 'browser', electron: '43.8.1' }, DESKTOP],
+  ['normalized Electron relaunch with its single switch marker', [executable, DESKTOP, SWITCH_MARKER],
     { type: 'browser', electron: '43.8.1' }, DESKTOP],
 ]) {
   test(`startup registration accepts the observed ${name} argument shape`, async () => {
@@ -78,6 +83,16 @@ for (const [name, argv, engine] of [
   ['a utility process', [executable, STAGE], { type: 'utility', electron: '43.8.1' }],
   ['non-string argument', [executable, STAGE, null], { type: 'browser', electron: '43.8.1' }],
   ['non-array arguments', null, {}],
+  ['Node carrying a switch marker', [executable, DESKTOP, SWITCH_MARKER], {}],
+  ['a bootstrap stage carrying a switch marker', [executable, BOOTSTRAP, STAGE, SWITCH_MARKER], { type: 'browser', electron: '43.8.1' }],
+  ['a normalized stage carrying a switch marker', [executable, STAGE, SWITCH_MARKER], { type: 'browser', electron: '43.8.1' }],
+  ['a different directory carrying a switch marker', [executable, BOOTSTRAP, path.dirname(DESKTOP), SWITCH_MARKER], { type: 'browser', electron: '43.8.1' }],
+  ['duplicate bootstrap switch markers', [executable, BOOTSTRAP, DESKTOP, SWITCH_MARKER, SWITCH_MARKER], { type: 'browser', electron: '43.8.1' }],
+  ['duplicate normalized switch markers', [executable, DESKTOP, SWITCH_MARKER, SWITCH_MARKER], { type: 'browser', electron: '43.8.1' }],
+  ['another argument after the switch marker', [executable, DESKTOP, SWITCH_MARKER, '--unknown'], { type: 'browser', electron: '43.8.1' }],
+  ['an incorrect switch-marker prefix', [executable, DESKTOP, `--other-switch=switch-${'a'.repeat(32)}`], { type: 'browser', electron: '43.8.1' }],
+  ['a malformed switch-marker identity', [executable, DESKTOP, '--profile-switch-relaunch=switch-invalid'], { type: 'browser', electron: '43.8.1' }],
+  ['an uppercase switch-marker identity', [executable, DESKTOP, `--profile-switch-relaunch=switch-${'A'.repeat(32)}`], { type: 'browser', electron: '43.8.1' }],
 ]) {
   test(`startup registration refuses ${name} without publishing ownership`, async () => {
     const f = fixture();

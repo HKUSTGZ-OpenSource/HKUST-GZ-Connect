@@ -264,15 +264,24 @@ function startupEntrypoint() {
   const electronMain = process.type === 'browser' &&
     typeof process.versions.electron === 'string' && process.versions.electron.length > 0;
   if ((!nodeMain && !electronMain) || !Array.isArray(argv) ||
+      argv.length < 2 || argv.length > 4 ||
       argv.some(argument => typeof argument !== 'string') ||
       typeof argv[0] !== 'string' || !path.isAbsolute(argv[0])) {
     throw new Error('Unrecognized onboarding startup argument shape');
   }
   // NODE_OPTIONS runs before Electron removes its internal browser bootstrap.
-  // Accept only that observed shape, or the already normalized Node/Main shape.
-  const entrypoint = electronMain && argv.length === 3 && argv[1] === 'electron/js2c/browser_init'
-    ? argv[2] : argv.length === 2 ? argv[1] : null;
+  // Decode only that observed bootstrap, or the normalized Node/Main shape.
+  const index = electronMain && argv[1] === 'electron/js2c/browser_init' ? 2 : 1;
+  const entrypoint = argv[index];
   if (typeof entrypoint !== 'string' || !path.isAbsolute(entrypoint)) {
+    throw new Error('Unrecognized onboarding startup argument shape');
+  }
+  const trailing = argv.slice(index + 1);
+  // The production unpackaged relaunch uses DESKTOP and one typed switch marker.
+  // It does not grant Node, the stage script or extra flags another entrypoint.
+  if (trailing.length && (!electronMain || trailing.length !== 1 ||
+      fs.realpathSync(entrypoint) !== DESKTOP ||
+      !/^--profile-switch-relaunch=switch-[a-f0-9]{32}$/u.test(trailing[0]))) {
     throw new Error('Unrecognized onboarding startup argument shape');
   }
   return entrypoint;
