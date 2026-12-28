@@ -15,6 +15,7 @@ const css = fs.readFileSync(path.join(rendererDir, 'styles.css'), 'utf8')
   + fs.readFileSync(path.join(rendererDir, 'features/campus-data/view.css'), 'utf8')
   + fs.readFileSync(path.join(rendererDir, 'features/service-workspace/view.css'), 'utf8');
 const appJs = fs.readFileSync(path.join(rendererDir, 'app.js'), 'utf8');
+const shellNavigationJs = fs.readFileSync(path.join(rendererDir, 'features/shell-navigation/index.mjs'), 'utf8');
 const connectionOverviewJs = fs.readFileSync(
   path.join(rendererDir, 'features/connection-overview/index.mjs'), 'utf8',
 );
@@ -133,7 +134,7 @@ test('connection detail rendering belongs to the existing owner while App retain
   assert.doesNotMatch(appJs, /window\.(?:notificationView|notificationDrawer)/u);
   assert.match(appJs, /accountFeature\?\.renderStatus\(s\)/u,
     'App routes status to the account owner');
-  assert.match(appJs, /document\.querySelectorAll\('\.nav'\)\.forEach/u,
+  assert.match(shellNavigationJs, /document\.querySelectorAll\('\.nav'\)\.forEach/u,
     'navigation remains in App');
 });
 
@@ -204,7 +205,8 @@ test('Campus Workspace data modules use isolated state projections without porta
   assert.match(appJs, /serviceWorkspace\?\.setTab\('personal'/u);
   assert.match(categoryStacksJs, /personalCategoryPager/u);
   assert.match(categoryStacksJs, /autoStack:\s*true/u);
-  assert.match(appJs, /window\.addEventListener\('focus'[^]*campusDataFeature\?\.ensureLoaded/u);
+  assert.match(shellNavigationJs, /listen\(target, 'focus'[^]*ensureCampusData\(\)/u);
+  assert.match(appJs, /ensureCampusData: \(\) => campusDataFeature\?\.ensureLoaded\(\)/u);
 });
 
 test('weekly timetable maps Monday through Sunday into bounded two-hour course slots', () => {
@@ -279,7 +281,7 @@ test('control panel has responsive wide and compact layout rules', () => {
   assert.doesNotMatch(css, /data-resource-layout=/u,
     'the retired resource layout modes must not linger in the shell stylesheet');
   assert.match(css, /\.page\[data-page="connect"\][^{]*\{/);
-  assert.match(appJs, /const content = document\.querySelector\('\.content'\)[\s\S]{0,220}content\.scrollTop\s*=\s*0/u);
+  assert.match(shellNavigationJs, /const content = document\.querySelector\('\.content'\)[\s\S]{0,220}content\.scrollTop\s*=\s*0/u);
 });
 
 test('Control Tower distinguishes a committed save from a failed reconnect', () => {
@@ -368,7 +370,8 @@ test('connected status remains static instead of continuously repainting Electro
 
 test('update feedback owns a stable download control and text-only status', () => {
   assert.match(appJs, /rendererFeatures\.mount\('update-notices'/u);
-  assert.match(appJs, /if \(page === 'settings'\) updateNoticesFeature\.runCheck\(false\)/u);
+  assert.match(shellNavigationJs, /if \(page === 'settings'\) checkUpdate\(\)/u);
+  assert.match(appJs, /checkUpdate: \(\) => updateNoticesFeature\.runCheck\(false\)/u);
   assert.match(appJs, /updateNoticesFeature\.renderResult\(s\.update\)/u);
   assert.match(html, /id="updateHint"[^>]*role="status"[^>]*aria-live="polite"/u);
   assert.match(html, /<span id="updateMessage"><\/span>/u);

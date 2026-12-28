@@ -144,6 +144,23 @@ async function run() {
   assert.equal(localization.legacyIntegration,false);
   assert.equal(localization.label,locale === 'zh' ? '校园工作台' : 'Workspace');
   assert.equal(localization.weeklyLabel,locale === 'zh' ? '本周' : 'This week');
+  const navigation = await window.webContents.executeJavaScript(`(async () => {
+    const listeners = await window.api.fixtureOpenSettings();
+    const opened = document.querySelector('.nav.active')?.dataset.page;
+    document.getElementById('openAdvancedSettings').click();
+    const advanced = document.querySelector('.nav.active')?.dataset.page;
+    const focus = document.activeElement?.dataset.page;
+    const toggle = document.querySelector('[data-toggle-section]');
+    const panel = document.querySelector('[data-collapsible="' + toggle.dataset.toggleSection + '"]');
+    const wasHidden = panel.hidden;
+    toggle.click();
+    const expanded = toggle.getAttribute('aria-expanded') === String(!panel.hidden);
+    const changed = panel.hidden !== wasHidden;
+    toggle.click();
+    document.querySelector('.nav[data-page="browser"]').click();
+    return { listeners, opened, advanced, focus, expanded, changed };
+  })()`);
+  assert.deepEqual(navigation, { listeners:1, opened:'settings', advanced:'tower', focus:'tower', expanded:true, changed:true });
   await exerciseAppCardBoard(window);
   const integration = await window.webContents.executeJavaScript(`(async () => {
     document.getElementById('officialFavoriteDialog').close();
@@ -221,9 +238,17 @@ async function run() {
     const activePage = document.querySelector('.nav.active')?.dataset.page;
     document.dispatchEvent(new KeyboardEvent('keydown', {key:'1',ctrlKey:true,cancelable:true}));
     const retiredBoardSubscriptions = await window.api.testEmitCardBoardLayout();
+    const toggle = document.querySelector('[data-toggle-section]');
+    const panel = document.querySelector('[data-collapsible="' + toggle.dataset.toggleSection + '"]');
+    const wasHidden = panel.hidden;
+    document.querySelector('.nav[data-page="connect"]').click();
+    document.getElementById('openAdvancedSettings').click();
+    toggle.click();
+    const openSettingsListeners = await window.api.fixtureOpenSettings();
+    const navigationRetired = document.querySelector('.nav.active')?.dataset.page === activePage && panel.hidden === wasHidden;
     return { calendarEmpty: document.getElementById('scheduleBody').innerHTML === '',
       boardEmpty: ['campusResources','connectCardBoardHost'].every(id => document.getElementById(id).innerHTML === ''),
-      retiredBoardSubscriptions,
+      retiredBoardSubscriptions, openSettingsListeners, navigationRetired,
       usabilityRetired: document.querySelector('.nav.active')?.dataset.page === activePage,
       addWebsiteOpen: document.getElementById('addWebsiteDialog').open,
       addWebsiteDraft: document.getElementById('addWebsiteUrl').value + document.getElementById('addWebsiteName').value,
@@ -250,7 +275,7 @@ async function run() {
       integrationPreview:document.getElementById('integrationPreviewName').textContent };
   })()`);
   assert.deepEqual(retired, { calendarEmpty:true, boardEmpty:true, retiredBoardSubscriptions:0, favoriteOpen:false, authOpen:false,
-    usabilityRetired:true,
+    usabilityRetired:true, openSettingsListeners:0, navigationRetired:true,
     addWebsiteOpen:false, addWebsiteDraft:'',
     certificateOpen:false, certificateMetadata:'',
     routingOpen:false, routingDraft:'', routingMarkup:'', routingListeners:0,
