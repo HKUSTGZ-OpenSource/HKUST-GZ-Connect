@@ -348,7 +348,7 @@ function assertCustomResourceManager({
   if (!String(html).includes('id="manageResources"')) missing.push('manage button');
   if (!String(html).includes('id="addWebsiteDialog"')) missing.push('add website dialog');
   if (!String(html).includes('id="groupDialog"')) missing.push('category dialog');
-  if (!String(renderer).includes('window.addWebsiteDialog.start(')) {
+  if (!String(renderer).includes("rendererFeatures.mount('add-website-dialog',")) {
     missing.push('renderer add-website feature');
   }
   if (!String(renderer).includes("rendererFeatures.mount('category-dialog',")) {
@@ -548,6 +548,8 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
     '/renderer/features/usability/view.css',
     '/renderer/features/proxy-auth-migration/index.mjs',
     '/renderer/features/proxy-auth-migration/view.css',
+    '/renderer/features/add-website-dialog/index.mjs',
+    '/renderer/features/add-website-dialog/view.css',
     '/renderer/campus-service-workspace.js',
     '/renderer/features/browser-data-settings/index.mjs',
     '/renderer/i18n.js',
@@ -580,6 +582,9 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
   }
   if (entries.has('/renderer/proxy-auth-migration.js')) {
     throw new Error('retired proxy authentication migration global entered the package');
+  }
+  if (entries.has('/renderer/add-website-dialog.js')) {
+    throw new Error('retired add website dialog global entered the package');
   }
   if (entries.has('/renderer/notification-view.js') ||
       entries.has('/renderer/notification-drawer.js')) {
