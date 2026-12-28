@@ -6,6 +6,7 @@ import re
 import subprocess
 import time
 import xml.etree.ElementTree as ET
+from startup_observation import StartupObservation
 
 APP = "org.hkustgz.connect"
 TEST = APP + ".tests"
@@ -26,31 +27,48 @@ def shell(*args):
     return adb("shell", *args)
 
 
-def start():
+def start(observation=None):
+    if observation:
+        observation.phase("am_start_requested")
     result = shell("am", "start", "-W", "-n", APP + "/.MainActivity")
+    if observation:
+        observation.am_start(result)
     require("Status: ok" in result, "main activity did not start")
-    wait_for("connection")
+    wait_for("connection", observation=observation)
     total = re.search(r"TotalTime: (\d+)", result)
     return int(total[1]) if total else None
 
 
-def wait_for(identifier, *, system=False, text=None, timeout=25):
+def wait_for(identifier, *, system=False, text=None, timeout=25, observation=None):
     # XML stays transient. Retain only public catalog and guide screenshots.
     deadline = time.monotonic() + timeout
+    if observation:
+        observation.begin_wait(deadline)
     while time.monotonic() < deadline:
+        if observation:
+            observation.poll()
         path = "/data/local/tmp/connect-qa-window.xml"
         try:
             # Activity transitions briefly leave no active accessibility root.
             shell("uiautomator", "dump", path)
             raw = adb("exec-out", "cat", path)
         except subprocess.CalledProcessError:
+            if observation:
+                observation.outcome("command_failed")
             time.sleep(0.3)
             continue
         finally:
             shell("rm", "-f", path)
         start_at, end = raw.find("<?xml"), raw.find("</hierarchy>")
         if start_at >= 0 and end > start_at:
-            tree = ET.fromstring(raw[start_at:end+len("</hierarchy>")])
+            try:
+                tree = ET.fromstring(raw[start_at:end+len("</hierarchy>")])
+            except ET.ParseError:
+                if observation:
+                    observation.outcome("invalid_xml")
+                raise
+            if observation:
+                observation.hierarchy(tree)
             for item in tree.iter("node"):
                 package = item.get("package", "")
                 if package != ("com.android.vpndialogs" if system else APP):
@@ -59,6 +77,8 @@ def wait_for(identifier, *, system=False, text=None, timeout=25):
                 if (item.get("resource-id") == expected and item.get("enabled") == "true"
                         and (text is None or item.get("text") == text)):
                     return item
+        elif observation:
+            observation.outcome("no_xml")
         time.sleep(0.3)
     raise RuntimeError("expected visible control " + identifier + (" in Android VPN dialog" if system else ""))
 
@@ -137,8 +157,20 @@ def run(api, packages, out):
         shell("settings", "put", "global", key, "0")
     shell("input", "keyevent", "KEYCODE_WAKEUP")
     shell("wm", "dismiss-keyguard")
-    require("Success" in adb("install", packages / "prior.apk"), "baseline install failed")
-    start()
+    observation = StartupObservation(out, api, adb)
+    try:
+        observation.phase("after_wake_before_install", power=True)
+        observation.phase("prior_install_requested")
+        require("Success" in adb("install", packages / "prior.apk"), "baseline install failed")
+        observation.phase("prior_installed", power=True)
+        start(observation)
+    except Exception as error:
+        try:
+            observation.finish(error)
+        except (OSError, ValueError, RuntimeError):
+            print("First-start diagnostic receipt unavailable; preserving original failure")
+        raise
+    observation.finish()
     before = shell("dumpsys", "package", APP)
     require("Success" in adb("install", "-r", packages / "app.apk"), "update failed")
     after = shell("dumpsys", "package", APP)
