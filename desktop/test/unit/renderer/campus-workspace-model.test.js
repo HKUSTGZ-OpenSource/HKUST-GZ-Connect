@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const model = require('../../../renderer/campus-workspace-model');
+const model = require('../../../renderer/components/workspace-model/index.mjs');
 
 const resources = [
   { id: 'portal', name: 'Portal', category: 'gateway', favorite: false, lastOpenedAt: null, keywords: [] },

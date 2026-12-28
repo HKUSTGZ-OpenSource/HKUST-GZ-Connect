@@ -46,9 +46,6 @@
       "@binding:tabs",
       "campusBrowserUI"
     ],
-    "renderer/campus-workspace-model.js": [
-      "campusWorkspaceModel"
-    ],
     "renderer/i18n.js": [
       "I18N"
     ]
@@ -87,7 +84,7 @@
       "root": "renderer/features/service-workspace",
       "entrypoint": "renderer/features/service-workspace/index.mjs",
       "exports": ["create", "highlight", "normalized", "scoreEntry", "taskTerms"],
-      "allowedDependencies": []
+      "allowedDependencies": ["workspace-model"]
     },
     {
       "id": "account",
@@ -206,13 +203,20 @@
       "root": "renderer/features/browser-home",
       "entrypoint": "renderer/features/browser-home/index.mjs",
       "exports": ["create"],
-      "allowedDependencies": []
+      "allowedDependencies": ["workspace-model"]
     },
     {
       "id": "card-board",
       "root": "renderer/components/card-board",
       "entrypoint": "renderer/components/card-board/index.mjs",
       "exports": ["createControlBoard", "createBrowserHomeBoard", "siteIcon", "animateSwitch"],
+      "allowedDependencies": ["workspace-model"]
+    },
+    {
+      "id": "workspace-model",
+      "root": "renderer/components/workspace-model",
+      "entrypoint": "renderer/components/workspace-model/index.mjs",
+      "exports": ["TASK_CATEGORIES", "categoryOf", "officialCategories", "personalCategories", "normalizeNavigation", "searchNavigation", "searchResources"],
       "allowedDependencies": []
     }
   ]

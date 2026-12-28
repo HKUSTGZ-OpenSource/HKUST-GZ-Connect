@@ -16,7 +16,7 @@ async function exerciseBrowserHomeAsar({ window, archive, locale }) {
       personal: Boolean(document.querySelector('#workspacePersonalBoardHost .cb-card')),
       catalog: Boolean(document.querySelector('#workspaceCatalogBoardHost .cb-card')),
       retiredLexical: typeof workspaceBoardFeature === 'undefined' && typeof openGroupDialog === 'undefined',
-      retiredBoards: !['campusWorkspaceCardBoard', 'cardBoardController', 'cardBoardModel', 'cardBoardIcons'].some(name => name in window),
+      retiredBoards: !['campusWorkspaceModel', 'campusWorkspaceCardBoard', 'cardBoardController', 'cardBoardModel', 'cardBoardIcons'].some(name => name in window),
       subscriptions: await window.campusWorkspace.testLifecycle(),
     };
     await window.campusWorkspace.testEmitFocus({ target: 'search', query: 'Synthetic Course' });

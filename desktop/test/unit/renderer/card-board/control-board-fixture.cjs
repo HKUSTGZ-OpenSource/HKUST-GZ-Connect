@@ -1,7 +1,7 @@
 'use strict';
 const { harness } = require('../browser-home-fixture.cjs');
 const { createControlBoard } = require('../../../../renderer/components/card-board/index.mjs');
-const workspaceModel = require('../../../../renderer/campus-workspace-model');
+const workspaceModel = require('../../../../renderer/components/workspace-model/index.mjs');
 
 function fixture(overrides = {}) {
   const dom = harness(undefined, {}, { start: false });

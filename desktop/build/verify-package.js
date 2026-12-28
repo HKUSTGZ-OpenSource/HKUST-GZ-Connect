@@ -611,7 +611,7 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
     '/renderer/features/browser-home/mutations.mjs',
     '/renderer/features/browser-home/view.mjs',
     '/renderer/features/browser-home/view.css',
-    '/renderer/campus-workspace-model.js',
+    '/renderer/components/workspace-model/index.mjs',
     '/renderer/campus-workspace.css',
     '/renderer/components/workspace-glass.css',
     '/renderer/styles.css',
@@ -625,6 +625,7 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
   ];
   assertRequiredPackageEntries(entries, requiredEntries);
   assertCardBoardPackageEntries(entries);
+  if (entries.has('/renderer/campus-workspace-model.js')) throw new Error('retired workspace model entered the package');
   assertConnectionOverviewPackageEntries(entries);
   if (entries.has('/lib/resources/presentation/resource-view.js')) {
     throw new Error('retired resource-view helper entered the package');

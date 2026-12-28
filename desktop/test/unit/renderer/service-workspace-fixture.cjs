@@ -1,6 +1,6 @@
 'use strict';
 
-const { searchNavigation } = require('../../../renderer/campus-workspace-model');
+const { searchNavigation } = require('../../../renderer/components/workspace-model/index.mjs');
 const { siteIcon } = require('../../../renderer/components/card-board/card-board-icons.mjs');
 
 function harness(create, overrides = {}, { start = true } = {}) {

@@ -1,9 +1,9 @@
+import * as workspaceModel from '../workspace-model/index.mjs';
 import * as controller from './card-board-controller.mjs';
 
 function create({
   window,
   document,
-  workspaceModel,
   getState,
   getText,
   categoryLabel,
@@ -12,7 +12,7 @@ function create({
   layout = {},
   controller: boardController = controller,
 } = {}) {
-  if (!window || !document || !workspaceModel || !boardController ||
+  if (!window || !document || !boardController ||
       [getState, getText, categoryLabel, mutate, command].some((value) => typeof value !== 'function')) {
     throw new TypeError('Campus Workspace Card Board dependencies are incomplete');
   }

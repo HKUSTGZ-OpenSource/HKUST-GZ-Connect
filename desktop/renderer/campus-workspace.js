@@ -6,7 +6,6 @@ const features = createRendererFeatures({ target: window });
 features.mount('browser-home', {
   window,
   document,
-  workspaceModel: window.campusWorkspaceModel,
   createBoard: createBrowserHomeBoard,
   siteIcon: siteIcon,
   command: (name, payload) => api.command(name, payload),

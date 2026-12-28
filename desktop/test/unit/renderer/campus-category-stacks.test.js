@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { createControlBoard } = require('../../../renderer/components/card-board/index.mjs');
-const categoryStacks = createControlBoard({ window: {}, document: {}, workspaceModel: require('../../../renderer/campus-workspace-model') });
+const categoryStacks = createControlBoard({ window: {}, document: {}, workspaceModel: require('../../../renderer/components/workspace-model/index.mjs') });
 
 test('personal categories project favorites into groups with an ungrouped bucket first', () => {
   const resources = [
@@ -43,7 +43,7 @@ test('the official projection still feeds the pinned Connection copy', () => {
 });
 
 test('pinned categories classify each reviewed site once, independent of category count', () => {
-  const model = require('../../../renderer/campus-workspace-model');
+  const model = require('../../../renderer/components/workspace-model/index.mjs');
   let reads = 0;
   const resources = model.TASK_CATEGORIES.flatMap(({ id }) => ['a', 'b'].map(suffix => Object.freeze({
     id: id + suffix, reviewed: true, builtin: false, get category() { reads += 1; return id; },

@@ -1,9 +1,10 @@
+import * as workspaceModel from '../workspace-model/index.mjs';
 import * as controller from './card-board-controller.mjs';
 import * as cardBoardModel from './card-board-model.mjs';
 
-export function createControlBoard({ window, document, workspaceModel, layout: layoutApi = {},
+export function createControlBoard({ window, document, layout: layoutApi = {},
   onAddSite = null, onRenameCard = null, toast = null, controller: cardBoardController = controller } = {}) {
-  if (!window || !document || !workspaceModel || !cardBoardController?.create) {
+  if (!window || !document || !cardBoardController?.create) {
     throw new TypeError('control board dependencies are incomplete');
   }
   let current = null;
