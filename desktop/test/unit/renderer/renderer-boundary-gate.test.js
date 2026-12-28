@@ -263,9 +263,10 @@ test('mutable member escapes are rejected and migrated DOM/network globals requi
 
 test('static feature ownership includes the bounded host and native entrypoints without retired globals', () => {
   const registry=require('../../../scripts/renderer-feature-registry.json');
-  assert.deepEqual(registry.features.map(({id})=>id).sort(),['add-website-dialog','auth-challenge','browser-data-settings','browser-new-tab-settings','campus-data','category-dialog','certificate-manager','connection-overview','control-tower','feature-host','integration-center','localization','notifications','official-favorites','proxy-auth-migration','update-notices','usability']);
-  assert.deepEqual(registry.features.find(({id})=>id==='feature-host').allowedDependencies,['campus-data','official-favorites','auth-challenge','integration-center','connection-overview','update-notices','notifications','control-tower','browser-new-tab-settings','browser-data-settings','category-dialog','usability','proxy-auth-migration','add-website-dialog','certificate-manager']);
+  assert.deepEqual(registry.features.map(({id})=>id).sort(),['add-website-dialog','auth-challenge','browser-data-settings','browser-new-tab-settings','campus-data','category-dialog','certificate-manager','connection-overview','control-tower','feature-host','integration-center','localization','notifications','official-favorites','proxy-auth-migration','routing-manager','update-notices','usability']);
+  assert.deepEqual(registry.features.find(({id})=>id==='feature-host').allowedDependencies,['campus-data','official-favorites','auth-challenge','integration-center','connection-overview','update-notices','notifications','control-tower','browser-new-tab-settings','browser-data-settings','category-dialog','usability','proxy-auth-migration','add-website-dialog','certificate-manager','routing-manager']);
   assert.equal(Object.hasOwn(registry.legacyGlobals,'renderer/certificate-manager.js'),false);
+  assert.equal(Object.hasOwn(registry.legacyGlobals,'renderer/routing-manager.js'),false);
   assert.equal(Object.hasOwn(registry.legacyGlobals,'renderer/add-website-dialog.js'),false);
   assert.equal(Object.hasOwn(registry.legacyGlobals,'renderer/proxy-auth-migration.js'),false);
   assert.equal(Object.hasOwn(registry.legacyGlobals,'renderer/usability-controller.js'),false);

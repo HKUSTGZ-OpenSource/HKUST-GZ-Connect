@@ -72,4 +72,3 @@ export function routingGroups(rules, translate) {
 }
 
 export function routeStackSlots(width) { return Number(width) >= 440 ? 2 : 1; }
-
