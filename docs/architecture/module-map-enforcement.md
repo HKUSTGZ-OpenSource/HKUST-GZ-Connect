@@ -215,6 +215,16 @@ schema and context files remain private, and there is no new public path or depe
 Identity and actual-graph negative tests retire the two Integration exceptions, reducing the
 inventory and cap from 5 to 3. The complete dependency graph stays acyclic.
 
+## Browser resource editing
+
+`browser/resources/campus-resource-store.js` is the explicit file-level Browser resource-editing
+entrypoint. IPC already consumes all five of its exported operations: canonicalize a resource
+URL, insert/update, delete, hide a reviewed resource, and reorder local resources. This declares
+that existing bounded API without routing it through a session manager, which would create a
+dependency cycle. No source implementation, export, call, persistent value or permission changes.
+Private session, credential-vault and certificate-store files remain private. Entry removal and
+sibling-negative tests retire the sole Browser exception, reducing inventory and cap from 3 to 2.
+
 ## Main zero-exception contract
 
 Main direct imports have a separate zero-private/undeclared-exception rule. The architecture
@@ -280,7 +290,7 @@ dependency enforcement on.
 
 `dependencyEnforcement: inventory-only` is an explicit schema field. The path-coverage checker
 validates referenced module IDs, while the separate architecture ratchet rejects new resolved
-static-JS violations and records 3 legacy exceptions. The Browser route-command change retired
+static-JS violations and records 2 legacy exceptions. The Browser route-command change retired
 one private rule-store edge through the Session entrypoint, reducing the cap from 90 to 89.
 Moving two Persistence consumers off a private profile schema reduced it to 87; the Platform
 public-operation change above retires another 26 without adding a public path or allowed direction.
@@ -293,6 +303,7 @@ credential, journal and implementation boundaries.
 Profile lifecycle entrypoints retire nine more without publishing registry, materializer or
 active-context storage implementation files.
 The existing Integration Center entrypoint retires two private schema/context imports.
+The bounded Browser resource-editing entrypoint retires its sole remaining private edge.
 The checker does not resolve computed `require()`/`import()` targets or Rust visibility and cannot
 prove full cross-module enforcement.
 Do not change the field to claim otherwise. The existing Renderer feature checks cover their

@@ -460,6 +460,34 @@ test('Integration IPC consumes original public runtime operations while schema a
   }
 });
 
+test('Browser publishes its bounded resource-editing contract while session and credential leaves stay private', () => {
+  const root = path.resolve(__dirname, '../../..'), desktop = path.join(root, 'desktop');
+  const source = fs.readFileSync(path.join(root, 'docs/architecture/module-map.yml'), 'utf8');
+  const ipc = 'desktop/lib/ipc/campus-resource-ipc.js';
+  const entry = 'desktop/lib/browser/resources/campus-resource-store.js';
+  assert.deepEqual(moduleImportViolations(source, [[ipc, entry]]), { errors: [], violations: [] });
+  assert.deepEqual(Object.keys(require('../../lib/browser/resources/campus-resource-store')).sort(), [
+    'canonicalCustomResourceUrl', 'deleteCustomResource', 'hideBuiltinResource',
+    'reorderCustomResources', 'upsertCustomResource',
+  ]);
+  const map = parseModuleMap(source);
+  map.modules.find(module => module.id === 'desktop-browser').publicEntrypoints =
+    map.modules.find(module => module.id === 'desktop-browser').publicEntrypoints.filter(file => file !== entry);
+  assert.deepEqual(moduleImportViolations(JSON.stringify(map), [[ipc, entry]]).violations,
+    [`${ipc} -> ${entry} [private-entrypoint]`]);
+  for (const leaf of ['desktop/lib/browser/session/campus-browser.js',
+    'desktop/lib/browser/credentials/campus-credential-vault.js',
+    'desktop/lib/browser/certificates/campus-certificate-trust.js']) {
+    assert.deepEqual(moduleImportViolations(source, [[ipc, leaf]]).violations,
+      [`${ipc} -> ${leaf} [private-entrypoint]`]);
+  }
+  const graph = buildDependencyGraph(filesInScope(collectJavaScriptFiles(desktop), desktop, JAVASCRIPT_SCOPE.PRODUCTION));
+  const imports = [...graph].flatMap(([from, targets]) => targets.map(to =>
+    [from, to].map(file => path.relative(root, file).split(path.sep).join('/'))));
+  assert.deepEqual(moduleImportViolations(source, imports).violations
+    .filter(edge => edge.includes(' -> desktop/lib/browser/')), []);
+});
+
 test('shared schema owners expose data contracts without granting runtime access', () => {
   const root = path.resolve(__dirname, '../../..'), desktop = path.join(root, 'desktop');
   const source = fs.readFileSync(path.join(root, 'docs/architecture/module-map.yml'), 'utf8');
@@ -595,7 +623,7 @@ test('the actual shared i18n file is public for its three existing consumers, no
   assert.equal(moduleImportViolations(JSON.stringify(map), imports).violations.length, 3,
     'removing the declaration must reveal all old edges rather than silently exempting them');
   const debt = JSON.parse(fs.readFileSync(path.join(root, 'desktop/scripts/module-edge-debt.json'), 'utf8'));
-  assert.equal(debt.exceptions.length, 3);
+  assert.equal(debt.exceptions.length, 2);
   assert.equal(debt.exceptions.includes('desktop/lib/browser/session/campus-browser.js -> desktop/lib/routing/rules/routing-rule-store.js [private-entrypoint]'), false);
   assert.ok(debt.exceptions.every(edge => !edge.includes('platform/i18n/i18n.js')));
 });
