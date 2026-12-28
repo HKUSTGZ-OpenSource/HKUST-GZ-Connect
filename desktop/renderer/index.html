@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="design-tokens.css" />
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="features/account/view.css" />
+  <link rel="stylesheet" href="features/service-workspace/view.css" />
   <link rel="stylesheet" href="features/connection-overview/view.css" />
   <link rel="stylesheet" href="features/usability/view.css" />
   <link rel="stylesheet" href="features/proxy-auth-migration/view.css" />
@@ -215,7 +216,7 @@
       </section>
 
       <!-- CAMPUS WORKSPACE -->
-      <section class="page" data-page="browser" data-workspace-surface="control" hidden>
+      <section class="page service-workspace" data-page="browser" data-workspace-surface="control" hidden>
         <header class="ws-header">
           <div class="ws-title">
             <img id="workspaceCrest" class="ws-crest" src="../assets/logo.svg" alt="" aria-hidden="true" hidden />
@@ -646,7 +647,7 @@
     </form>
   </dialog>
 
-  <dialog id="officialCatalogDialog" class="manager-dialog official-catalog-dialog" aria-labelledby="officialCatalogTitle">
+  <dialog id="officialCatalogDialog" class="manager-dialog official-catalog-dialog service-workspace" aria-labelledby="officialCatalogTitle">
     <div class="manager-shell">
       <div class="dialog-head">
         <div>
@@ -785,7 +786,6 @@
   </dialog>
 
   <script type="module" src="i18n.js"></script>
-  <script defer="defer" src="campus-search-presenter.js"></script>
   <script defer="defer" src="campus-workspace-model.js"></script>
   <script defer="defer" src="components/card-board/card-board-model.js"></script>
   <script defer="defer" src="components/card-board/card-board-icons.js"></script>
@@ -795,7 +795,6 @@
   <script defer="defer" src="components/card-board/card-board-motion.js"></script>
   <script defer="defer" src="components/card-board/card-board-controller.js"></script>
   <script defer="defer" src="campus-category-stacks.js"></script>
-  <script defer="defer" src="campus-service-workspace.js"></script>
   <script type="module" src="app.js"></script>
   <p id="cardBoardLiveRegion" class="visually-hidden" aria-live="polite"></p>
 </body>

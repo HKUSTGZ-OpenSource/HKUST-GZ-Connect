@@ -45,6 +45,10 @@ async function run() {
     entry.replaceAll('\\', '/') === '/renderer/school-profile-selector.js'), false);
   assert.equal(asar.listPackage(archive).some(entry =>
     entry.replaceAll('\\', '/') === '/lib/browser/auth/login-flow.js'), false);
+  for (const retired of ['campus-service-workspace.js', 'campus-search-presenter.js']) {
+    assert.equal(asar.listPackage(archive).some(entry =>
+      entry.replaceAll('\\', '/') === '/renderer/' + retired), false);
+  }
   await app.whenReady();
   for (const locale of ['zh','en']) {
   process.env.HKUSTGZ_E2E_LOCALE = locale;
@@ -97,6 +101,7 @@ async function run() {
       legacyRouting: Object.hasOwn(window, 'routingManager'),
       legacySchool: Object.hasOwn(window, 'schoolProfileSelector') || Object.hasOwn(window, 'schoolProfileSelectorFeature'),
       legacyLogin: Object.hasOwn(window, 'loginFlow'),
+      legacyService: Object.hasOwn(window, 'campusServiceWorkspace') || Object.hasOwn(window, 'campusSearchPresenter'),
       authOpen, inputCleared, authClosed, responseCount:submitted.responseCount,
       initialAuthOpen, initialAuthDescription, initialIntegrationRows,
       favoriteChooser: chooser.open,
@@ -108,7 +113,7 @@ async function run() {
     legacyUsability: false, usabilityActive: true,
     legacyProxyAuth: false,
     legacyAddWebsite: false,
-    legacyCertificate: false, legacyRouting: false, legacySchool: false, legacyLogin: false,
+    legacyCertificate: false, legacyRouting: false, legacySchool: false, legacyLogin: false, legacyService: false,
     authOpen:true, inputCleared:true, authClosed:true, responseCount:1,
     initialAuthOpen:true, initialIntegrationRows:2, initialAuthDescription:locale === 'zh'
       ? '网关要求一次性验证码。请输入当前验证响应。'
@@ -171,6 +176,10 @@ async function run() {
   assert.equal(integration.rows,2); assert.equal(integration.installButtons,0);
   assert.match(integration.status,/已复制|copied/i); assert.match(integration.summary,/512/);
   const retired = await window.webContents.executeJavaScript(`(async () => {
+    document.getElementById('resourceSearch').value = 'HPC2';
+    document.getElementById('resourceSearch').dispatchEvent(new Event('input'));
+    document.querySelector('[data-official-more="apps"]').click();
+    if (!document.getElementById('officialCatalogDialog').open) throw new Error('service catalog did not load from ASAR');
     document.querySelector('[data-integration-adapter="clash_mihomo_yaml"] [data-integration-action="copy"]').click();
     const integrationDeadline=Date.now()+5000;
     while(!document.getElementById('integrationDialog').open && Date.now()<integrationDeadline) await new Promise(resolve=>setTimeout(resolve,20));
@@ -211,6 +220,9 @@ async function run() {
       schoolGateway: document.getElementById('customGatewayOrigin').value,
       schoolLoginDisabled: ['lgUser', 'lgPass', 'lgBtn'].every(id => document.getElementById(id).disabled),
       accountDraft: document.getElementById('lgUser').value + document.getElementById('lgPass').value,
+      serviceSearchDraft: document.getElementById('resourceSearch').value,
+      serviceCatalogOpen: document.getElementById('officialCatalogDialog').open,
+      serviceMarkup: document.getElementById('officialMainDeck').innerHTML + document.getElementById('searchResults').innerHTML + document.getElementById('officialCatalogList').innerHTML,
       certificateOpen: document.getElementById('certificatePinsDialog').open,
       certificateMetadata: document.getElementById('certificatePinList').innerHTML,
       favoriteOpen: document.getElementById('officialFavoriteDialog').open,
@@ -228,6 +240,7 @@ async function run() {
     certificateOpen:false, certificateMetadata:'',
     routingOpen:false, routingDraft:'', routingMarkup:'', routingListeners:0,
     schoolOptions:0, schoolGateway:'', schoolLoginDisabled:true, accountDraft:'',
+    serviceSearchDraft:'', serviceCatalogOpen:false, serviceMarkup:'',
     authEmpty:true, authDisabled:true, authListeners:0, legacyAuth:false,
     integrationOpen:false,integrationRows:0,integrationPreview:'' },
     'the registered owners retire their DOM and dialog on pagehide');

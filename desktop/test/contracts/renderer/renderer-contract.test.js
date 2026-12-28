@@ -12,7 +12,8 @@ const scriptEntries = parseScriptEntries(html,'renderer/index.html');
 const scriptIndex = file => scriptEntries.findIndex(entry =>
   entry.file === path.posix.normalize(path.posix.join('renderer',file)));
 const css = fs.readFileSync(path.join(rendererDir, 'styles.css'), 'utf8')
-  + fs.readFileSync(path.join(rendererDir, 'features/campus-data/view.css'), 'utf8');
+  + fs.readFileSync(path.join(rendererDir, 'features/campus-data/view.css'), 'utf8')
+  + fs.readFileSync(path.join(rendererDir, 'features/service-workspace/view.css'), 'utf8');
 const appJs = fs.readFileSync(path.join(rendererDir, 'app.js'), 'utf8');
 const connectionOverviewJs = fs.readFileSync(
   path.join(rendererDir, 'features/connection-overview/index.mjs'), 'utf8',
@@ -22,7 +23,8 @@ const updateNoticesJs = fs.readFileSync(
 );
 const accountJs = fs.readFileSync(path.join(rendererDir, 'features/account/index.mjs'), 'utf8');
 const categoryStacksJs = fs.readFileSync(path.join(rendererDir, 'campus-category-stacks.js'), 'utf8');
-const serviceWorkspaceJs = fs.readFileSync(path.join(rendererDir, 'campus-service-workspace.js'), 'utf8');
+const serviceWorkspaceJs = fs.readFileSync(path.join(rendererDir, 'features/service-workspace/index.mjs'), 'utf8')
+  + fs.readFileSync(path.join(rendererDir, 'features/service-workspace/view.mjs'), 'utf8');
 const campusDataModulesJs = fs.readFileSync(path.join(rendererDir, 'features/campus-data/controller.mjs'), 'utf8')
   + fs.readFileSync(path.join(rendererDir, 'features/campus-data/calendar-view.mjs'), 'utf8');
 const campusDataModules = require(path.join(rendererDir, 'features/campus-data/index.mjs'));
@@ -261,10 +263,10 @@ test('personal categories drive the card board with ID-only resource actions', (
   assert.equal(scriptIndex('group-dialog.js'), -1);
   assert.ok(appJs.includes("rendererFeatures.mount('category-dialog',"));
   assert.doesNotMatch(appJs, /window[.]categoryGroupDialog/u);
-  const serviceWorkspaceScript = scriptIndex('campus-service-workspace.js');
-  const appScript = scriptIndex('app.js');
-  assert.ok(serviceWorkspaceScript > 0 && serviceWorkspaceScript < appScript,
-    'the service workspace modules must load before the shell composition');
+  assert.equal(scriptIndex('campus-service-workspace.js'), -1);
+  assert.equal(scriptIndex('campus-search-presenter.js'), -1);
+  assert.match(appJs, /rendererFeatures[.]mount\('service-workspace',/u);
+  assert.doesNotMatch(appJs, /window[.](?:campusServiceWorkspace|campusSearchPresenter)/u);
 });
 
 test('control panel has responsive wide and compact layout rules', () => {

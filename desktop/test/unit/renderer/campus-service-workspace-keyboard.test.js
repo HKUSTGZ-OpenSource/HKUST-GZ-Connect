@@ -1,51 +1,10 @@
 'use strict';
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { create } = require('../../../renderer/campus-service-workspace');
+const { create } = require('../../../renderer/features/service-workspace/index.mjs');
 
-function harness(overrides = {}) {
-  const nodes = new Map();
-  const doc = { documentElement: { lang: 'en' }, activeElement: null,
-    defaultView: { matchMedia: () => ({ matches: true }) } };
-  function element(id = '') {
-    const attributes = new Map();
-    return { id, hidden: false, value: '', dataset: {}, tabIndex: -1, scrollTop: 0,
-      handlers: new Map(), classList: { add() {}, remove() {} },
-      addEventListener(name, handler) { this.handlers.set(name, handler); },
-      setAttribute(name, value) { attributes.set(name, value); },
-      getAttribute(name) { return attributes.get(name); },
-      replaceChildren(...children) { this.children = children; },
-      querySelector() { return null; },
-      focus() { doc.activeElement = this; }, blur() { doc.activeElement = null; },
-    };
-  }
-  doc.getElementById = id => {
-    if (!nodes.has(id)) nodes.set(id, element(id));
-    return nodes.get(id);
-  };
-  doc.createElement = () => element();
-  const tablist = element('tablist'), content = element('content');
-  doc.querySelector = selector => selector === '.ws-tabs' ? tablist : selector === '.content' ? content : null;
-  const $ = doc.getElementById;
-  const chip = element('official-chip');
-  $('serviceOfficialView').querySelector = selector => selector === '.chip' ? chip : null;
-  $('servicePersonalView').querySelector = selector => selector === '.pbtn' ? $('createCategory') : null;
-  const noop = () => {};
-  const feature = create({ document: doc, translate: key => key, escapeHtml: String,
-    getServiceDesk: () => ({ applications: [], serviceItems: [], applicationGroups: [], serviceGroups: [] }),
-    getPersonalCategories: () => [], openEntryUrl: noop, openDeepLink: noop, isEntryFavorite: () => false,
-    onFavoriteEntry: noop, onCreateCategory: noop, onToggleOrganize: noop, focusPersonalCard: noop,
-    ...overrides,
-  });
-  const tabs = { official: $('serviceTabOfficial'), personal: $('serviceTabPersonal') };
-  feature.start();
-  return { feature, doc, $, tabs, chip, content,
-    key(key, target = doc.activeElement) {
-      let prevented = false;
-      tablist.handlers.get('keydown')({ key, target, preventDefault() { prevented = true; } });
-      return prevented;
-    } };
-}
+const { harness: createHarness } = require('./service-workspace-fixture.cjs');
+const harness = overrides => createHarness(create, overrides);
 
 function assertSelection(h, expected) {
   assert.equal(h.feature.activeTab(), expected);

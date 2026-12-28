@@ -263,11 +263,13 @@ test('mutable member escapes are rejected and migrated DOM/network globals requi
 
 test('static feature ownership includes the bounded host and native entrypoints without retired globals', () => {
   const registry=require('../../../scripts/renderer-feature-registry.json');
-  assert.deepEqual(registry.features.map(({id})=>id).sort(),['account','add-website-dialog','auth-challenge','browser-data-settings','browser-new-tab-settings','campus-data','category-dialog','certificate-manager','connection-overview','control-tower','feature-host','integration-center','localization','notifications','official-favorites','proxy-auth-migration','routing-manager','school-selector','update-notices','usability']);
-  assert.deepEqual(registry.features.find(({id})=>id==='feature-host').allowedDependencies,['campus-data','official-favorites','auth-challenge','integration-center','connection-overview','update-notices','notifications','control-tower','browser-new-tab-settings','browser-data-settings','category-dialog','usability','proxy-auth-migration','add-website-dialog','certificate-manager','routing-manager','school-selector','account']);
+  assert.deepEqual(registry.features.map(({id})=>id).sort(),['account','add-website-dialog','auth-challenge','browser-data-settings','browser-new-tab-settings','campus-data','category-dialog','certificate-manager','connection-overview','control-tower','feature-host','integration-center','localization','notifications','official-favorites','proxy-auth-migration','routing-manager','school-selector','service-workspace','update-notices','usability']);
+  assert.deepEqual(registry.features.find(({id})=>id==='feature-host').allowedDependencies,['campus-data','official-favorites','auth-challenge','integration-center','connection-overview','update-notices','notifications','control-tower','browser-new-tab-settings','browser-data-settings','category-dialog','usability','proxy-auth-migration','add-website-dialog','certificate-manager','routing-manager','school-selector','account','service-workspace']);
   assert.equal(Object.hasOwn(registry.legacyGlobals,'renderer/certificate-manager.js'),false);
   assert.equal(Object.hasOwn(registry.legacyGlobals,'renderer/routing-manager.js'),false);
   assert.equal(Object.hasOwn(registry.legacyGlobals,'renderer/school-profile-selector.js'),false);
+  assert.equal(Object.hasOwn(registry.legacyGlobals,'renderer/campus-service-workspace.js'),false);
+  assert.equal(Object.hasOwn(registry.legacyGlobals,'renderer/campus-search-presenter.js'),false);
   assert.equal(Object.hasOwn(registry.legacyGlobals,'lib/browser/auth/login-flow.js'),false);
   assert.equal(Object.hasOwn(registry.legacyGlobals,'renderer/add-website-dialog.js'),false);
   assert.equal(Object.hasOwn(registry.legacyGlobals,'renderer/proxy-auth-migration.js'),false);

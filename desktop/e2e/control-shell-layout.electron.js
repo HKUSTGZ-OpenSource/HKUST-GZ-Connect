@@ -620,6 +620,13 @@ async function exerciseOfficialFavorite(window) {
       rows: document.querySelectorAll('#officialCatalogList .orow').length,
       stackedCards: document.querySelectorAll('#officialCatalogDialog .ocard').length,
     };
+    const oldClose = new Promise(resolve => expanded.addEventListener('close', resolve, { once: true }));
+    expanded.close();
+    document.querySelector('[data-official-more="desk"]').click();
+    await oldClose;
+    const chip = [...document.querySelectorAll('#officialCatalogChips .chip')].find(node => node.getAttribute('aria-pressed') !== 'true');
+    chip.click();
+    const reopenedCatalog = { open: expanded.open, selectionUpdated: chip.getAttribute('aria-pressed') === 'true' };
     expanded.close();
     const star = document.querySelector('#appsList [data-favorite-entry]');
     const entryId = star?.dataset.favoriteEntry || null;
@@ -647,7 +654,7 @@ async function exerciseOfficialFavorite(window) {
     document.getElementById('serviceTabOfficial').click();
     await new Promise((resolve) => requestAnimationFrame(resolve));
     return {
-      expandedState,
+      expandedState, reopenedCatalog,
       favoriteDialogOpened: !!entryId,
       existingOption,
       newGroupVisible,
@@ -1056,6 +1063,8 @@ async function main() {
       'expanded services must use the same outlined symbols as the compact list');
     assert.equal(favorite.expandedState.stackedCards, 0,
       'the fully expanded official list must be flat rather than stacked');
+    assert.deepEqual(favorite.reopenedCatalog, { open: true, selectionUpdated: true },
+      'an earlier native close event must not retire the reopened catalog selection');
     assert.equal(favorite.favoriteDialogOpened, true, 'the favorite star did not open its category chooser');
     assert.equal(favorite.existingOption, true, 'existing categories are missing from the favorite chooser');
     assert.equal(favorite.newGroupVisible, true, 'the new-category field did not appear');

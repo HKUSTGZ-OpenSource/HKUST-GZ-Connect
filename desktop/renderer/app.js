@@ -352,7 +352,7 @@ favoriteDialogFeature = rendererFeatures.mount('official-favorites', {
   onSaved: ({ groupId }) => { serviceWorkspace?.setTab('personal', { focus: false }); requestAnimationFrame(() => window.campusCategoryStacks.focusCard(groupId ? 'user-collection' : 'system-widget', groupId || 'ungrouped-favorites')); },
   toast: (message, tone) => usabilityFeature?.toast(message, tone),
 });
-serviceWorkspace = window.campusServiceWorkspace.create({
+serviceWorkspace = rendererFeatures.mount('service-workspace', {
   document,
   translate: (key, vars) => t(key, vars),
   escapeHtml: esc,
@@ -365,8 +365,10 @@ serviceWorkspace = window.campusServiceWorkspace.create({
   onCreateCategory: () => groupDialogFeature.open(),
   onToggleOrganize: () => window.campusCategoryStacks.toggleEdit(),
   focusPersonalCard: window.campusCategoryStacks.focusCard,
+  searchNavigation: window.campusWorkspaceModel.searchNavigation,
+  siteIcon: window.cardBoardIcons.siteIcon,
+  animateSwitch: window.cardBoardMotion.animateSwitch,
 });
-serviceWorkspace.start();
 campusDataFeature = rendererFeatures.mount('campus-data', {
   document,
   api: window.api,
