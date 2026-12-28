@@ -14,8 +14,10 @@
     categoryLabel,
     mutate,
     command,
+    layout = {},
+    controller: boardController = controller,
   } = {}) {
-    if (!window || !document || !workspaceModel || !controller ||
+    if (!window || !document || !workspaceModel || !boardController ||
         [getState, getText, categoryLabel, mutate, command].some((value) => typeof value !== 'function')) {
       throw new TypeError('Campus Workspace Card Board dependencies are incomplete');
     }
@@ -28,23 +30,26 @@
     let currentPrimaryView = 'workspace';
     let projected = null;
     let scope = {};
+    let disposed = false;
+    const cleanups = [];
 
     function adapter() {
-      if (![window.campusWorkspace?.getLayout, window.campusWorkspace?.commitLayout, window.campusWorkspace?.resetLayout]
-        .every((method) => typeof method === 'function')) return null;
+      if (![layout.get, layout.commit, layout.reset].every(method => typeof method === 'function')) return null;
       return Object.freeze({
-        get: () => window.campusWorkspace.getLayout(),
-        commit: (payload) => window.campusWorkspace.commitLayout(payload),
-        reset: (payload) => window.campusWorkspace.resetLayout(payload),
+        get: () => disposed ? null : layout.get(),
+        commit: payload => disposed ? null : layout.commit(payload),
+        reset: payload => disposed ? null : layout.reset(payload),
       });
     }
 
     function syncDocument(nextDocument, source) {
+      if (disposed) return;
       if (source !== 'browser-catalog') catalogBoard.setDocument(nextDocument);
       if (source !== 'browser-personal') personalBoard.setDocument(nextDocument);
     }
 
     function syncEditState(editing) {
+      if (disposed) return;
       const text = getText();
       byId('openManage').textContent = editing ? text.save : text.manage;
       byId('openManage').setAttribute('aria-pressed', String(editing));
@@ -52,7 +57,7 @@
     }
 
     function ensure() {
-      if (catalogBoard) return;
+      if (disposed || catalogBoard) return;
       const shared = {
         adapter: adapter(),
         layout: {},
@@ -69,28 +74,32 @@
         onDocument: syncDocument,
         onEditingChange: syncEditState,
       };
-      catalogBoard = controller.create({
+      catalogBoard = boardController.create({
         ...shared,
         container: byId('workspaceCatalogBoardHost'),
         toolbar: byId('workspaceCatalogEditToolbar'),
         boardId: 'browser-catalog',
       });
-      personalBoard = controller.create({
+      personalBoard = boardController.create({
         ...shared,
         container: byId('workspacePersonalBoardHost'),
         toolbar: byId('workspacePersonalEditToolbar'),
         boardId: 'browser-personal',
       });
       for (const host of [byId('workspaceCatalogBoardHost'), byId('workspacePersonalBoardHost')]) {
-        host.addEventListener('click', (event) => {
+        const handler = (event) => {
+          if (disposed) return;
           const resourceId = event.target.closest('[data-card-resource-id]')?.dataset.cardResourceId;
           const action = event.target.closest('[data-resource-action]')?.dataset.resourceAction;
           if (!resourceId || !action) return;
           if (action === 'open') command('open-resource', { resourceId });
           else if (action === 'favorite') void mutate('toggle-favorite', { resourceId });
-        });
+        };
+        host.addEventListener('click', handler);
+        cleanups.push(() => host.removeEventListener('click', handler));
       }
-      window.campusWorkspace?.onLayoutChanged?.(syncDocument);
+      const unsubscribe = layout.onChanged?.(syncDocument);
+      if (typeof unsubscribe === 'function') cleanups.push(unsubscribe);
     }
 
     function active(primaryView = currentPrimaryView) {
@@ -98,6 +107,7 @@
     }
 
     function syncData() {
+      if (disposed) return;
       const state = getState();
       if (!state || projected === state) return;
       // A page belongs to its own Workspace. Also retire projections if the
@@ -113,6 +123,7 @@
     }
 
     function render(primaryView) {
+      if (disposed) return false;
       currentPrimaryView = primaryView;
       ensure();
       syncData();
@@ -125,20 +136,36 @@
     }
 
     async function reload(options) {
+      if (disposed) return null;
       ensure();
       syncData();
       if (catalogBoard.isEditing() || personalBoard.isEditing()) return null;
-      return catalogBoard.load(options);
+      const result = await catalogBoard.load(options);
+      return disposed ? null : result;
     }
 
     return Object.freeze({
-      active,
-      enterEdit() { ensure(); active()?.enterEdit(); },
-      focusPersonalCollection(groupId) { ensure(); return personalBoard.focusCard('user-collection', groupId); },
+      active: primaryView => disposed ? null : active(primaryView),
+      enterEdit() { if (disposed) return false; ensure(); active()?.enterEdit(); },
+      focusPersonalCollection(groupId) { if (disposed) return false; ensure(); return personalBoard.focusCard('user-collection', groupId); },
       isEditing: () => catalogBoard?.isEditing() || personalBoard?.isEditing() || false,
       reload,
       render,
-      toggleEdit() { ensure(); return active()?.toggleEdit(); },
+      dispose() {
+        if (disposed) return false;
+        disposed = true;
+        const errors = [], clean = callback => { try { callback(); } catch (error) { errors.push(error); } };
+        for (const cleanup of cleanups.splice(0).reverse()) clean(cleanup);
+        clean(() => catalogBoard?.destroy());
+        clean(() => personalBoard?.destroy());
+        for (const id of ['workspaceCatalogBoardHost', 'workspacePersonalBoardHost', 'workspaceCatalogEditToolbar', 'workspacePersonalEditToolbar']) {
+          clean(() => byId(id).replaceChildren());
+        }
+        projected = null; scope = {};
+        if (errors.length) throw new AggregateError(errors, 'browser home board cleanup failed');
+        return true;
+      },
+      toggleEdit() { if (disposed) return false; ensure(); return active()?.toggleEdit(); },
     });
   }
 

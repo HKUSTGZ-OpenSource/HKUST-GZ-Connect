@@ -18,6 +18,7 @@ import { create as createRoutingManager } from '../routing-manager/index.mjs';
 import { create as createSchoolSelector } from '../school-selector/index.mjs';
 import { create as createAccount } from '../account/index.mjs';
 import { create as createServiceWorkspace } from '../service-workspace/index.mjs';
+import { create as createBrowserHome } from '../browser-home/index.mjs';
 
 // Only owners with an explicit start/dispose contract belong in this catalog.
 export const FEATURE_DEFINITIONS = Object.freeze([
@@ -40,6 +41,7 @@ export const FEATURE_DEFINITIONS = Object.freeze([
   Object.freeze({ id: 'school-selector', create: createSchoolSelector }),
   Object.freeze({ id: 'account', create: createAccount }),
   Object.freeze({ id: 'service-workspace', create: createServiceWorkspace }),
+  Object.freeze({ id: 'browser-home', create: createBrowserHome }),
 ]);
 
 export function createRendererFeatures({ target } = {}) {

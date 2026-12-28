@@ -1,63 +1,14 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
-const vm = require('node:vm');
 const { pathToFileURL } = require('node:url');
 const renderer = path.join(__dirname, '../../../../renderer');
 const boardModel = require('../../../../renderer/components/card-board/card-board-model');
 const boardView = require('../../../../renderer/components/card-board/card-board-view');
 const { localeStrings } = require('../../../../renderer/components/card-board/card-board-controller');
-
-function harness(request) {
-  const nodes = new Map(), boards = [];
-  const node = id => {
-    if (!nodes.has(id)) nodes.set(id, {
-      dataset: {}, classList: { add() {}, toggle() {} }, addEventListener() {},
-      setAttribute() {}, replaceChildren() {}, prepend() {}, closest() { return this; },
-      querySelector(selector) {
-        return id === 'groupDialog' && selector === 'form' ? node('groupDialog form') : null;
-      },
-    });
-    return nodes.get(id);
-  };
-  const document = {
-    documentElement: {}, getElementById: node, querySelector: node,
-    querySelectorAll: () => [], createElement: () => node(Symbol()), addEventListener() {},
-  };
-  let receiveState;
-  const window = {
-    campusWorkspaceModel: require('../../../../renderer/campus-workspace-model'),
-    cardBoardModel: boardModel,
-    cardBoardController: { create(options) {
-      const board = { options, categories: [] };
-      boards.push(board);
-      return {
-        setData({ categories }) { board.categories = categories; },
-        isEditing: () => false, load: async () => null,
-      };
-    } },
-    campusWorkspace: { request, onState(fn) { receiveState = fn; }, onFocus() {}, command: () => true },
-    addEventListener() {},
-  };
-  const context = vm.createContext({
-    window, self: window, document, innerWidth: 1040,
-    ResizeObserver: class { observe() {} },
-  });
-  for (const file of ['components/card-board/campus-workspace-board.js', 'campus-workspace.js']) {
-    vm.runInContext(fs.readFileSync(path.join(renderer, file), 'utf8'), context, { filename: file });
-  }
-  const resources = [
-    { id: 'synthetic-course', name: 'Synthetic Course', category: 'courses', route: 'campus', builtin: true, favorite: true, lastOpenedAt: null },
-    { id: 'synthetic-tool', name: 'Synthetic Tool', category: 'tools', route: 'direct', builtin: true, favorite: false, lastOpenedAt: null },
-  ];
-  return { document, boards, mutate: context.mutate, repaint(locale, sites = resources) {
-    receiveState({ locale, schoolName: 'Synthetic School', resources: sites,
-      groups: [{ id: 'group_abcdefghijkl', name: 'Synthetic category', resourceIds: ['synthetic-course'] }] });
-  } };
-}
+const { harness } = require('../browser-home-fixture.cjs');
 
 test('only simultaneous favorite requests for the same site share a promise', async () => {
   const calls = [];

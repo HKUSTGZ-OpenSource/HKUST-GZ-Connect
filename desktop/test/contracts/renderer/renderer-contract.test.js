@@ -307,9 +307,10 @@ test('Campus Browser chrome keeps the minimum task set and exposes app settings'
 
 test('Campus Workspace is a real local renderer with ID-only actions and modular portal surfaces', () => {
   const workspaceHtml = fs.readFileSync(path.join(rendererDir, 'campus-workspace.html'), 'utf8');
-  const workspaceJs = fs.readFileSync(path.join(rendererDir, 'campus-workspace.js'), 'utf8');
+  const workspaceBootstrap = fs.readFileSync(path.join(rendererDir, 'campus-workspace.js'), 'utf8');
+  const workspaceJs = ['index.mjs', 'view.mjs', 'mutations.mjs'].map(name => fs.readFileSync(path.join(rendererDir, 'features/browser-home', name), 'utf8')).join('\n');
   const workspaceModel = fs.readFileSync(path.join(rendererDir, 'campus-workspace-model.js'), 'utf8');
-  const workspaceCss = fs.readFileSync(path.join(rendererDir, 'campus-workspace.css'), 'utf8');
+  const workspaceCss = ['campus-workspace.css', 'features/browser-home/view.css'].map(name => fs.readFileSync(path.join(rendererDir, name), 'utf8')).join('\n');
   for (const id of [
     'homeScreen', 'servicePanel', 'primaryTabs', 'primaryWorkspace',
     'primaryRecent', 'primaryCatalog', 'quickCreateGroup',
@@ -330,7 +331,9 @@ test('Campus Workspace is a real local renderer with ID-only actions and modular
   assert.match(workspaceModel, /TASK_CATEGORIES[\s\S]*id:\s*'courses'[\s\S]*categoryOf/u);
   assert.match(workspaceJs, /command\('open-resource',\s*\{\s*resourceId:/u);
   assert.match(workspaceJs, /mutate\('toggle-favorite',\s*\{\s*resourceId:/u);
-  assert.match(workspaceJs, /campusWorkspace\?\.request\(name, payload\)/u);
+  assert.match(workspaceBootstrap, /request: \(name, payload\) => api\.request\(name, payload\)/u);
+  assert.match(workspaceJs, /await request\(name, payload\)/u);
+  assert.match(workspaceBootstrap, /features\.mount\('browser-home'/u);
   assert.match(workspaceJs, /workspaceMutationFeedback[\s\S]*role', 'alert'/u);
   assert.match(workspaceJs, /command\('focus-address'\)/u);
   assert.match(workspaceJs, /workspaceBoardFeature\.toggleEdit\(\)/u);

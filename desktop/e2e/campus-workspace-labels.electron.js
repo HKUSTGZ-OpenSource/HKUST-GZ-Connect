@@ -69,7 +69,7 @@ async function main() {
   const repaint = async () => {
     controller.sendState(window.webContents);
     await wait();
-    await run('workspaceBoardFeature.reload({ ifNeeded: true })');
+    await run('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
   };
   const key = async keyCode => {
     window.focus(); window.webContents.focus();

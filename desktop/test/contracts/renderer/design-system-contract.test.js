@@ -15,7 +15,7 @@ const routingCss = fs.readFileSync(path.join(renderer, 'features', 'routing-mana
 const serviceWorkspaceCss = fs.readFileSync(path.join(renderer, 'features', 'service-workspace', 'view.css'), 'utf8');
 const cardBoardCss = fs.readFileSync(path.join(renderer, 'components', 'card-board', 'card-board.css'), 'utf8');
 const browserCss = fs.readFileSync(path.join(renderer, 'campus-browser.css'), 'utf8');
-const workspaceCss = fs.readFileSync(path.join(renderer, 'campus-workspace.css'), 'utf8');
+const workspaceCss = ['campus-workspace.css', 'features/browser-home/view.css'].map(name => fs.readFileSync(path.join(renderer, name), 'utf8')).join('\n');
 
 function relativeLuminance(hex) {
   const channels = hex.match(/[0-9a-f]{2}/giu).map((part) => Number.parseInt(part, 16) / 255)

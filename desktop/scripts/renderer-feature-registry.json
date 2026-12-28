@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "bootstraps": ["renderer/app.js"],
+  "bootstraps": ["renderer/app.js", "renderer/campus-workspace.js"],
   "legacyGlobals": {
     "renderer/campus-browser.js": [
       "@binding:address",
@@ -51,43 +51,6 @@
     ],
     "renderer/campus-workspace-model.js": [
       "campusWorkspaceModel"
-    ],
-    "renderer/campus-workspace.js": [
-      "@binding:$",
-      "@binding:I18N",
-      "@binding:categoryLabel",
-      "@binding:clearSearch",
-      "@binding:command",
-      "@binding:editingGroupId",
-      "@binding:feedbackSequence",
-      "@binding:groupDialogRevision",
-      "@binding:lastLayoutSignature",
-      "@binding:layoutRenderFrame",
-      "@binding:model",
-      "@binding:mutate",
-      "@binding:mutationSequence",
-      "@binding:navigation",
-      "@binding:openGroupDialog",
-      "@binding:pageCapacity",
-      "@binding:paged",
-      "@binding:primaryView",
-      "@binding:render",
-      "@binding:renderGrid",
-      "@binding:renderHome",
-      "@binding:renderPager",
-      "@binding:renderSearch",
-      "@binding:resourceIcon",
-      "@binding:resourceItem",
-      "@binding:routeText",
-      "@binding:scheduleLayoutRender",
-      "@binding:searchPage",
-      "@binding:servicePage",
-      "@binding:setMutationFeedback",
-      "@binding:state",
-      "@binding:syncText",
-      "@binding:text",
-      "@binding:workspaceBoardFeature",
-      "@binding:workspaceFeedback"
     ],
     "renderer/components/card-board/campus-workspace-board.js": [
       "campusWorkspaceCardBoard"
@@ -144,7 +107,7 @@
       "root": "renderer/features/feature-host",
       "entrypoint": "renderer/features/feature-host/index.mjs",
       "exports": ["FEATURE_DEFINITIONS", "createRendererFeatures"],
-      "allowedDependencies": ["campus-data", "official-favorites", "auth-challenge", "integration-center", "connection-overview", "update-notices", "notifications", "control-tower", "browser-new-tab-settings", "browser-data-settings", "category-dialog", "usability", "proxy-auth-migration", "add-website-dialog", "certificate-manager", "routing-manager", "school-selector", "account", "service-workspace"]
+      "allowedDependencies": ["campus-data", "official-favorites", "auth-challenge", "integration-center", "connection-overview", "update-notices", "notifications", "control-tower", "browser-new-tab-settings", "browser-data-settings", "category-dialog", "usability", "proxy-auth-migration", "add-website-dialog", "certificate-manager", "routing-manager", "school-selector", "account", "service-workspace", "browser-home"]
     },
     {
       "id": "service-workspace",
@@ -255,12 +218,7 @@
       "id": "campus-data",
       "root": "renderer/features/campus-data",
       "entrypoint": "renderer/features/campus-data/index.mjs",
-      "exports": [
-        "create",
-        "scheduleWeekLayout",
-        "scheduleWeekModel",
-        "weekRange"
-      ],
+      "exports": ["create", "scheduleWeekLayout", "scheduleWeekModel", "weekRange"],
       "allowedDependencies": []
     },
     {
@@ -268,6 +226,13 @@
       "root": "renderer/features/official-favorites",
       "entrypoint": "renderer/features/official-favorites/index.mjs",
       "exports": ["comparableUrl", "create"],
+      "allowedDependencies": []
+    },
+    {
+      "id": "browser-home",
+      "root": "renderer/features/browser-home",
+      "entrypoint": "renderer/features/browser-home/index.mjs",
+      "exports": ["create"],
       "allowedDependencies": []
     }
   ]

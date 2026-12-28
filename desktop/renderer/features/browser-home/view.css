@@ -1,0 +1,171 @@
+:where(.browser-home) .workspace-shell {
+  width: min(1240px, 100%);
+  margin: 0 auto;
+  padding: 20px 24px 28px;
+}
+:where(.browser-home) .workspace-screen { width: 100%; }
+
+:where(.browser-home) .soft-button, :where(.browser-home) .text-button, :where(.browser-home) .primary-button {
+  min-height: 34px;
+  padding: 0 13px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  color: var(--navy);
+  background: var(--card);
+  font-size: 12px;
+  font-weight: 700;
+}
+:where(.browser-home) .soft-button:hover { border-color: #aebdd0; background: #f8fafc; }
+:where(.browser-home) .text-button { border-color: transparent; background: transparent; }
+:where(.browser-home) .text-button:hover { background: #f1f4f8; }
+:where(.browser-home) .primary-button { border-color: #ac741015; color: var(--navy); background: var(--color-action); box-shadow: var(--shadow-action); }
+:where(.browser-home) .primary-button:hover { background: var(--color-action-hover); }
+
+:where(.browser-home) .primary-navigation, :where(.browser-home) .primary-actions, :where(.browser-home) .primary-tabs { display: flex; align-items: center; }
+:where(.browser-home) .primary-actions { gap: 8px; }
+:where(.browser-home) .primary-tabs { min-width: 0; }
+:where(.browser-home) .primary-tabs button, :where(.browser-home) .secondary-create { white-space: nowrap; }
+:where(.browser-home) .secondary-create { flex: 0 0 auto; }
+
+:where(.browser-home) .view-heading {
+  min-height: 50px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 13px;
+}
+:where(.browser-home) .view-heading h1 { margin: 0; color: var(--navy); font-size: 18px; line-height: 1.35; font-weight: 700; }
+:where(.browser-home) .view-count { margin-left: 8px; color: var(--muted); font-size: 12px; font-weight: 600; }
+:where(.browser-home) .view-actions, :where(.browser-home) .module-actions { display: flex; align-items: center; gap: 8px; }
+:where(.browser-home) #searchScreen :is(.view-heading, .view-actions) { flex-wrap: wrap; }
+:where(.browser-home) #searchTitle { overflow-wrap: anywhere; }
+
+:where(.browser-home) .workspace-pager { display: flex; align-items: center; gap: 6px; }
+:where(.browser-home) .pager-range { margin-right: 3px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+:where(.browser-home) .pager-button {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--navy);
+  background: var(--card);
+  font-size: 20px;
+  line-height: 1;
+}
+:where(.browser-home) .pager-button:hover:not(:disabled) { border-color: #aebdd0; background: #f3f6fa; }
+:where(.browser-home) .pager-button:disabled { color: #bec7d4; background: #f8fafc; cursor: default; }
+
+:where(.browser-home) .resource-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+:where(.browser-home) .resource-item {
+  position: relative;
+  min-width: 0;
+  min-height: 72px;
+  display: flex;
+  align-items: center;
+  transition: border-color .15s, background .15s;
+}
+:where(.browser-home) .resource-item:hover { border-color: #b6c6d9; background: #f8fbff; }
+:where(.browser-home) .resource-item[draggable="true"] { cursor: grab; }
+:where(.browser-home) .resource-open {
+  min-width: 0;
+  flex: 1;
+  min-height: 70px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 38px 9px 10px;
+  border: 0;
+  border-radius: 10px;
+  color: var(--navy);
+  background: transparent;
+  text-align: left;
+}
+:where(.browser-home) .resource-icon {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-control);
+  color: var(--color-link);
+  background: #e9eef6;
+}
+:where(.browser-home) .resource-icon svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+:where(.browser-home) .resource-icon.custom { color: #755600; background: #f7eed9; }
+:where(.browser-home) .resource-copy { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+:where(.browser-home) .resource-name {
+  overflow: hidden;
+  color: var(--navy);
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+:where(.browser-home) .resource-route { color: var(--color-text-muted); font-size: 12px; line-height: 1.2; font-weight: 600; }
+:where(.browser-home) .resource-route::before { content: "•"; margin-right: 6px; color: #1b5596; }
+:where(.browser-home) .resource-route.direct::before { color: var(--color-gold-text); }
+:where(.browser-home) .resource-last-opened { color: var(--muted); font-size: 12px; }
+:where(.browser-home) .resource-star {
+  position: absolute;
+  top: 50%;
+  right: 7px;
+  width: 30px;
+  height: 32px;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: 8px;
+  color: #adb8c8;
+  background: transparent;
+  font-size: 18px;
+}
+:where(.browser-home) .resource-star[aria-disabled="true"] { cursor: wait; opacity: .65; }
+:where(.browser-home) .resource-star:hover { color: var(--color-gold-text); background: #fff7e3; }
+:where(.browser-home) .resource-star.active { color: var(--color-gold-text); }
+
+:where(.browser-home) .workspace-card-board { min-width: 0; margin-top: 12px; }
+:where(.browser-home) .workspace-card-board-view, :where(.browser-home) .workspace-card-board-view > .cb-board-host { min-width: 0; }
+:where(.browser-home) .workspace-card-board .cb-edit-toolbar { position: sticky; top: 8px; z-index: 12; }
+:where(.browser-home) .workspace-card-board .cb-card { border-color: var(--line); }
+:where(.browser-home) .workspace-card-board .cb-card-title, :where(.browser-home) .workspace-card-board .cb-site-copy strong { color: var(--navy); }
+:where(.browser-home) .workspace-card-board .cb-category-icon, :where(.browser-home) .workspace-card-board .cb-site-icon { color: var(--color-link); }
+
+:where(.browser-home) .empty-state { margin-top: 14px; padding: 32px; display: flex; flex-direction: column; align-items: center; gap: 9px; text-align: center; }
+:where(.browser-home) .empty-state strong { color: var(--navy); }
+:where(.browser-home) .empty-state span { color: var(--muted); font-size: 12px; }
+
+
+:where(.browser-home) .group-dialog {
+  width: min(380px, calc(100vw - 32px)); padding: 0; border: 0; border-radius: var(--radius-card);
+  color: var(--ink); background: var(--card); box-shadow: var(--shadow-lg);
+}
+:where(.browser-home) .group-dialog::backdrop { background: var(--dialog-backdrop); }
+@media (prefers-reduced-motion: no-preference)  {
+  :where(.browser-home) .group-dialog[open] { animation: surface-arrive var(--motion-standard) var(--ease-standard); }
+}
+:where(.browser-home) .group-dialog form { display: flex; flex-direction: column; gap: 10px; padding: 22px; }
+:where(.browser-home) .group-dialog h2 { margin: 0 0 4px; color: var(--navy); font-size: 17px; }
+:where(.browser-home) .group-dialog label { color: var(--muted); font-size: 12px; font-weight: 700; }
+:where(.browser-home) .group-dialog input { height: 40px; padding: 0 11px; border: 1px solid var(--color-control-border); border-radius: var(--radius-control); color: var(--ink); background: var(--field); }
+:where(.browser-home) .group-dialog p { min-height: 16px; margin: 0; color: var(--err); font-size: 12px; }
+:where(.browser-home) .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+
+@media (min-width: 1100px)  {
+  :where(.browser-home) .resource-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 759px)  {
+  :where(.browser-home) .workspace-shell { padding: 12px 14px 20px; }
+  :where(.browser-home) .resource-grid { grid-template-columns: 1fr; }
+  :where(.browser-home) .view-heading { align-items: flex-start; }
+}
+@media (max-width: 430px)  {
+  :where(.browser-home) .workspace-shell { padding: 8px 10px 16px; }
+  :where(.browser-home) .view-heading { min-height: 46px; }
+  :where(.browser-home) .view-heading h1 { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce)  {
+  :where(.browser-home) *, :where(.browser-home) *::before, :where(.browser-home) *::after { transition: none !important; animation: none !important; }
+}
