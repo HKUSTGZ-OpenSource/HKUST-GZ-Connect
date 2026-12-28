@@ -36,13 +36,23 @@ test('login fields keep native keyboard and password-manager semantics', () => {
   assert.doesNotMatch(html, /id="lgPass"[^>]*(?:disabled|readonly)/);
   assert.match(css, /\.inp\s*\{[^}]*-webkit-user-select:\s*text/);
   assert.ok(scriptIndex('../lib/browser/auth/login-flow.js') > 0);
-  assert.ok(scriptIndex('../lib/resources/presentation/resource-view.js') > 0);
   assert.match(appJs, /updateLoginProgress\(s\)/);
   assert.match(appJs, /const \{ evaluateLoginProgress \} = window\.loginFlow/);
   assert.match(appJs, /window\.campusCategoryStacks\.render/u);
   assert.doesNotMatch(appJs, /function evaluateLoginProgress\(/);
   assert.doesNotMatch(appJs, /function visibleResources\(|function routeLabel\(/);
   assert.doesNotMatch(appJs, /saved\.ok[\s\S]{0,180}lgPass'\)\.value\s*=\s*''[\s\S]{0,80}show\('dash'\)/);
+});
+
+test('the unused resource-view helper is retired from Renderer and its legacy authority', () => {
+  const desktop = path.dirname(rendererDir);
+  const retired = 'lib/resources/presentation/resource-view.js';
+  const registry = require('../../../scripts/renderer-feature-registry.json');
+  const { RENDERER_SHARED_SOURCES } = require('../../../scripts/check-architecture');
+  assert.equal(scriptIndex(`../${retired}`), -1);
+  assert.equal(fs.existsSync(path.join(desktop, retired)), false);
+  assert.equal(Object.hasOwn(registry.legacyGlobals, retired), false);
+  assert.equal(RENDERER_SHARED_SOURCES.includes(retired), false);
 });
 
 test('login owns a modular bilingual School selector with an explicit unreviewed confirmation', () => {

@@ -27,12 +27,14 @@ async function run() {
   for (const directory of ['renderer', 'assets']) {
     fs.cpSync(path.join(desktop, directory), path.join(staging, directory), { recursive: true });
   }
-  for (const file of ['lib/browser/auth/login-flow.js', 'lib/resources/presentation/resource-view.js']) {
+  for (const file of ['lib/browser/auth/login-flow.js']) {
     fs.mkdirSync(path.dirname(path.join(staging, file)), { recursive: true });
     fs.copyFileSync(path.join(desktop, file), path.join(staging, file));
   }
   const archive = path.join(root, 'app.asar');
   await asar.createPackage(staging, archive);
+  assert.equal(asar.listPackage(archive).some(entry =>
+    entry.replaceAll('\\', '/') === '/lib/resources/presentation/resource-view.js'), false);
   await app.whenReady();
   for (const locale of ['zh','en']) {
   process.env.HKUSTGZ_E2E_LOCALE = locale;
@@ -72,14 +74,16 @@ async function run() {
     const chooser = document.getElementById('officialFavoriteDialog');
     return { dashboard: !document.getElementById('dash').hidden,
       days: document.querySelectorAll('#scheduleBody .week-day-head').length,
-      legacyGlobal: Object.hasOwn(window, 'campusDataModules'), authListeners: auth.listeners,
+      legacyGlobal: Object.hasOwn(window, 'campusDataModules'),
+      legacyResourceView: Object.hasOwn(window, 'resourceView'), authListeners: auth.listeners,
       authOpen, inputCleared, authClosed, responseCount:submitted.responseCount,
       initialAuthOpen, initialAuthDescription, initialIntegrationRows,
       favoriteChooser: chooser.open,
       favoriteFactoryGlobal: typeof window.officialFavoriteDialog?.create,
       archive: location.pathname.includes('app.asar') };
   })()`);
-  assert.deepEqual(state, { dashboard: true, days: 7, legacyGlobal: false, authListeners: 1,
+  assert.deepEqual(state, { dashboard: true, days: 7, legacyGlobal: false,
+    legacyResourceView: false, authListeners: 1,
     authOpen:true, inputCleared:true, authClosed:true, responseCount:1,
     initialAuthOpen:true, initialIntegrationRows:2, initialAuthDescription:locale === 'zh'
       ? '网关要求一次性验证码。请输入当前验证响应。'

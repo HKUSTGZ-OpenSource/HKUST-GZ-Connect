@@ -6,7 +6,6 @@ const { checkRendererBoundaries } = require('./renderer-boundaries');
 const { moduleEdgeDebtErrors, moduleImportViolations } = require('./module-map-coverage');
 const RENDERER_SHARED_SOURCES = Object.freeze([
   'lib/browser/auth/login-flow.js',
-  'lib/resources/presentation/resource-view.js',
 ]);
 
 // These are growth caps, not target sizes. They make the current debt explicit
