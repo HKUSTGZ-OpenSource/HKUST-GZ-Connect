@@ -13,6 +13,7 @@ import { create as createCategoryDialog } from '../category-dialog/index.mjs';
 import { create as createUsability } from '../usability/index.mjs';
 import { create as createProxyAuthMigration } from '../proxy-auth-migration/index.mjs';
 import { create as createAddWebsiteDialog } from '../add-website-dialog/index.mjs';
+import { create as createCertificateManager } from '../certificate-manager/index.mjs';
 
 // Only owners with an explicit start/dispose contract belong in this catalog.
 export const FEATURE_DEFINITIONS = Object.freeze([
@@ -30,6 +31,7 @@ export const FEATURE_DEFINITIONS = Object.freeze([
   Object.freeze({ id: 'usability', create: createUsability }),
   Object.freeze({ id: 'proxy-auth-migration', create: createProxyAuthMigration }),
   Object.freeze({ id: 'add-website-dialog', create: createAddWebsiteDialog }),
+  Object.freeze({ id: 'certificate-manager', create: createCertificateManager }),
 ]);
 
 export function createRendererFeatures({ target } = {}) {

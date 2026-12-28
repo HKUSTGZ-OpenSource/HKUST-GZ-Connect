@@ -10,7 +10,7 @@ const html = fs.readFileSync(path.join(renderer, 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(renderer, 'styles.css'), 'utf8');
 const app = fs.readFileSync(path.join(renderer, 'app.js'), 'utf8');
 const routing = fs.readFileSync(path.join(renderer, 'routing-manager.js'), 'utf8');
-const certificates = fs.readFileSync(path.join(renderer, 'certificate-manager.js'), 'utf8');
+const certificates = fs.readFileSync(path.join(renderer, 'features/certificate-manager/index.mjs'), 'utf8');
 
 test('routing-rule manager is bounded, accessible, local-only CRUD UI', () => {
   assert.match(html, /<dialog id="routingRulesDialog"[^>]*aria-labelledby="routingRulesTitle"[^>]*aria-describedby="routingRulesDescription"/);

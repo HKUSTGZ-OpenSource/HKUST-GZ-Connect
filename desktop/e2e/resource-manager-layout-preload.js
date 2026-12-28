@@ -14,6 +14,7 @@ document.addEventListener('app-locale-changed', () => { localeEvents++; });
 let authResponseCount = 0;
 const websiteHolds = [];
 const websitePending = [];
+let certificatePins = [{ origin: 'https://synthetic.example.edu', fingerprint: 'a'.repeat(64), updatedAt: 1725681600000 }];
 async function websiteRequest(kind) {
   const index = websiteHolds.indexOf(kind);
   if (index < 0) return null;
@@ -273,6 +274,11 @@ const initialCardBoardDocument = {
 let cardBoardDocument = cloneCardBoardDocument(initialCardBoardDocument);
 
 contextBridge.exposeInMainWorld('api', {
+  listCertificatePins: async () => ({ ok: true, pins: certificatePins.map(pin => ({ ...pin })) }),
+  deleteCertificatePin: async (identity) => {
+    certificatePins = certificatePins.filter(pin => pin.origin !== identity.origin || pin.fingerprint !== identity.fingerprint);
+    return { ok: true, pins: certificatePins.map(pin => ({ ...pin })) };
+  },
   fixtureRequestCounts: () => ({ ...counts }),
   getState: async () => { counts.state++; return state; },
   getLoginAccount: async () => null,

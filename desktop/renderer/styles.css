@@ -546,17 +546,7 @@ button:disabled { cursor: wait; opacity: .62; }
 .manager-form-actions .dialog-edit-hint { flex: 1 1 auto; }
 .manager-form-actions .ghost.sm, .manager-form-actions .primary.sm { flex: 0 0 auto; }
 .dialog-saved { min-height: 0; color: var(--ok); font-size: 11.5px; }
-.certificate-manager-body { gap: 8px; }
-.certificate-fingerprint {
-  display: block;
-  color: #40506a;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 9.5px;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-  user-select: text;
-  -webkit-user-select: text;
-}
+
 
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible, summary:focus-visible {
   outline: 2px solid var(--color-focus);
