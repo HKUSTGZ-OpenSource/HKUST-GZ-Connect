@@ -2,7 +2,7 @@
 
 - Status: Path-coverage contract plus static-JS edge ratchet for M5; full dependency enforcement remains incomplete
 - Owner: architecture and repository maintainers
-- Last verified: 2026-12-28 (Android application, native adapter and packaged guide ownership)
+- Last verified: 2026-12-28 (Android ownership and Platform public entrypoints)
 - Applies to: `module-map.yml` schema 2, `desktop/scripts/module-map-coverage.js`,
   `desktop/scripts/check-architecture.js` and `desktop/scripts/module-edge-debt.json`
 - Scope: path coverage, ownership uniqueness, schema, public-entrypoint existence and
@@ -79,6 +79,23 @@ computed template substitutions remain outside this ratchet.
 The map keeps `dependencyEnforcement: inventory-only` until the old debt is eliminated and the
 dynamic Renderer and Rust visibility boundaries are separately covered.
 
+## Platform public operations
+
+Cross-domain private-file consumers now import the existing public `private-file.js` owner.
+It exports the exact existing Windows protect/tighten/verify and atomic-write/directory-sync
+functions by name. Their identities, arguments, injected filesystem/ACL effects and defaults
+are unchanged; it does not copy their implementations or publish the private helper files.
+Eighteen consumers retire 25 private storage edges. The public network-environment service
+likewise exposes the original `PublicEgressProbe` class for the existing network-status monitor,
+retiring one more private edge without changing when probes run.
+
+The module map gains no public entrypoint or allowed direction for this change. Direct imports
+of the Windows, atomic-file and egress leaves still fail the public-entrypoint contract.
+Identity tests and the actual production graph check these boundaries. The exact legacy list
+and hard cap fall from 87 to 61; all 26 Platform violations retire. Main's 20 direct / 35 effective /
+170 transitive dependencies, module count and fan budgets remain unchanged. This closes only
+the Platform subset, not the remaining domains or full M5 enforcement.
+
 ## Main zero-exception contract
 
 Main direct imports have a separate zero-private/undeclared-exception rule. The architecture
@@ -128,7 +145,7 @@ directories and ordinary README files remain outside fixed production coverage. 
 `independent/src/`, co-located Rust test modules remain in the source-directory inventory.
 Missing Android owners, guide coverage, overlapping paths and missing/foreign entrypoints are
 rejected by contract fixtures. This is ownership coverage, not Java/Rust import enforcement,
-physical-phone acceptance or a reason to change the 87 static-JS exception cap.
+physical-phone acceptance. That coverage correction alone did not change the static-JS exception cap.
 
 These labels do not activate a protocol provider, alter Cargo feature selection, or prove that a
 test-support/compatibility module is unreachable from production. Those require the separate Rust
@@ -144,9 +161,10 @@ dependency enforcement on.
 
 `dependencyEnforcement: inventory-only` is an explicit schema field. The path-coverage checker
 validates referenced module IDs, while the separate architecture ratchet rejects new resolved
-static-JS violations and records 87 legacy exceptions. The Browser route-command change retired
+static-JS violations and records 61 legacy exceptions. The Browser route-command change retired
 one private rule-store edge through the Session entrypoint, reducing the cap from 90 to 89.
-Moving two Persistence consumers off a private profile schema reduced it to 87.
+Moving two Persistence consumers off a private profile schema reduced it to 87; the Platform
+public-operation change above retires another 26 without adding a public path or allowed direction.
 The checker does not resolve computed `require()`/`import()` targets or Rust visibility and cannot
 prove full cross-module enforcement.
 Do not change the field to claim otherwise. The existing Renderer feature checks cover their

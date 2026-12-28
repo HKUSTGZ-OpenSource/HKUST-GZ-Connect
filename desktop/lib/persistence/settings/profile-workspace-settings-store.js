@@ -3,9 +3,14 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { atomicWritePrivateFile } = require('../../platform/storage/atomic-private-file');
+const {
+  atomicWritePrivateFile,
+  readPrivateFileBounded,
+  protectWindowsFileOwnerOnly,
+  verifyWindowsFileOwnerOnly,
+} = require('../../platform/storage/private-file');
 const { collectPrivateFileReceipt } = require('../migration/legacy-hkust/legacy-flat-source-receipts');
-const { readPrivateFileBounded } = require('../../platform/storage/private-file');
+
 const { splitRuntimeSettings } = require('./profile-workspace-settings-bundle');
 const {
   normalizeGatewayOrigin,
@@ -13,10 +18,7 @@ const {
   validateProfileId,
   validateProtocolFamily,
 } = require('../../profiles/schema/school-profile-schema');
-const {
-  protectWindowsFileOwnerOnly,
-  verifyWindowsFileOwnerOnly,
-} = require('../../platform/storage/windows-private-file');
+
 const { exactKeys, positive, sameDocument, sameReceipt } =
   require('../schema/profile-workspace-documents');
 

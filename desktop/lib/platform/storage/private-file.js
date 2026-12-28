@@ -222,9 +222,14 @@ function ensureOwnerOnly(file, {
 }
 
 module.exports = {
+  atomicWritePrivateFile,
+  fsyncDirectory,
   privatePathStat,
   privateDescriptorStat,
   MAX_PRIVATE_READ_BYTES,
+  protectWindowsFileOwnerOnly,
+  tightenWindowsFileOwnerOnly,
+  verifyWindowsFileOwnerOnly,
   ensureOwnerOnly,
   createPrivateStorageEffects,
   readPrivateFileBounded,

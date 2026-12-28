@@ -7,6 +7,7 @@ const { inventoryFromNode } = require('../platform/interface-inventory');
 const { detectMacos } = require('../providers/macos-network-provider');
 const { detectLinux } = require('../providers/linux-network-provider');
 const { detectWindows } = require('../providers/windows-network-provider');
+const { PublicEgressProbe } = require('../egress/public-egress-probe');
 const {
   projectNetworkEnvironment,
   usableSourceAddress,
@@ -249,4 +250,4 @@ class NetworkEnvironmentService {
   }
 }
 
-module.exports = { NetworkEnvironmentService };
+module.exports = { NetworkEnvironmentService, PublicEgressProbe };

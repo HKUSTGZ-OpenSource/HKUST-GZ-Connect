@@ -2,10 +2,14 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { ensureOwnerOnly, readPrivateFileBounded } = require('../../platform/storage/private-file');
-const { atomicWritePrivateFile } = require('../../platform/storage/atomic-private-file');
-const { protectWindowsFileOwnerOnly, verifyWindowsFileOwnerOnly } =
-  require('../../platform/storage/windows-private-file');
+const {
+  ensureOwnerOnly,
+  readPrivateFileBounded,
+  atomicWritePrivateFile,
+  protectWindowsFileOwnerOnly,
+  verifyWindowsFileOwnerOnly,
+} = require('../../platform/storage/private-file');
+
 const {
   STOP_CONTROL_GRACE_MS,
   STOP_GRACE_MS,

@@ -12,7 +12,7 @@ const {
   legacySourceReceiptDigest,
 } = require('./profile-workspace-migration-journal');
 const { createLegacyFlatSourcePaths } = require('../../paths/profile-workspace-layout');
-const { verifyWindowsFileOwnerOnly } = require('../../../platform/storage/windows-private-file');
+const { verifyWindowsFileOwnerOnly } = require('../../../platform/storage/private-file');
 const { sameReceipt } = require('../../schema/profile-workspace-documents');
 
 function fsyncDirectory(directory, fileSystem, platform) {

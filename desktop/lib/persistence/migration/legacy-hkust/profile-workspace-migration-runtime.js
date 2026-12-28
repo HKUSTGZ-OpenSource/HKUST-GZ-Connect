@@ -39,7 +39,7 @@ const {
   protectWindowsFileOwnerOnly,
   tightenWindowsFileOwnerOnly,
   verifyWindowsFileOwnerOnly,
-} = require('../../../platform/storage/windows-private-file');
+} = require('../../../platform/storage/private-file');
 
 function pathExists(file, fileSystem) {
   try {

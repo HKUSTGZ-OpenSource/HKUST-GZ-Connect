@@ -3,15 +3,16 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { atomicWritePrivateFile } = require('../../platform/storage/atomic-private-file');
+const {
+  atomicWritePrivateFile,
+  protectWindowsFileOwnerOnly,
+  verifyWindowsFileOwnerOnly,
+} = require('../../platform/storage/private-file');
 const {
   collectPrivateFileReceipt,
 } = require('../migration/legacy-hkust/legacy-flat-source-receipts');
 const { DESTINATION_RECEIPT_IDS } = require('../migration/legacy-hkust/profile-workspace-migration-journal');
-const {
-  protectWindowsFileOwnerOnly,
-  verifyWindowsFileOwnerOnly,
-} = require('../../platform/storage/windows-private-file');
+
 const { exactKeys, sameReceipt } = require('../schema/profile-workspace-documents');
 
 const MAX_DESTINATION_FILE_BYTES = 16 * 1024 * 1024;
