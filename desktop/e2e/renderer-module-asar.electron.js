@@ -35,6 +35,8 @@ async function run() {
   await asar.createPackage(staging, archive);
   assert.equal(asar.listPackage(archive).some(entry =>
     entry.replaceAll('\\', '/') === '/lib/resources/presentation/resource-view.js'), false);
+  assert.equal(asar.listPackage(archive).some(entry =>
+    entry.replaceAll('\\', '/') === '/renderer/usability-controller.js'), false);
   await app.whenReady();
   for (const locale of ['zh','en']) {
   process.env.HKUSTGZ_E2E_LOCALE = locale;
@@ -69,6 +71,10 @@ async function run() {
     const inputCleared = response.value === '';
     const submitted = await window.api.testEmitAuthChallenge(null);
     const authClosed = !document.getElementById('authChallengeDialog').open;
+    document.dispatchEvent(new KeyboardEvent('keydown', {key:'4',ctrlKey:true,cancelable:true}));
+    const usabilityActive = document.querySelector('.nav.active')?.dataset.page === 'settings'
+      && document.activeElement?.dataset.page === 'settings';
+    document.querySelector('.nav[data-page="browser"]').click();
     const favorite = document.querySelector('#appsList [data-favorite-entry]');
     favorite?.click();
     const chooser = document.getElementById('officialFavoriteDialog');
@@ -76,6 +82,7 @@ async function run() {
       days: document.querySelectorAll('#scheduleBody .week-day-head').length,
       legacyGlobal: Object.hasOwn(window, 'campusDataModules'),
       legacyResourceView: Object.hasOwn(window, 'resourceView'), authListeners: auth.listeners,
+      legacyUsability: Object.hasOwn(window, 'usabilityController'), usabilityActive,
       authOpen, inputCleared, authClosed, responseCount:submitted.responseCount,
       initialAuthOpen, initialAuthDescription, initialIntegrationRows,
       favoriteChooser: chooser.open,
@@ -84,6 +91,7 @@ async function run() {
   })()`);
   assert.deepEqual(state, { dashboard: true, days: 7, legacyGlobal: false,
     legacyResourceView: false, authListeners: 1,
+    legacyUsability: false, usabilityActive: true,
     authOpen:true, inputCleared:true, authClosed:true, responseCount:1,
     initialAuthOpen:true, initialIntegrationRows:2, initialAuthDescription:locale === 'zh'
       ? '网关要求一次性验证码。请输入当前验证响应。'
@@ -160,7 +168,10 @@ async function run() {
     document.dispatchEvent(new Event('app-locale-changed'));
     await new Promise(resolve=>setTimeout(resolve,20));
     const auth = await window.api.testEmitAuthChallenge({kind:'otp',expiresAtUnixMs:null});
+    const activePage = document.querySelector('.nav.active')?.dataset.page;
+    document.dispatchEvent(new KeyboardEvent('keydown', {key:'1',ctrlKey:true,cancelable:true}));
     return { calendarEmpty: document.getElementById('scheduleBody').innerHTML === '',
+      usabilityRetired: document.querySelector('.nav.active')?.dataset.page === activePage,
       favoriteOpen: document.getElementById('officialFavoriteDialog').open,
       authOpen:document.getElementById('authChallengeDialog').open,
       authEmpty:document.getElementById('authChallengeResponse').value === '',
@@ -171,6 +182,7 @@ async function run() {
       integrationPreview:document.getElementById('integrationPreviewName').textContent };
   })()`);
   assert.deepEqual(retired, { calendarEmpty:true, favoriteOpen:false, authOpen:false,
+    usabilityRetired:true,
     authEmpty:true, authDisabled:true, authListeners:0, legacyAuth:false,
     integrationOpen:false,integrationRows:0,integrationPreview:'' },
     'the registered owners retire their DOM and dialog on pagehide');

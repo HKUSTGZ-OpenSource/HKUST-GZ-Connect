@@ -25,7 +25,7 @@ const serviceWorkspaceJs = fs.readFileSync(path.join(rendererDir, 'campus-servic
 const campusDataModulesJs = fs.readFileSync(path.join(rendererDir, 'features/campus-data/controller.mjs'), 'utf8')
   + fs.readFileSync(path.join(rendererDir, 'features/campus-data/calendar-view.mjs'), 'utf8');
 const campusDataModules = require(path.join(rendererDir, 'features/campus-data/index.mjs'));
-const usabilityControllerJs = fs.readFileSync(path.join(rendererDir, 'usability-controller.js'), 'utf8');
+const usabilityControllerJs = fs.readFileSync(path.join(rendererDir, 'features/usability/index.mjs'), 'utf8');
 
 test('login fields keep native keyboard and password-manager semantics', () => {
   assert.match(html, /id="lgUser"[^>]*name="username"/);
@@ -222,7 +222,8 @@ test('weekly timetable maps Monday through Sunday into bounded two-hour course s
 test('dashboard usability layer keeps status shortcuts feedback and recovery outside Main', () => {
   assert.match(html, /id="navConnectionState"/u);
   assert.match(html, /id="globalToast"[^>]*aria-live="polite"/u);
-  assert.ok(scriptIndex('usability-controller.js') > 0);
+  assert.equal(scriptIndex('usability-controller.js'), -1);
+  assert.match(appJs, /rendererFeatures\.mount\('usability',/u);
   assert.match(usabilityControllerJs, /PAGE_SHORTCUTS/u);
   assert.match(usabilityControllerJs, /event\.key\.toLowerCase\(\) === 'k'/u);
   assert.match(serviceWorkspaceJs, /ArrowLeft[\s\S]*ArrowRight[\s\S]*Home[\s\S]*End/u);

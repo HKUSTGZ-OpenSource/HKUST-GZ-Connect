@@ -544,6 +544,8 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
     '/renderer/routing-manager.js',
     '/renderer/certificate-manager.js',
     '/renderer/features/category-dialog/index.mjs',
+    '/renderer/features/usability/index.mjs',
+    '/renderer/features/usability/view.css',
     '/renderer/campus-service-workspace.js',
     '/renderer/features/browser-data-settings/index.mjs',
     '/renderer/proxy-auth-migration.js',
@@ -571,6 +573,9 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
   assertConnectionOverviewPackageEntries(entries);
   if (entries.has('/lib/resources/presentation/resource-view.js')) {
     throw new Error('retired resource-view helper entered the package');
+  }
+  if (entries.has('/renderer/usability-controller.js')) {
+    throw new Error('retired usability global entered the package');
   }
   if (entries.has('/renderer/notification-view.js') ||
       entries.has('/renderer/notification-drawer.js')) {
