@@ -2,7 +2,7 @@
 
 - Status: Path-coverage contract plus static-JS edge ratchet for M5; full dependency enforcement remains incomplete
 - Owner: architecture and repository maintainers
-- Last verified: 2026-12-27 (shared protocol and packaged guide ownership)
+- Last verified: 2026-12-28 (Android application, native adapter and packaged guide ownership)
 - Applies to: `module-map.yml` schema 2, `desktop/scripts/module-map-coverage.js`,
   `desktop/scripts/check-architecture.js` and `desktop/scripts/module-edge-debt.json`
 - Scope: path coverage, ownership uniqueness, schema, public-entrypoint existence and
@@ -18,6 +18,7 @@ Coverage is fixed in the checker, so a map cannot declare a smaller scope to hid
 
 - all tracked files under `desktop/lib/`, `desktop/renderer/`, `desktop/assets/`;
 - `desktop/main.js`, `desktop/preload.js`, `desktop/campus-preload.js` and the packaged `desktop/network-integration.md`;
+- all tracked files under `android/app/src/main/` and `android/native/src/`, plus the packaged `android/network-integration.md`;
 - all tracked files under `independent/src/` and `independent/config/`;
 - the root `hkustgzconnect` script and `tools/mac-cli/`.
 
@@ -110,6 +111,25 @@ targets in [ADR-0034](../adr/0034-compatibility-laboratory-feature-boundary.md) 
 reads it. The package verifier checks the shipped file. Coverage includes this exact path without
 classifying ordinary documentation as runtime input.
 
+The Android preview introduced a separate application and native adapter after this original
+scope was fixed. Its 48 main/source/guide paths were previously omitted, so an unowned Android
+source file could pass coverage. The fixed scope now includes those paths. `android-app` owns
+the Java application, manifest, resources and packaged guide; its public entrypoints are the
+manifest, Activity and VPN service. `android-engine` owns the Rust adapter and its process
+entrypoint, with declared dependencies on the existing production Engine and protocol owners.
+The app depends on that adapter and the reviewed Desktop asset authority, not a new campus
+catalog. With this correction the reviewed inventory has 375 paths, 24 modules and 53 entrypoints.
+
+Both Android owners require the existing `android-emulator` check from the
+[Android workflow](../../.github/workflows/android.yml), plus the secret scan; the native owner
+also requires the Engine check. This adds the real context to the checker's closed vocabulary,
+not a new GitHub job or a change to the seven required main contexts. Android host/device test
+directories and ordinary README files remain outside fixed production coverage. As with
+`independent/src/`, co-located Rust test modules remain in the source-directory inventory.
+Missing Android owners, guide coverage, overlapping paths and missing/foreign entrypoints are
+rejected by contract fixtures. This is ownership coverage, not Java/Rust import enforcement,
+physical-phone acceptance or a reason to change the 87 static-JS exception cap.
+
 These labels do not activate a protocol provider, alter Cargo feature selection, or prove that a
 test-support/compatibility module is unreachable from production. Those require the separate Rust
 visibility, feature and package gates.
@@ -130,7 +150,7 @@ Moving two Persistence consumers off a private profile schema reduced it to 87.
 The checker does not resolve computed `require()`/`import()` targets or Rust visibility and cannot
 prove full cross-module enforcement.
 Do not change the field to claim otherwise. The existing Renderer feature checks cover their
-separately documented subset; complete M5 enforcement remains outstanding, alongside M1/M2/M3.
+separately documented subset; complete M5 enforcement remains outstanding alongside M1.
 The Main zero-exception subset is enforced independently; whole M3 semantic acceptance is a
 separate receipt, not inferred from this map. M4's process-composition outcome is closed;
 broader Rust visibility/config/tunnel boundaries

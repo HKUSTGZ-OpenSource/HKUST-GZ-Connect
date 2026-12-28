@@ -51,6 +51,21 @@ test('the packaged network guide cannot be omitted from runtime coverage', () =>
   assert.deepEqual(f.check().errors, ['unowned production path: desktop/network-integration.md']);
 });
 
+test('Android app, native adapter and packaged guide cannot escape fixed production coverage', () => {
+  const f = fixture();
+  const android = [
+    'android/app/src/main/java/org/hkustgz/connect/NewOwner.java',
+    'android/app/src/main/res/xml/new-resource.xml',
+    'android/native/src/new-owner.rs',
+    'android/network-integration.md',
+  ];
+  f.files.push(...android);
+  assert.deepEqual(f.check().errors, android.map(file => `unowned production path: ${file}`).sort());
+  for (const file of android) assert.equal(sourceInScope(file), true, file);
+  for (const file of ['android/tests/InputContractTest.java', 'android/native/tests/pipe.rs',
+    'android/README.md']) assert.equal(sourceInScope(file), false, file);
+});
+
 test('overlapping glob ownership is rejected even without a currently matching file', () => {
   const f = fixture();
   f.document.modules[1].paths = ['desktop/lib/a/future/**'];
@@ -144,6 +159,53 @@ test('actual repository inventory is covered without treating the dependency inv
   assert.ok(integrations.requiredChecks.includes('package-verifier'));
   assert.equal(result.owners['independent/src/bin/ec-proxy-command.rs'], 'engine-helpers');
   assert.equal(result.owners['independent/src/bin/ec-auth-fixture.rs'], 'engine-test-support');
+});
+
+test('Android ownership preserves app and adapter entrypoints and requires the actual emulator check', () => {
+  const root = path.resolve(__dirname, '../../..');
+  const source = fs.readFileSync(path.join(root, 'docs/architecture/module-map.yml'), 'utf8');
+  const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean);
+  const map = parseModuleMap(source);
+  const coverage = moduleCoverage(source, files);
+  assert.deepEqual(coverage.errors, []);
+  for (const file of files.filter(file => file.startsWith('android/app/src/main/') ||
+    file === 'android/network-integration.md')) assert.equal(coverage.owners[file], 'android-app', file);
+  for (const file of files.filter(file => file.startsWith('android/native/src/'))) {
+    assert.equal(coverage.owners[file], 'android-engine', file);
+  }
+  const app = map.modules.find(module => module.id === 'android-app');
+  const engine = map.modules.find(module => module.id === 'android-engine');
+  assert.deepEqual(app.publicEntrypoints, [
+    'android/app/src/main/AndroidManifest.xml',
+    'android/app/src/main/java/org/hkustgz/connect/MainActivity.java',
+    'android/app/src/main/java/org/hkustgz/connect/CampusVpnService.java',
+  ]);
+  assert.deepEqual(engine.publicEntrypoints, ['android/native/src/main.rs']);
+  assert.deepEqual(engine.allowedDependencies, ['engine-production', 'engine-protocol']);
+  for (const module of [app, engine]) {
+    assert.ok(module.requiredChecks.includes('android-emulator'));
+    assert.ok(module.requiredChecks.includes('secret-scan'));
+  }
+
+  const missing = structuredClone(map);
+  missing.modules.find(module => module.id === 'android-app').paths = ['android/app/src/main/**'];
+  assert.ok(moduleCoverage(JSON.stringify(missing), files).errors
+    .includes('unowned production path: android/network-integration.md'));
+  const overlap = structuredClone(map);
+  overlap.modules.find(module => module.id === 'android-app').paths.push('android/native/src/**');
+  assert.ok(moduleCoverage(JSON.stringify(overlap), files).errors
+    .some(error => error.startsWith('overlapping module paths')));
+  const foreignEntry = structuredClone(map);
+  foreignEntry.modules.find(module => module.id === 'android-app').publicEntrypoints.push('android/native/src/main.rs');
+  assert.ok(moduleCoverage(JSON.stringify(foreignEntry), files).errors
+    .some(error => error.startsWith('public entrypoint outside owner')));
+  const absentEntry = structuredClone(map);
+  absentEntry.modules.find(module => module.id === 'android-engine').publicEntrypoints = ['android/native/src/missing.rs'];
+  assert.ok(moduleCoverage(JSON.stringify(absentEntry), files).errors
+    .some(error => error.startsWith('missing public entrypoint')));
+  const wrongCheck = structuredClone(map);
+  wrongCheck.modules.find(module => module.id === 'android-app').requiredChecks = ['android'];
+  assert.ok(moduleMapErrors(JSON.stringify(wrongCheck)).includes('module record is invalid'));
 });
 
 test('default configuration and its shared tunnel types belong to the protocol owner', () => {
