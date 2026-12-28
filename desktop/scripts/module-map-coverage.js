@@ -148,8 +148,8 @@ function moduleCoverage(source, files) {
   return { errors: [...new Set(errors)].sort(), sourceCount, owners };
 }
 
-// This is deliberately limited to already-resolved static JavaScript imports.
-// Dynamic Renderer edges and Rust visibility remain separate M5 obligations.
+// This policy consumes already-resolved edges; it does not parse source syntax.
+// The JavaScript AST gate rejects unsupported loaders before this YAML decision.
 function moduleImportViolations(source, imports) {
   let document;
   try { document = parseModuleMap(source); }

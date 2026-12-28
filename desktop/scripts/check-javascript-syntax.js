@@ -44,7 +44,7 @@ function safeTrackedPath(value) {
   if (typeof value !== 'string' || !value || /[\u0000-\u001f\u007f:]/u.test(value) ||
       value.includes('\\') ||
       value.startsWith('/') || value.startsWith('../') || value.includes('/../') ||
-      path.posix.normalize(value) !== value || !/\.(?:js|mjs)$/u.test(value)) {
+      path.posix.normalize(value) !== value || !/\.(?:js|mjs|cjs)$/u.test(value)) {
     throw new TypeError('syntax gate received an invalid tracked path');
   }
   return value;
@@ -58,7 +58,7 @@ function listJavaScriptFiles({ repoRoot, tree, execute = runProcess }) {
     throw new Error('syntax gate could not enumerate the requested Git tree');
   }
   const files = result.stdout.toString('utf8').split('\0').filter(Boolean)
-    .filter((file) => /\.(?:js|mjs)$/u.test(file))
+    .filter((file) => /\.(?:js|mjs|cjs)$/u.test(file))
     .map(safeTrackedPath)
     .filter((file) => !EXCLUDED_PREFIXES.some((prefix) => file.startsWith(prefix)));
   if (!files.length) throw new Error('syntax gate enumerated zero JavaScript files');

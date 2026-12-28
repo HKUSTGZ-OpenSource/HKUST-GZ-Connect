@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { checkRendererBoundaries } = require('./renderer-boundaries');
 const { moduleEdgeDebtErrors, moduleImportViolations } = require('./module-map-coverage');
+const { analyzeJavaScriptModules } = require('./javascript-module-analysis');
 const RENDERER_SHARED_SOURCES = Object.freeze([
   'lib/browser/auth/login-flow.js',
 ]);
@@ -77,7 +78,7 @@ function collectJavaScriptFiles(root) {
     for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
       if (entry.isDirectory()) {
         if (!SKIPPED_DIRECTORIES.has(entry.name)) visit(path.join(directory, entry.name));
-      } else if (entry.isFile() && /\.(?:js|mjs)$/u.test(entry.name)) {
+      } else if (entry.isFile() && /\.(?:js|mjs|cjs)$/u.test(entry.name)) {
         files.push(path.resolve(directory, entry.name));
       }
     }
@@ -116,21 +117,14 @@ function edgeCountForSources(graph, sources) {
 }
 
 function relativeRequires(source) {
-  const text = String(source);
-  const hasTemplateSubstitution = raw => {
-    for (let index = 0; index < raw.length - 1; index += 1) {
-      if (raw[index] === '\\') { index += 1; continue; }
-      if (raw[index] === '$' && raw[index + 1] === '{') return true;
-    }
-    return false;
-  };
-  const staticTemplates = [...text.matchAll(/(?:require|import)\(\s*`((?:\\.|[^`\\])*)`\s*\)/g)]
-    .filter(match => !hasTemplateSubstitution(match[1]));
-  return [...text.matchAll(/(?:require|import)\(\s*['"]([^'"]+)['"]\s*\)/g),
-    ...staticTemplates,
-    ...text.matchAll(/^\s*(?:import|export)\s+(?:[^'";]*?\s+from\s*)?['"]([^'"]+)['"]/gm)]
-    .map((match) => match[1])
+  return analyzeJavaScriptModules(String(source)).imports
     .filter((specifier) => specifier.startsWith('.'));
+}
+
+function moduleLoadingErrors(files, root) {
+  return filesInScope(files, root, JAVASCRIPT_SCOPE.PRODUCTION).flatMap(file =>
+    analyzeJavaScriptModules(fs.readFileSync(file, 'utf8')).errors
+      .map(error => `${relativeJavaScriptPath(file, root)}:${error}`)).sort();
 }
 
 function resolveLocalModule(fromFile, specifier, files) {
@@ -444,6 +438,7 @@ function architectureSnapshot(root = path.resolve(__dirname, '..')) {
     testCycles: findCycles(testGraph),
     supportCycles: findCycles(supportGraph),
     unresolvedRequireErrors: unresolvedRelativeRequireErrors(files, root),
+    moduleLoadingErrors: moduleLoadingErrors(files, root),
     rendererBoundaryErrors: checkRendererBoundaries(root, files, RENDERER_SHARED_SOURCES),
     layerErrors: dependencyLayerErrors(graph, root),
     domainLayerErrors: domainDependencyErrors(graph, root),
@@ -484,6 +479,7 @@ function architectureErrors(snapshot) {
     errors.push(`support CommonJS cycles: ${snapshot.supportCycles.length}`);
   }
   errors.push(...(snapshot.unresolvedRequireErrors || []));
+  errors.push(...(snapshot.moduleLoadingErrors || []));
   errors.push(...(snapshot.rendererBoundaryErrors || []));
   errors.push(...(snapshot.layerErrors || []));
   errors.push(...(snapshot.domainLayerErrors || []));
@@ -550,6 +546,7 @@ module.exports = {
   graphFanMetrics,
   loadRootLibraryDebt,
   moduleEdgeRatchetErrors,
+  moduleLoadingErrors,
   moduleExportNames,
   namedFrozenObjectMemberNames,
   JAVASCRIPT_SCOPE,
