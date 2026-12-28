@@ -183,8 +183,8 @@ jobs:
 
   desktop-electron:
     timeout-minutes: 15
-    # Match the release Electron host. The separate macOS package job still tests Intel.
-    runs-on: macos-15
+    # Use standard macOS 26 ARM; release installer acceptance stays on macOS 15.
+    runs-on: macos-26
     defaults:
       run:
         working-directory: desktop

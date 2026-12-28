@@ -177,7 +177,7 @@ test('ordinary CI gates popup MFA, exact-tree secrets and real Windows DACLs', (
 test('ordinary CI exposes a stable three-platform package-verifier gate', () => {
   assert.match(ciWorkflow, /package-verifier-platform:[\s\S]*os: macos-15-intel\s+platform: mac/u);
   const electron = yaml.load(ciWorkflow).jobs['desktop-electron'];
-  assert.equal(electron['runs-on'], 'macos-15');
+  assert.equal(electron['runs-on'], 'macos-26');
   assert.equal(electron['timeout-minutes'], 15);
   assert.equal(electron.if, undefined);
   assert.equal(electron['continue-on-error'], undefined);
@@ -193,6 +193,38 @@ test('ordinary CI exposes a stable three-platform package-verifier gate', () => 
     ciWorkflow,
     /package-verifier:[\s\S]*needs: package-verifier-platform[\s\S]*MATRIX_RESULT/u,
   );
+});
+
+test('ordinary Electron CI preserves its complete unconditional command sequence', () => {
+  const electron = yaml.load(ciWorkflow).jobs['desktop-electron'];
+  assert.equal(electron.name, undefined, 'the required desktop-electron context must keep its name');
+  assert.deepEqual(
+    electron.steps.filter(step => typeof step.run === 'string').map(step => step.run),
+    [
+      'npm ci',
+      'npm run test:main-integration',
+      'npm run test:main-custom-profile',
+      'npm run test:main-school-onboarding',
+      'npm run test:main-profile-switch',
+      'npm run test:control-renderer-recovery',
+      'npm run test:main-engine-lifecycle',
+      'npm run test:main-network-startup',
+      'npm run test:upgrade-compatibility',
+      'npm run test:profile-asar',
+      './node_modules/.bin/electron e2e/campus-browser-toolbar.electron.js',
+      'npm run test:campus-mfa-safety',
+      'npm run test:campus-popup-mfa-safety',
+      'npm run test:strict-proxy-auth',
+      'npm run test:renderer-layout',
+      'npm run test:browser-performance',
+      'npm run test:routing-restart',
+      'npm run test:idle-performance',
+    ],
+  );
+  for (const step of electron.steps) {
+    assert.equal(step.if, undefined, `${step.name || step.uses} must execute unconditionally`);
+    assert.equal(step['continue-on-error'], undefined, `${step.name || step.uses} must fail the job`);
+  }
 });
 
 test('package verification binds the reviewed school profile before signing', () => {
