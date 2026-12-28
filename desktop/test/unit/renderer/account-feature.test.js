@@ -131,3 +131,74 @@ test('power preserves connecting admission and disconnects only the current live
   f.state.connecting=false;f.state.connected=true;const disconnecting=f.node('power').emit('click');assert.equal(disconnects,1);
   f.owner.dispose();pending.reject(new Error('Synthetic disconnect failure'));await disconnecting;assert.deepEqual(f.toasts,[]);
 });
+
+test('initial state cannot replace a newer Main school, including an initially unknown context',async()=>{
+  for(const known of [false,true]){
+    const pending=deferred(),f=fixture({refresh:()=>pending.promise});
+    const oldSnapshot={...f.state};if(!known)f.state.schoolProfile=null;
+    f.owner.start();f.mainProfile('replacement');f.selectProfile('replacement');
+    f.node('lgUser').value='replacement account';f.node('lgPass').value='replacement draft';
+    pending.resolve(oldSnapshot);await tick();
+    assert.equal(f.state.schoolProfile.profileId,'replacement');assert.equal(f.published.length,0);
+    assert.equal(f.calls.some(([kind])=>kind==='account'),false);assert.deepEqual(f.views,[]);
+    assert.equal(f.node('lgUser').value,'replacement account');assert.equal(f.node('lgPass').value,'replacement draft');
+    f.owner.dispose();
+  }
+});
+
+test('an initially unknown Main context accepts its first matching state and account presentation',async()=>{
+  for(const currentBeforeReply of [null,'hkustgz']){
+    const pending=deferred(),f=fixture({refresh:()=>pending.promise});
+    const snapshot={...f.state};f.state.schoolProfile=null;f.owner.start();
+    if(currentBeforeReply)f.mainProfile(currentBeforeReply);
+    pending.resolve(snapshot);await tick();
+    assert.equal(f.published.length,1);assert.equal(f.state.schoolProfile.profileId,'hkustgz');
+    assert.equal(f.node('lgUser').value,'fixture');assert.equal(f.views.at(-1),'login');
+    f.owner.dispose();
+  }
+});
+
+test('post-connect state requested in A cannot publish or write fields after Main switches to B',async()=>{
+  const pending=deferred();let reads=0;
+  const f=fixture({refresh:()=>++reads===1?{...f.state}:pending.promise});await f.start();
+  const oldSnapshot={...f.state,connected:true,loggedIn:true};f.node('lgPass').value='synthetic A draft';
+  const logging=f.login();await tick();assert.equal(reads,2);
+  f.mainProfile('replacement');f.selectProfile('replacement');
+  f.node('lgUser').value='replacement account';f.node('lgPass').value='replacement draft';
+  f.node('lgErr').textContent='replacement feedback';f.node('lgBtn').disabled=false;
+  const published=f.published.length,views=f.views.length;
+  pending.resolve(oldSnapshot);await logging;
+  assert.equal(f.state.schoolProfile.profileId,'replacement');assert.equal(f.published.length,published);
+  assert.equal(f.node('lgUser').value,'replacement account');assert.equal(f.node('lgPass').value,'replacement draft');
+  assert.equal(f.node('lgErr').textContent,'replacement feedback');assert.equal(f.node('lgBtn').disabled,false);
+  assert.equal(f.views.length,views);
+  // The retired A request must release its private admission state for B.
+  f.api.save=async()=>({ok:false,error:'replacement save rejection'});await f.login();
+  assert.equal(f.node('lgErr').textContent,'replacement save rejection');f.owner.dispose();
+});
+
+test('a changed-context status push cannot complete the previous school login or clear its replacement form',async()=>{
+  const connecting=deferred(),f=fixture({api:{connect:()=>connecting.promise}});await f.start();
+  f.node('lgPass').value='synthetic A draft';const logging=f.login();await tick();
+  f.mainProfile('replacement');f.selectProfile('replacement');
+  f.node('lgUser').value='replacement account';f.node('lgPass').value='replacement draft';
+  f.node('lgBtn').disabled=false;const views=f.views.length;
+  f.owner.renderStatus({connected:true,loggedIn:true,schoolProfile:{profileId:'replacement'}});
+  assert.equal(f.node('lgPass').value,'replacement draft');assert.equal(f.node('lgBtn').disabled,false);
+  assert.equal(f.views.length,views);
+  const reads=f.calls.filter(([kind])=>kind==='refresh').length;connecting.resolve({ok:true});await logging;
+  assert.equal(f.calls.filter(([kind])=>kind==='refresh').length,reads);f.owner.dispose();
+});
+
+test('pending logout closes power command admission until its result is reconciled',async()=>{
+  for(const connected of [false,true]){
+    const pending=deferred(),f=fixture({api:{logout:()=>pending.promise}});await f.start();
+    f.state.loggedIn=true;f.state.connected=connected;const loggingOut=f.logout();
+    await f.node('power').emit('click');
+    assert.equal(f.calls.some(([kind])=>kind==='connect'||kind==='disconnect'),false);
+    pending.resolve({ok:false,error:'synthetic logout failure'});await loggingOut;
+    await f.node('power').emit('click');
+    assert.equal(f.calls.filter(([kind])=>kind===(connected?'disconnect':'connect')).length,1);
+    f.owner.dispose();
+  }
+});

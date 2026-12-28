@@ -13,6 +13,7 @@ export function create({
   const $ = (id) => document.getElementById(id);
   const cleanups = [];
   let started = false, disposed = false, activeLoginRequest = null, loginPending = false;
+  let loginProfileId = null;
   let initialRequest = null, logoutRequest = null, powerRequest = null;
   const profileId = () => getConnectionState().schoolProfile?.profileId || null;
   const currentLogin = (request) => !disposed && activeLoginRequest === request;
@@ -20,23 +21,34 @@ export function create({
     target.addEventListener(type, callback);
     cleanups.push(() => target.removeEventListener(type, callback));
   }
-  function retireLoginRequest() { activeLoginRequest = null; loginPending = false; }
+  function retireLoginRequest() { activeLoginRequest = null; loginPending = false; loginProfileId = null; }
   function renderStatus(s) {
     if (disposed || !loginPending) return;
+    if (activeLoginProfileId() !== loginProfileId ||
+        (profileId() !== null && profileId() !== loginProfileId) ||
+        (s.schoolProfile?.profileId && s.schoolProfile.profileId !== loginProfileId)) {
+      retireLoginRequest();
+      return;
+    }
     const next = evaluateLoginProgress(loginPending, s, t);
     $('lgBtn').disabled = next.pending || activeLoginProfileId() === null;
     $('lgBtn').textContent = next.pending ? t('connect.connecting') : t('login.submit');
     $('lgErr').textContent = next.error;
     if (next.pending) return;
     loginPending = false;
+    loginProfileId = null;
     if (next.clearPassword) $('lgPass').value = '';
     show(next.view);
     if (next.view === 'dash') setPage('connect');
   }
   async function initialize() {
-    const request = {};
+    const request = {}, initialProfileId = profileId();
     initialRequest = request;
-    const isCurrent = () => !disposed && initialRequest === request;
+    // The first state may establish an unknown context. Once Main has supplied
+    // one, an earlier response cannot publish a different school's state.
+    const isCurrent = (snapshot) => !disposed && initialRequest === request &&
+      (initialProfileId === null || profileId() === initialProfileId) &&
+      (!snapshot || profileId() === null || (snapshot.schoolProfile?.profileId || null) === profileId());
     try {
       const state = await refreshState({ isCurrent });
       if (!isCurrent() || !state) return;
@@ -68,30 +80,41 @@ export function create({
     // A status push can precede the save reply; only this request may continue it.
     const request = {};
     activeLoginRequest = request;
+    const isCurrent = (snapshot) => currentLogin(request) && activeLoginProfileId() === expectedProfileId &&
+      (profileId() === null || profileId() === expectedProfileId) &&
+      (!snapshot || (snapshot.schoolProfile?.profileId || null) === expectedProfileId);
     initialRequest = null;
     $('lgBtn').disabled = true;
     let saved;
     try {
       saved = await api.save({ username: u, password: p, expectedProfileId });
-      if (!currentLogin(request) || activeLoginProfileId() !== expectedProfileId) return;
+      if (!isCurrent()) return;
       if (!saved?.ok) { $('lgErr').textContent = saved?.error || t('login.passwordSaveFailed'); return; }
       if (saved.outcome === 'saved_memory_only' && saved.warning) toast(saved.warning, 'info');
-      if (!currentLogin(request)) return;
+      if (!isCurrent()) return;
       loginPending = true;
+      loginProfileId = expectedProfileId;
       $('lgBtn').textContent = t('connect.connecting');
       $('lgErr').textContent = t('login.connecting');
       await api.connect();
-      if (currentLogin(request)) await refreshState({ isCurrent: () => currentLogin(request) });
+      if (isCurrent()) await refreshState({ isCurrent });
     } catch (error) {
       if (!currentLogin(request)) return;
       loginPending = false;
-      if (activeLoginProfileId() !== expectedProfileId) return;
+      loginProfileId = null;
+      if (!isCurrent()) return;
       $('lgErr').textContent = error?.message || t(saved?.ok ? 'login.connectFailed' : 'login.passwordSaveFailed');
     } finally {
       if (currentLogin(request)) {
+        const sameContext = isCurrent();
         activeLoginRequest = null;
-        $('lgBtn').disabled = loginPending || activeLoginProfileId() === null;
-        if (!loginPending) $('lgBtn').textContent = t('login.submit');
+        if (!sameContext) {
+          loginPending = false;
+          loginProfileId = null;
+        } else {
+          $('lgBtn').disabled = loginPending || activeLoginProfileId() === null;
+          if (!loginPending) $('lgBtn').textContent = t('login.submit');
+        }
       }
     }
   }
@@ -129,7 +152,7 @@ export function create({
     } finally { if (logoutRequest === request) logoutRequest = null; }
   }
   async function toggleConnection() {
-    if (disposed || powerRequest || getConnectionState().connecting) return;
+    if (disposed || logoutRequest || powerRequest || getConnectionState().connecting) return;
     const request = {};
     powerRequest = request;
     try {
