@@ -7,6 +7,7 @@ const path = require('node:path');
 const { app, BrowserWindow, session } = require('electron');
 const { exerciseAddWebsiteZoom } = require('./support/add-website-layout');
 const { exerciseAppCardBoard } = require('./support/card-board-app');
+const { exerciseResourceContext } = require('./support/resource-context');
 const { CONTROL_WINDOW } = require('../lib/platform/shell/window-layout');
 // Each fixture phase owns a fresh window; keep Electron alive between them.
 app.on('window-all-closed', () => {});
@@ -382,6 +383,7 @@ async function main() {
     assert.equal(window.isVisible(), false, 'sidebar keyboard phase must restore the hidden layout window');
     await exerciseIntegrationCenter(window);
     await exerciseAppCardBoard(window);
+    await exerciseResourceContext(window);
     await exerciseAddWebsiteDialogLayout(window);
     assertCustomResourceAddAndOpen(await addAndOpenCustomResource(window));
     window.show(); window.focus();

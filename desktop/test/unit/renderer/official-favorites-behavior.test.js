@@ -13,7 +13,7 @@ class Element extends EventTarget {
 }
 
 function fixture(overrides = {}, { autoStart = true } = {}) {
-  const nodes = new Map();
+  const nodes = new Map(), context = Object.freeze({});
   const node = id => { if (!nodes.has(id)) nodes.set(id, new Element()); return nodes.get(id); };
   const doc = new EventTarget();
   Object.assign(doc, { getElementById: node, createElement: () => new Element(), documentElement: { lang: 'zh-CN' } });
@@ -31,7 +31,11 @@ function fixture(overrides = {}, { autoStart = true } = {}) {
     ...overrides,
   };
   f.owner = create({ api, document: doc, translate: key => key, getResources: () => f.resources,
-    getGroups: () => f.groups, setResources: value => { f.resources = value; f.hooks.resources?.(); }, setGroups: value => { f.groups = value; f.hooks.groups?.(); },
+    getGroups: () => f.groups, getContext: () => context, capturePublication: () => null,
+    publishResult: result => {
+      if (Array.isArray(result.resources)) { f.resources = result.resources; f.hooks.resources?.(); }
+      if (Array.isArray(result.groups)) { f.groups = result.groups; f.hooks.groups?.(); }
+    },
     onSaved: value => f.saved.push(value), toast: value => f.toasts.push(value) });
   f.entry = { id: 'official', url: 'https://example.edu/app#section', name: 'Fallback',
     localizedName: { zh: '课程系统', en: 'Course System' }, localizedUseCase: { zh: '选课', en: 'Enroll' } };

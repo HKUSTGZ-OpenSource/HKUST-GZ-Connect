@@ -214,6 +214,8 @@ async function run() {
     document.getElementById('manageRoutingRules').click();
     if (!document.getElementById('routingRulesDialog').open) throw new Error('routing retirement fixture did not open');
     document.getElementById('routingRuleHost').value = 'retired.example.edu';
+    const resourceBefore = await window.api.testState();
+    const favoriteBefore = (await window.api.fixtureRequestCounts()).favorites;
     window.dispatchEvent(new Event('pagehide'));
     window.dispatchEvent(new Event('pagehide'));
     document.dispatchEvent(new CustomEvent('app-state-refreshed',{detail:{loggedIn:true}}));
@@ -234,10 +236,22 @@ async function run() {
     document.querySelector('.nav[data-page="connect"]').click();
     document.getElementById('openAdvancedSettings').click();
     const openSettingsListeners = await window.api.fixtureOpenSettings();
+    document.getElementById('openBrowser').click();
+    const stale = document.createElement('div');
+    stale.dataset.campusId = resourceBefore.resources[0].id;
+    for (const action of ['favorite','open']) {
+      const button = document.createElement('button'); button.dataset.resourceAction = action; stale.appendChild(button);
+    }
+    document.getElementById('campusResources').appendChild(stale);
+    stale.querySelectorAll('button').forEach(button => button.click()); stale.remove();
+    const resourceAfter = await window.api.testState();
+    const resourceActionsRetired = (await window.api.fixtureRequestCounts()).favorites === favoriteBefore &&
+      resourceAfter.workspaceOpenCount === resourceBefore.workspaceOpenCount &&
+      JSON.stringify(resourceAfter.lastOpenRequest) === JSON.stringify(resourceBefore.lastOpenRequest);
     const navigationRetired = document.querySelector('.nav.active')?.dataset.page === activePage && navigationState() === navigationBefore;
     return { calendarEmpty: document.getElementById('scheduleBody').innerHTML === '',
       boardEmpty: ['campusResources','connectCardBoardHost'].every(id => document.getElementById(id).innerHTML === ''),
-      retiredBoardSubscriptions, openSettingsListeners, navigationRetired,
+      retiredBoardSubscriptions, openSettingsListeners, navigationRetired, resourceActionsRetired,
       usabilityRetired: document.querySelector('.nav.active')?.dataset.page === activePage,
       addWebsiteOpen: document.getElementById('addWebsiteDialog').open,
       addWebsiteDraft: document.getElementById('addWebsiteUrl').value + document.getElementById('addWebsiteName').value,
@@ -264,7 +278,7 @@ async function run() {
       integrationPreview:document.getElementById('integrationPreviewName').textContent };
   })()`);
   assert.deepEqual(retired, { calendarEmpty:true, boardEmpty:true, retiredBoardSubscriptions:0, favoriteOpen:false, authOpen:false,
-    usabilityRetired:true, openSettingsListeners:0, navigationRetired:true,
+    usabilityRetired:true, openSettingsListeners:0, navigationRetired:true, resourceActionsRetired:true,
     addWebsiteOpen:false, addWebsiteDraft:'',
     certificateOpen:false, certificateMetadata:'',
     routingOpen:false, routingDraft:'', routingMarkup:'', routingListeners:0,

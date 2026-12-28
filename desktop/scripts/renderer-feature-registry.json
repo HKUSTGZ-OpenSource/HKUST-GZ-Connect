@@ -29,7 +29,7 @@
       "root": "renderer/features/feature-host",
       "entrypoint": "renderer/features/feature-host/index.mjs",
       "exports": ["FEATURE_DEFINITIONS", "createRendererFeatures"],
-      "allowedDependencies": ["campus-data", "official-favorites", "auth-challenge", "integration-center", "connection-overview", "update-notices", "notifications", "control-tower", "browser-new-tab-settings", "browser-data-settings", "category-dialog", "usability", "proxy-auth-migration", "add-website-dialog", "certificate-manager", "routing-manager", "school-selector", "account", "service-workspace", "browser-home", "card-board", "browser-toolbar", "shell-navigation"]
+      "allowedDependencies": ["campus-data", "official-favorites", "auth-challenge", "integration-center", "connection-overview", "update-notices", "notifications", "control-tower", "browser-new-tab-settings", "browser-data-settings", "category-dialog", "usability", "proxy-auth-migration", "add-website-dialog", "certificate-manager", "routing-manager", "school-selector", "account", "service-workspace", "browser-home", "card-board", "browser-toolbar", "shell-navigation", "resource-actions"]
     },
     {
       "id": "service-workspace",
@@ -182,6 +182,13 @@
       "id": "shell-navigation",
       "root": "renderer/features/shell-navigation",
       "entrypoint": "renderer/features/shell-navigation/index.mjs",
+      "exports": ["create"],
+      "allowedDependencies": []
+    },
+    {
+      "id": "resource-actions",
+      "root": "renderer/features/resource-actions",
+      "entrypoint": "renderer/features/resource-actions/index.mjs",
       "exports": ["create"],
       "allowedDependencies": []
     }
