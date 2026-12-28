@@ -2,7 +2,7 @@
 
 - Status: Path-coverage contract plus static-JS edge ratchet for M5; full dependency enforcement remains incomplete
 - Owner: architecture and repository maintainers
-- Last verified: 2026-12-28 (Android ownership and Platform public entrypoints)
+- Last verified: 2026-12-28 (Android ownership, Platform operations and shared data contracts)
 - Applies to: `module-map.yml` schema 2, `desktop/scripts/module-map-coverage.js`,
   `desktop/scripts/check-architecture.js` and `desktop/scripts/module-edge-debt.json`
 - Scope: path coverage, ownership uniqueness, schema, public-entrypoint existence and
@@ -96,6 +96,34 @@ and hard cap fall from 87 to 61; all 26 Platform violations retire. Main's 20 di
 170 transitive dependencies, module count and fan budgets remain unchanged. This closes only
 the Platform subset, not the remaining domains or full M5 enforcement.
 
+## Shared data contracts
+
+The existing architecture domain checker already distinguishes `profile-core` and `resource-core`
+from their runtime owners. The module map now makes the same distinction: `desktop-profile-core`
+owns `profiles/schema/**`, and `desktop-resource-core` owns `resources/schema/**`. The runtime
+owners retain their other existing subdirectories and switching/card-board paths. A new path
+outside these declared subdirectories fails ownership coverage instead of inheriting a broad owner.
+
+Three existing files are explicit file-level data APIs: `school-profile-schema.js`,
+`campus-resource-contract.js` and `resource-activity-contract.js`. Their current exports validate,
+normalize or construct data and display documents; they do not open stores, select workspaces,
+start sessions or publish routing effects. No implementation, import, export, persisted schema or
+function identity changes. This is a file-level contract, not a symbol allowlist. The activity
+contract remains available to the resource runtime consumers that already used it.
+
+Only actual consumer owners gain directions to these narrow core owners. Profile core can depend
+on resource core, and resource core can depend on Routing for the existing pure route/host policy.
+Neither gains access to profile or resource runtime effects; Persistence still cannot import the
+public resource runtime. Future private files under either schema directory remain private.
+Contract tests reject those directions and private siblings, and removing each public declaration
+reveals its actual consumers. The existing private Routing host-safety edge remains in the exact
+debt list until the separate Routing change retires it.
+
+This retires 21 existing schema exceptions, reducing the hard cap and inventory from 61 to 40.
+The tracked production-path count and JavaScript graph are unchanged; the map has 26 owners and
+56 explicit entrypoints. Main and fan budgets remain unchanged. Full M5 enforcement is still
+incomplete while the remaining exceptions and dynamic/Rust boundaries are being addressed.
+
 ## Main zero-exception contract
 
 Main direct imports have a separate zero-private/undeclared-exception rule. The architecture
@@ -161,10 +189,11 @@ dependency enforcement on.
 
 `dependencyEnforcement: inventory-only` is an explicit schema field. The path-coverage checker
 validates referenced module IDs, while the separate architecture ratchet rejects new resolved
-static-JS violations and records 61 legacy exceptions. The Browser route-command change retired
+static-JS violations and records 40 legacy exceptions. The Browser route-command change retired
 one private rule-store edge through the Session entrypoint, reducing the cap from 90 to 89.
 Moving two Persistence consumers off a private profile schema reduced it to 87; the Platform
 public-operation change above retires another 26 without adding a public path or allowed direction.
+The narrow shared-data owners retire a further 21 without opening runtime access.
 The checker does not resolve computed `require()`/`import()` targets or Rust visibility and cannot
 prove full cross-module enforcement.
 Do not change the field to claim otherwise. The existing Renderer feature checks cover their
