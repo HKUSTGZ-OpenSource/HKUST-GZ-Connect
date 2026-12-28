@@ -50,6 +50,10 @@ export function createSnapshotState({ active }) {
     if (!ownsRead(ticket)) return false;
     if (Object.entries(ticket.observed).some(([key, value]) => observed[key] !== value ||
         ticket.contextRevisions[key] !== contextRevisions[key])) return false;
+    // Unknown fields may be established once while the first read is pending.
+    // A later generation cannot revive that read by returning to the same value.
+    if (Object.keys(observed).some(key => !Object.hasOwn(ticket.observed, key) &&
+        contextRevisions[key] !== (ticket.contextRevisions[key] || 0) + 1)) return false;
     if (snapshot === undefined) return true;
     if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot) ||
         !snapshot.settings || typeof snapshot.settings !== 'object' || Array.isArray(snapshot.settings)) return false;

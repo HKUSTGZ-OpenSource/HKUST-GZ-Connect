@@ -107,6 +107,35 @@ test('a status context change applies its locale before the old directory is ret
   assert.deepEqual(contextLocales, ['zh-CN']); f.owner.dispose();
 });
 
+for (const [field, alternate] of [
+  ['first match', null],
+  ['profile', { schoolProfile:{ profileId:'replacement-school' } }],
+  ['username', { settings:{ username:'replacement-account' } }],
+  ['login', { loggedIn:false }],
+]) {
+  test(`initial unknown-context read with actual resource owner respects ${field} generations`, async () => {
+    const { fixture: makeResources } = require('./fixtures/resource-actions');
+    const { create: createResources } = require('../../../renderer/features/resource-actions/index.mjs');
+    const backing = makeResources(); backing.owner.dispose();
+    const resources = createResources(backing.options); resources.start();
+    const f = fixture({ resources:{ capturePublication:resources.capturePublication,
+      publishState:resources.publishState, updateContext:resources.updateContext } });
+    try {
+      const pending = f.owner.refreshState();
+      const context = { schoolProfile:{ profileId:'hkustgz' }, loggedIn:true, settings:{ username:'synthetic-account' } };
+      f.emit('status', context);
+      if (alternate) { f.emit('status', alternate); f.emit('status', context); }
+      const before = backing.boards.length;
+      f.reads.at(-1).resolve(snapshot('hkustgz', { settings:{ ...snapshot().settings, username:'synthetic-account', port:6123 },
+        campusResources:[{ id:'first-read-directory' }] }));
+      assert.equal(Boolean(await pending), !alternate);
+      assert.equal(backing.boards.length - before, alternate ? 0 : 1);
+      assert.deepEqual(resources.getResources().map(resource => resource.id), alternate ? [] : ['first-read-directory']);
+      assert.equal(f.owner.getSettings().port, alternate ? undefined : 6123);
+    } finally { f.owner.dispose(); resources.dispose(); }
+  });
+}
+
 test('full and pushed update results use the real onUpdate port and late callbacks cannot publish after retirement', async () => {
   const f = fixture(), full = { available:true, version:'2.2.1' }, pushed = { available:false };
   await f.initialize(snapshot('hkustgz', { update:full }));
