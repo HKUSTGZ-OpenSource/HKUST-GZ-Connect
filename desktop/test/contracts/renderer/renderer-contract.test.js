@@ -290,7 +290,8 @@ test('Control Tower distinguishes a committed save from a failed reconnect', () 
 
 test('Campus Browser chrome keeps the minimum task set and exposes app settings', () => {
   const browserHtml = fs.readFileSync(path.join(rendererDir, 'campus-browser.html'), 'utf8');
-  const browserJs = fs.readFileSync(path.join(rendererDir, 'campus-browser.js'), 'utf8');
+  const browserJs = ['index.mjs', 'bookmarks.mjs'].map(file =>
+    fs.readFileSync(path.join(rendererDir, 'features/browser-toolbar', file), 'utf8')).join('\n');
   for (const id of [
     'tabs', 'back', 'forward', 'reload', 'address', 'routeBadge', 'browserSettings',
     'bookmarkBar', 'bookmarkItems', 'bookmarkMore', 'manageBookmarks',
