@@ -69,7 +69,31 @@ function writePrivateJson(file, value) {
   fs.writeFileSync(file, JSON.stringify(value) + '\n', { mode: 0o600 });
   assert.equal(ensureOwnerOnly(file), true, 'Synthetic metadata must retain native private permissions');
 }
-saveSettings(path.join(userData, 'settings.json'), { autoConnect: false, startAtLogin: false, language: 'en' });
+const seedDirectory = fs.lstatSync(userData, { bigint: true });
+assert.equal(seedDirectory.isDirectory() && !seedDirectory.isSymbolicLink(), true);
+assert.equal(path.dirname(fs.realpathSync(userData)), fs.realpathSync(os.tmpdir()));
+const assertSeedDirectory = () => {
+  const current = fs.lstatSync(userData, { bigint: true });
+  assert.deepEqual([current.dev, current.ino, current.isDirectory(), current.isSymbolicLink()],
+    [seedDirectory.dev, seedDirectory.ino, true, false]);
+};
+const seedSettings = path.join(userData, 'settings.json');
+assert.equal(fs.existsSync(seedSettings), false, 'Only initialize a newly created fixture seed');
+saveSettings(seedSettings, { autoConnect: false, startAtLogin: false, language: 'en' });
+const seedFile = fs.lstatSync(seedSettings, { bigint: true });
+assert.equal(seedFile.isFile() && !seedFile.isSymbolicLink() && seedFile.nlink === 1n, true);
+assertSeedDirectory();
+if (process.platform === 'win32') {
+  // Elevated Windows sessions may assign Administrators as a new file's owner.
+  // Protect only this fresh synthetic seed; production tightening stays strict.
+  assert.equal(effects.windowsAcl.protect(seedSettings), true);
+  assert.equal(effects.windowsAcl.verify(seedSettings), true);
+}
+const protectedSeed = fs.lstatSync(seedSettings, { bigint: true });
+assert.deepEqual([protectedSeed.dev, protectedSeed.ino, protectedSeed.size, protectedSeed.mtimeNs,
+  protectedSeed.nlink, protectedSeed.isFile(), protectedSeed.isSymbolicLink()],
+[seedFile.dev, seedFile.ino, seedFile.size, seedFile.mtimeNs, 1n, true, false]);
+assertSeedDirectory();
 const reviewed = new ProfileWorkspaceStartupRuntime({ userData, safeStorage: {},
   profile: JSON.parse(fs.readFileSync(path.join(desktop, 'assets/profiles/hkustgz/school-profile.json'), 'utf8')),
 }).initialize();
