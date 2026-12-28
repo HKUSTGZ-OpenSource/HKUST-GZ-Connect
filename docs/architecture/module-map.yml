@@ -189,6 +189,7 @@ modules:
     paths: [desktop/lib/diagnostics/**]
     publicEntrypoints:
       - desktop/lib/diagnostics/logging/log-writer.js
+      - desktop/lib/diagnostics/telemetry/app-connection-enumerator.js
     allowedDependencies: [desktop-platform]
     risk: medium
     requiredChecks: [desktop, secret-scan]
