@@ -2,7 +2,8 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { create } = require('../../../renderer/add-website-dialog');
+const { getEventListeners } = require('node:events');
+const { create } = require('../../../renderer/features/add-website-dialog/index.mjs');
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 function deferred() {
@@ -17,7 +18,7 @@ class Element extends EventTarget {
   showModal() { this.open = true; }
   close() { this.open = false; this.dispatchEvent(new Event('close')); }
 }
-function fixture(overrides = {}) {
+function fixture(overrides = {}, timing = { setTimeout, clearTimeout }) {
   const nodes = new Map();
   const f = { resources: [], groups: [], calls: [], toasts: [], active: null };
   const node = id => {
@@ -44,12 +45,14 @@ function fixture(overrides = {}) {
     getState: async () => { f.calls.push(['state']); return { campusResources: f.resources, resourceGroups: f.groups }; },
     ...overrides,
   };
-  f.owner = create({ api, document: doc, translate: key => key,
+  f.options = { api, document: doc, translate: key => key,
+    setTimeoutFn: timing.setTimeout, clearTimeoutFn: timing.clearTimeout,
     getResources: () => f.resources, getGroups: () => f.groups,
     setResources: value => { f.resources = value; },
     setGroups: value => { f.groups = value; },
     toast: (...args) => { f.toasts.push(args); },
-  });
+  };
+  f.owner = create(f.options); f.document = doc; f.api = api;
   f.owner.start(); f.node = node;
   f.open = (name = 'Current draft') => {
     f.owner.open(); node('addWebsiteUrl').value = 'https://synthetic.example.edu/'; node('addWebsiteName').value = name;
@@ -191,4 +194,81 @@ test('changing hosts updates only the automatically generated website name', asy
   await f.owner.preview();
   assert.equal(name.value, 'My shortcut');
   f.owner.reset();
+});
+
+test('owner disposal removes exact listeners, purges drafts and fences queued debounce callbacks', async () => {
+  const timers=new Map(); let nextTimer=0, previews=0;
+  const f=fixture({previewRoutingTarget:async()=>{previews++;return {ok:false};}}, {
+    setTimeout:fn=>{const id=++nextTimer;timers.set(id,fn);return id;}, clearTimeout:id=>timers.delete(id),
+  });
+  const external=()=>{}; f.document.addEventListener('app-locale-changed',external);
+  assert.equal(f.owner.start(),false); f.open('Private draft');
+  f.node('addWebsiteUrl').dispatchEvent(new Event('input'));
+  const queued=[...timers.values()][0];
+  assert.equal(getEventListeners(f.node('addWebsite'),'click').length,1);
+  assert.equal(f.owner.dispose(),true); assert.equal(f.owner.dispose(),false); assert.equal(f.owner.start(),false);
+  assert.equal(getEventListeners(f.node('addWebsite'),'click').length,0);
+  assert.deepEqual(getEventListeners(f.document,'app-locale-changed'),[external]);
+  assert.equal(f.node('addWebsiteDialog').open,false);
+  assert.equal(f.node('addWebsiteUrl').value,''); assert.equal(f.node('addWebsiteName').value,'');
+  assert.equal(timers.size,0); queued(); await tick();
+  f.owner.open(); await f.owner.preview();
+  assert.equal(f.node('addWebsiteDialog').open,false); assert.equal(previews,0);
+});
+
+test('retired preview completion cannot populate a new owner dialog', async () => {
+  const pending=deferred(), f=fixture({previewRoutingTarget:()=>pending.promise});
+  f.open(''); const preview=f.owner.preview(); f.owner.dispose();
+  const next=create(f.options); next.start(); next.open(); f.node('addWebsiteName').value='New owner';
+  pending.resolve({ok:true,target:{host:'old.example.edu'}}); await preview;
+  assert.equal(f.node('addWebsiteName').value,'New owner');
+  assert.equal(f.node('addWebsitePreview').hidden,true); assert.deepEqual(f.toasts,[]);
+});
+
+test('retired committed creation starts no reconciliation or Browser open in a replacement owner', async () => {
+  const pending=deferred(), f=fixture({createFavoriteResource:()=>pending.promise});
+  f.open(); await f.submit(); f.owner.dispose();
+  const next=create(f.options); next.start(); next.open();
+  f.node('addWebsiteName').value='Replacement'; f.resources=[{id:'current'}];
+  pending.resolve(saved); await tick();
+  assert.equal(f.node('addWebsiteDialog').open,true); assert.equal(f.node('addWebsiteName').value,'Replacement');
+  assert.deepEqual(f.resources,[{id:'current'}]); assert.deepEqual(f.calls,[]); assert.deepEqual(f.toasts,[]);
+});
+
+test('retired Browser-open completion cannot reconcile or overwrite replacement resources', async () => {
+  const pending=deferred(), f=fixture({openResource:()=>pending.promise});
+  f.open(); await f.submit(); f.owner.dispose();
+  const next=create(f.options); next.start(); next.open(); f.resources=[{id:'replacement'}];
+  const before=f.calls.length, toasts=f.toasts.length;
+  pending.resolve({ok:true,resources:[{id:'obsolete'}]}); await tick();
+  assert.deepEqual(f.resources,[{id:'replacement'}]); assert.equal(f.calls.length,before);
+  assert.equal(f.toasts.length,toasts); assert.equal(f.node('addWebsiteDialog').open,true);
+});
+
+test('a reconciliation started by a closed draft cannot publish after its feature retires', async () => {
+  const creating=deferred(), snapshot=deferred();
+  const f=fixture({createFavoriteResource:()=>creating.promise,getState:()=>snapshot.promise});
+  f.open(); await f.submit(); f.reopen(); creating.resolve(saved); await tick();
+  f.owner.dispose(); f.resources=[{id:'current'}]; f.groups=[{id:'current-group'}];
+  snapshot.resolve({campusResources:[{id:'obsolete'}],resourceGroups:[]}); await tick();
+  assert.deepEqual(f.resources,[{id:'current'}]); assert.deepEqual(f.groups,[{id:'current-group'}]);
+});
+
+test('native close failure during disposal cannot retain draft fields or listeners', () => {
+  const f=fixture(); f.open('Private draft');
+  f.node('addWebsiteDialog').close=()=>{throw new Error('synthetic close failure');};
+  assert.throws(()=>f.owner.dispose(),/cleanup failed/u);
+  assert.equal(f.node('addWebsiteName').value,''); assert.equal(f.node('addWebsiteUrl').value,'');
+  assert.equal(getEventListeners(f.node('addWebsite'),'click').length,0);
+  assert.equal(getEventListeners(f.document,'app-locale-changed').length,0);
+});
+
+test('retirement from a model publication cannot publish groups, toast or open a Browser afterwards', async () => {
+  const f=fixture(); f.owner.dispose(); let owner;
+  owner=create({...f.options,setResources:value=>{f.resources=value;owner.dispose();}});
+  owner.start(); owner.open(); f.node('addWebsiteUrl').value='https://synthetic.example.edu/';
+  f.node('addWebsiteName').value='Draft'; await f.submit();
+  assert.deepEqual(f.calls.map(([kind])=>kind),['create']);
+  assert.deepEqual(f.toasts,[]); assert.deepEqual(f.groups,[]);
+  assert.equal(f.node('addWebsiteDialog').open,false);
 });

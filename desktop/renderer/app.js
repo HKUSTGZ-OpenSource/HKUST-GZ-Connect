@@ -403,7 +403,19 @@ window.addEventListener('card-board-toast', (event) => {
   const { message, tone } = event.detail || {};
   if (message) usabilityFeature?.toast(message, tone);
 });
-addWebsiteFeature = window.addWebsiteDialog.start({ api: window.api, document, translate: (key, vars) => t(key, vars), getResources: () => campusResources, setResources: (resources) => { campusResources = resources; renderResources(); }, getGroups: () => resourceGroups, setGroups: (groups) => { resourceGroups = groups; renderResources(); }, toast: (message, tone) => usabilityFeature?.toast(message, tone) });
+addWebsiteFeature = rendererFeatures.mount('add-website-dialog', {
+  api: {
+    previewRoutingTarget: (value) => window.api.previewRoutingTarget(value),
+    createFavoriteResource: (resource) => window.api.createFavoriteResource(resource),
+    openResource: (id) => window.api.openResource(id),
+    getState: () => window.api.getState(),
+  }, document, translate: (key, vars) => t(key, vars),
+  getResources: () => campusResources, setResources: (resources) => { campusResources = resources; renderResources(); },
+  getGroups: () => resourceGroups, setGroups: (groups) => { resourceGroups = groups; renderResources(); },
+  toast: (message, tone) => usabilityFeature?.toast(message, tone),
+  setTimeoutFn: (callback, delay) => window.setTimeout(callback, delay),
+  clearTimeoutFn: (timer) => window.clearTimeout(timer),
+});
 groupDialogFeature = rendererFeatures.mount('category-dialog', {
   api: window.api, document, translate: (key, vars) => t(key, vars),
   getGroups: () => resourceGroups, onChanged: groups => { resourceGroups = groups; renderResources(); },

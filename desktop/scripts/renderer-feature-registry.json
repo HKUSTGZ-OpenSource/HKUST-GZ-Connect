@@ -5,9 +5,6 @@
     "lib/browser/auth/login-flow.js": [
       "loginFlow"
     ],
-    "renderer/add-website-dialog.js": [
-      "addWebsiteDialog"
-    ],
     "renderer/campus-browser.js": [
       "@binding:address",
       "@binding:applyLang",
@@ -166,7 +163,14 @@
       "root": "renderer/features/feature-host",
       "entrypoint": "renderer/features/feature-host/index.mjs",
       "exports": ["FEATURE_DEFINITIONS", "createRendererFeatures"],
-      "allowedDependencies": ["campus-data", "official-favorites", "auth-challenge", "integration-center", "connection-overview", "update-notices", "notifications", "control-tower", "browser-new-tab-settings", "browser-data-settings", "category-dialog", "usability", "proxy-auth-migration"]
+      "allowedDependencies": ["campus-data", "official-favorites", "auth-challenge", "integration-center", "connection-overview", "update-notices", "notifications", "control-tower", "browser-new-tab-settings", "browser-data-settings", "category-dialog", "usability", "proxy-auth-migration", "add-website-dialog"]
+    },
+    {
+      "id": "add-website-dialog",
+      "root": "renderer/features/add-website-dialog",
+      "entrypoint": "renderer/features/add-website-dialog/index.mjs",
+      "exports": ["create"],
+      "allowedDependencies": []
     },
     {
       "id": "proxy-auth-migration",

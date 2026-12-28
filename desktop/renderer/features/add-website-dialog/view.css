@@ -1,0 +1,37 @@
+.add-website-dialog :is(.add-website-preview, .add-website-warning) {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 9px;
+  color: #244f77;
+  background: #edf5fb;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.add-website-dialog .add-website-preview.error { color: var(--err); background: #fef1f0; }
+.add-website-dialog .add-website-warning { color: #725300; background: #fff7dc; }
+.add-website-dialog {
+  inset: 0;
+  width: min(520px, calc(100vw - 24px));
+  height: fit-content;
+  max-height: min(680px, calc(100vh - 32px));
+  margin: auto;
+}
+.add-website-dialog .manager-shell { height: auto; max-height: inherit; }
+.add-website-dialog .add-website-body {
+  flex: 0 1 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-content: start;
+  gap: 11px 12px;
+}
+.add-website-dialog .dialog-actions { justify-content: flex-end; align-items: stretch; }
+.add-website-dialog .dialog-actions button.sm {
+  height: auto;
+  min-height: 38px;
+  padding-block: 2px;
+}
+
+@media (max-width: 619px) {
+  .add-website-dialog .add-website-body { grid-template-columns: 1fr; }
+}

@@ -42,7 +42,7 @@ test('control panel and Campus Browser share one bounded design-token vocabulary
     assert.ok(tokensAt > 0 && tokensAt < surfaceAt, 'design tokens must load before surface CSS');
   }
   assert.deepEqual([...controlHtml.matchAll(/<link rel="stylesheet" href="([^"]+)"/gu)].map(match => match[1]),
-    ['design-tokens.css', 'styles.css', 'features/connection-overview/view.css', 'features/usability/view.css', 'features/proxy-auth-migration/view.css', 'features/campus-data/view.css', 'components/card-board/card-board.css', 'components/workspace-glass.css'],
+    ['design-tokens.css', 'styles.css', 'features/connection-overview/view.css', 'features/usability/view.css', 'features/proxy-auth-migration/view.css', 'features/add-website-dialog/view.css', 'features/campus-data/view.css', 'components/card-board/card-board.css', 'components/workspace-glass.css'],
     'load tokens, shared shell, owned feature views and shared card-board in order');
   assert.ok(controlHtml.indexOf('styles.css') < controlHtml.indexOf('components/card-board/card-board.css'),
     'component CSS must be layered after the canonical shell surface');
