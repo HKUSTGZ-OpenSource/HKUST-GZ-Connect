@@ -4,7 +4,7 @@ const fs = require('fs');
 const net = require('node:net');
 const path = require('path');
 const { ensureOwnerOnly, readPrivateFileBounded } = require('../../platform/storage/private-file');
-const { DEFAULT_ROUTE_DOMAINS, normalizeRouteDomains } = require('../../routing/pac/pac');
+const { DEFAULT_ROUTE_DOMAINS, normalizeRouteDomains } = require('../../routing/policy/campus-route');
 const { normalizeCustomResources } = require('../../resources/schema/campus-resource-contract');
 
 const BACKUP_SUFFIX = '.bak';

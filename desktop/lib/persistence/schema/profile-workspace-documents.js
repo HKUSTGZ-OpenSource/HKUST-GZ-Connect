@@ -81,7 +81,7 @@ function documentVersion(value, name) {
 // Credential and migration checks need neither settings storage nor PAC.
 // Resolve each module once when a document first needs its rules.
 let settingsStore;
-let pac;
+let routePolicy;
 
 function settingsRules() {
   if (!settingsStore) settingsStore = require('../settings/settings-store');
@@ -180,7 +180,7 @@ function validateProfileStateDocument(value) {
 }
 
 function validateWorkspaceSettingsDocument(value) {
-  if (!pac) pac = require('../../routing/pac/pac');
+  if (!routePolicy) routePolicy = require('../../routing/policy/campus-route');
   const source = exactKeys(value, [
     'schemaVersion', 'autoReconnect', 'maxAttempts', 'autoConnect', 'routeDomains',
   ], 'workspace settings');
@@ -189,7 +189,7 @@ function validateWorkspaceSettingsDocument(value) {
       source.routeDomains.length > 64) {
     throw new TypeError('workspace settings contain an unsupported value');
   }
-  const routeDomains = pac.normalizeRouteDomains(source.routeDomains, []);
+  const routeDomains = routePolicy.normalizeRouteDomains(source.routeDomains, []);
   if (routeDomains.length !== source.routeDomains.length ||
       routeDomains.some((domain, index) => domain !== source.routeDomains[index])) {
     throw new TypeError('workspace route domains are not canonical');

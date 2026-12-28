@@ -13,6 +13,7 @@ const {
   loadRoutingRules,
   normalizeRoutingRules,
   normalizeRuleHost,
+  normalizeRoutingTarget,
   saveRoutingRules,
   upsertRoutingRule,
 } = require('../rules/routing-rule-store');
@@ -267,5 +268,8 @@ module.exports = {
   buildDomainRoutePac,
   normalizeDomainRoutePolicy,
   normalizeResourceRoutes,
+  normalizeRoutingRules,
+  normalizeRuleHost,
+  normalizeRoutingTarget,
   resolveDomainRouteForUrl,
 };

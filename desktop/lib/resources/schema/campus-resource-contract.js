@@ -1,7 +1,6 @@
 'use strict';
 
-const { ROUTE_CAMPUS, ROUTE_DIRECT, routeForUrl } = require('../../routing/policy/campus-route');
-const { isIsolatedNetworkHost } = require('../../routing/policy/host-safety');
+const { ROUTE_CAMPUS, ROUTE_DIRECT, routeForUrl, isIsolatedNetworkHost } = require('../../routing/policy/campus-route');
 
 const MAX_BUILTIN_RESOURCES = 64;
 const MAX_CUSTOM_RESOURCES = 32;

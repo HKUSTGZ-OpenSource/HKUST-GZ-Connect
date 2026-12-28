@@ -2,7 +2,7 @@
 
 - Status: Path-coverage contract plus static-JS edge ratchet for M5; full dependency enforcement remains incomplete
 - Owner: architecture and repository maintainers
-- Last verified: 2026-12-28 (Android ownership, Platform operations and shared data contracts)
+- Last verified: 2026-12-28 (Android ownership, Platform operations, shared data contracts and Routing policy)
 - Applies to: `module-map.yml` schema 2, `desktop/scripts/module-map-coverage.js`,
   `desktop/scripts/check-architecture.js` and `desktop/scripts/module-edge-debt.json`
 - Scope: path coverage, ownership uniqueness, schema, public-entrypoint existence and
@@ -116,13 +116,32 @@ on resource core, and resource core can depend on Routing for the existing pure 
 Neither gains access to profile or resource runtime effects; Persistence still cannot import the
 public resource runtime. Future private files under either schema directory remain private.
 Contract tests reject those directions and private siblings, and removing each public declaration
-reveals its actual consumers. The existing private Routing host-safety edge remains in the exact
-debt list until the separate Routing change retires it.
+reveals its actual consumers. At this slice the private Routing host-safety edge remained in the
+exact debt list; the Routing change below retires it.
 
 This retires 21 existing schema exceptions, reducing the hard cap and inventory from 61 to 40.
 The tracked production-path count and JavaScript graph are unchanged; the map has 26 owners and
 56 explicit entrypoints. Main and fan budgets remain unchanged. Full M5 enforcement is still
 incomplete while the remaining exceptions and dynamic/Rust boundaries are being addressed.
+
+## Routing policy operations
+
+The existing public `campus-route.js` now owns the unchanged bounded domain normalization that
+settings and PAC generation share. The private PAC generator imports and re-exports that same
+function and default-domain array; it does not retain a second implementation. The public route
+module also exposes the original `isIsolatedNetworkHost` and `isUnsafeBrowserTargetUrl` functions
+by name. Host classification, target rejection, fallback domains and route selection are unchanged.
+
+The existing `domain-route-policy.js` exposes the original `normalizeRoutingRules`,
+`normalizeRuleHost` and `normalizeRoutingTarget` operations for Browser, Integrations and IPC.
+Rule-file reads/writes and directory synchronization are not added to its exports. Consumers use
+the same function identities through these two public policy owners; the workspace validator
+retains its lazy dependency loading. The map adds no entrypoint or allowed direction, and direct
+imports of the host-safety, rule-store or PAC-generator implementation files still fail.
+
+Identity, normalization, PAC/resolver agreement and actual-graph boundary tests cover this
+change. Its nine exact private edges retire, reducing the inventory and cap from 40 to 31. No
+route precedence, safety rule, persisted document, system-network setting or Main budget changes.
 
 ## Main zero-exception contract
 
@@ -189,11 +208,12 @@ dependency enforcement on.
 
 `dependencyEnforcement: inventory-only` is an explicit schema field. The path-coverage checker
 validates referenced module IDs, while the separate architecture ratchet rejects new resolved
-static-JS violations and records 40 legacy exceptions. The Browser route-command change retired
+static-JS violations and records 31 legacy exceptions. The Browser route-command change retired
 one private rule-store edge through the Session entrypoint, reducing the cap from 90 to 89.
 Moving two Persistence consumers off a private profile schema reduced it to 87; the Platform
 public-operation change above retires another 26 without adding a public path or allowed direction.
 The narrow shared-data owners retire a further 21 without opening runtime access.
+The public Routing policy operations retire nine more while keeping effectful leaves private.
 The checker does not resolve computed `require()`/`import()` targets or Rust visibility and cannot
 prove full cross-module enforcement.
 Do not change the field to claim otherwise. The existing Renderer feature checks cover their

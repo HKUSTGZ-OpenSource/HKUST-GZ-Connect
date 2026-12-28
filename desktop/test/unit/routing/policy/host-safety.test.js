@@ -8,6 +8,13 @@ const {
   isUnsafeBrowserTargetUrl,
 } = require('../../../../lib/routing/policy/host-safety');
 
+test('public campus policy keeps the same host-safety operations', () => {
+  const route = require('../../../../lib/routing/policy/campus-route');
+  assert.equal(route.isIsolatedNetworkHost, isIsolatedNetworkHost);
+  assert.equal(route.isUnsafeBrowserTargetUrl, isUnsafeBrowserTargetUrl);
+  assert.equal(Object.hasOwn(route, 'isChromiumImplicitBypassHost'), false);
+});
+
 test('local, private, link-local, CGNAT, multicast, and IPv6 literals stay isolated', () => {
   for (const host of [
     'localhost', 'loopback.', 'localhost.localdomain', 'localhost6',
