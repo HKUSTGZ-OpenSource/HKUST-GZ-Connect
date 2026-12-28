@@ -75,52 +75,7 @@ button:disabled { cursor: wait; opacity: .62; }
 .inp::placeholder { color: var(--muted); }
 
 .err { color: var(--err); font-size: 12.5px; text-align: center; min-height: 16px; margin-top: 4px; }
-.login {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: safe center;
-  overflow-y: auto;
-  padding: 18px 36px 30px;
-  gap: 6px;
-}
-.login .logo { height: 66px; margin-bottom: 6px; }
-.profile-logo-fallback {
-  width: 64px;
-  height: 64px;
-  margin-bottom: 6px;
-  display: grid;
-  place-items: center;
-  border-radius: 18px;
-  color: #fff;
-  background: var(--navy);
-  box-shadow: var(--shadow);
-  font-size: 25px;
-  font-weight: 800;
-}
-.brand-title { font-size: 23px; font-weight: 700; color: var(--navy); text-align: center; }
-.brand-title .paren { color: var(--color-gold-text); }
-.brand-sub { font-size: 12px; color: var(--muted); margin-bottom: 12px; text-align: center; overflow-wrap: anywhere; }
-.lg-form {
-  width: min(100%, 440px);
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  padding: 20px 24px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-feature-card);
-  background: var(--card);
-  box-shadow: var(--shadow-lg);
-}
 .lbl { font-size: 11.5px; color: var(--muted); font-weight: 650; padding-left: 2px; margin-top: 4px; }
-.lg-form .lbl { color: var(--navy); font-size: 12.5px; }
-.lg-form .primary { margin-top: 12px; }
-.lg-form .err { overflow-wrap: anywhere; }
-.lg-form #lgBtn:disabled + .err { color: var(--muted); }
-.lg-form .err:empty { display: none; }
-.login-help { margin-top: 5px; color: var(--muted); font-size: 12px; line-height: 1.45; text-align: center; }
 #profileTrustBadge { grid-column: 1; grid-row: 2; justify-self: start; }
 #settingsTrustBadge { margin: 6px 0 0; }
 /* Integration setup and its optional manual instructions. */
@@ -579,20 +534,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .manager-entry .mini { width: 100%; }
 }
 @media (max-width: 459px) {
-  .login { padding-left: 20px; padding-right: 20px; }
-  .lg-form { padding-inline: 16px; }
   .integration-actions .mini { flex: 1 1 0; }
   .integration-preview-summary { grid-template-columns: 1fr; }
 }
-@media (max-height: 660px) {
-  .login { padding-block: 10px 14px; gap: 3px; }
-  .login .logo, .login .profile-logo-fallback { height: 45px; margin-bottom: 2px; }
-  .login .profile-logo-fallback { width: 45px; font-size: 20px; }
-  .login .brand-title { font-size: 21px; }
-  .login .brand-sub { margin-bottom: 8px; }
-  .lg-form { padding-block: 14px; gap: 5px; }
-  .lg-form .primary { margin-top: 8px; }
-}
+
 .resource-sections { gap: 11px; }
 .resource-section { gap: 5px; }
 .resource-section + .resource-section { padding-top: 10px; border-top: 1px solid var(--line); }
@@ -1318,7 +1263,7 @@ body:has(dialog[open]) :is(.tower-actions,.global-toast) { backdrop-filter: none
 @media (prefers-reduced-motion: no-preference) {
   .nav.active::before { animation: nav-select var(--motion-standard) var(--ease-standard); }
   :is(.primary,.mini,.ghost.sm):enabled:active { translate: 0 1px; transition-duration: var(--motion-press); }
-  .lg-form, .manager-dialog[open], .auth-challenge-dialog[open], .tower-actions:not([hidden]) {
+  .manager-dialog[open], .auth-challenge-dialog[open], .tower-actions:not([hidden]) {
     animation: surface-arrive var(--motion-standard) var(--ease-standard);
   }
 }

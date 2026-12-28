@@ -244,6 +244,20 @@ async function exerciseSignIn(window, output) {
   await evaluate('window.api.testFinishWebsiteRequest(0)');
   await frame();
   assert.equal(await evaluate("document.getElementById('lgErr').textContent"), '', 'logout clears old feedback');
+  await evaluate(`window.api.testHoldWebsiteRequest('logout'); document.getElementById('logoutBtn').click();
+    window.dispatchEvent(new Event('pagehide')); window.dispatchEvent(new Event('pagehide'));
+    document.getElementById('lgUser').value='replacement fixture';
+    document.getElementById('lgErr').textContent='replacement feedback';`);
+  const readsBeforeRetiredLogout = await evaluate('window.api.fixtureRequestCounts().state');
+  await evaluate('window.api.testFinishWebsiteRequest(0)'); await frame();
+  assert.equal(await evaluate('window.api.fixtureRequestCounts().state'), readsBeforeRetiredLogout,
+    'a retired account must not request state after a late logout');
+  assert.deepEqual(await evaluate(`({user:document.getElementById('lgUser').value,
+    feedback:document.getElementById('lgErr').textContent,password:document.getElementById('lgPass').value,
+    disabled:document.getElementById('lgBtn').disabled})`),
+  {user:'replacement fixture',feedback:'replacement feedback',password:'',disabled:true},
+  'late logout must not overwrite replacement account UI');
+
 }
 
 async function exerciseNewTabSettings(window) {

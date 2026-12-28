@@ -2,9 +2,6 @@
   "schemaVersion": 1,
   "bootstraps": ["renderer/app.js"],
   "legacyGlobals": {
-    "lib/browser/auth/login-flow.js": [
-      "loginFlow"
-    ],
     "renderer/campus-browser.js": [
       "@binding:address",
       "@binding:applyLang",
@@ -153,7 +150,14 @@
       "root": "renderer/features/feature-host",
       "entrypoint": "renderer/features/feature-host/index.mjs",
       "exports": ["FEATURE_DEFINITIONS", "createRendererFeatures"],
-      "allowedDependencies": ["campus-data", "official-favorites", "auth-challenge", "integration-center", "connection-overview", "update-notices", "notifications", "control-tower", "browser-new-tab-settings", "browser-data-settings", "category-dialog", "usability", "proxy-auth-migration", "add-website-dialog", "certificate-manager", "routing-manager", "school-selector"]
+      "allowedDependencies": ["campus-data", "official-favorites", "auth-challenge", "integration-center", "connection-overview", "update-notices", "notifications", "control-tower", "browser-new-tab-settings", "browser-data-settings", "category-dialog", "usability", "proxy-auth-migration", "add-website-dialog", "certificate-manager", "routing-manager", "school-selector", "account"]
+    },
+    {
+      "id": "account",
+      "root": "renderer/features/account",
+      "entrypoint": "renderer/features/account/index.mjs",
+      "exports": ["create", "evaluateLoginProgress"],
+      "allowedDependencies": []
     },
     {
       "id": "school-selector",

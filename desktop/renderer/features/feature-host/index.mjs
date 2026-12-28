@@ -16,6 +16,7 @@ import { create as createAddWebsiteDialog } from '../add-website-dialog/index.mj
 import { create as createCertificateManager } from '../certificate-manager/index.mjs';
 import { create as createRoutingManager } from '../routing-manager/index.mjs';
 import { create as createSchoolSelector } from '../school-selector/index.mjs';
+import { create as createAccount } from '../account/index.mjs';
 
 // Only owners with an explicit start/dispose contract belong in this catalog.
 export const FEATURE_DEFINITIONS = Object.freeze([
@@ -36,6 +37,7 @@ export const FEATURE_DEFINITIONS = Object.freeze([
   Object.freeze({ id: 'certificate-manager', create: createCertificateManager }),
   Object.freeze({ id: 'routing-manager', create: createRoutingManager }),
   Object.freeze({ id: 'school-selector', create: createSchoolSelector }),
+  Object.freeze({ id: 'account', create: createAccount }),
 ]);
 
 export function createRendererFeatures({ target } = {}) {
