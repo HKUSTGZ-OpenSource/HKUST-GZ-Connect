@@ -1,8 +1,8 @@
 # HKUST(GZ) Connect for Android
 
-- Status: Proposed Android preview
+- Status: Published Android preview (v2.2.0)
 - Owner: Android and Security/Release maintainers
-- Last verified: 2026-12-28 (Hong Kong time, source and build contract)
+- Last verified: 2026-12-28 (source, build and public release receipt)
 - Applies to: Android 10+ on arm64-v8a and x86_64, reviewed HKUST(GZ) profile
 
 [使用指南](#使用指南) · [User guide](#user-guide) · [Build and verification](#build-and-verification)
@@ -10,8 +10,9 @@
 ## 使用指南
 
 这是非官方 Android 预览版。模拟器测试不能证明真实校园登录、设备续航或网络切换表现。
-请只安装项目 [Releases](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/releases)
-中明确标注的签名 APK。若发布页尚无 APK，请勿安装 Actions 的未签名产物或测试包。
+签名 APK 已随 [v2.2.0](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/releases/tag/v2.2.0)
+发布；文件身份与验证范围见[发布记录](../docs/engineering/2.2.0-publication-receipt.md)。
+请安装正式发布页的签名 APK，请勿安装 Actions 的未签名产物或模拟器测试包。
 
 1. 核对发布说明中的文件名、SHA-256 和[签名证书指纹](release-cert.sha256)，再打开 APK。
    如系统提示允许此来源安装应用，仅为可信来源临时开启，完成后即可关闭。更新时直接覆盖安装。
@@ -40,8 +41,10 @@
 
 This unofficial preview does not establish successful campus authentication, physical-device battery
 life or reliable roaming. Use only the signed Android APK identified in the project's
-[Releases](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/releases). If none is listed, wait
-for a release. The unsigned build artifact and emulator packages are not for installation on a phone.
+[v2.2.0 release](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/releases/tag/v2.2.0).
+The [publication receipt](../docs/engineering/2.2.0-publication-receipt.md) records the package
+identity and verification scope. The unsigned build artifact and emulator packages are not for
+installation on a phone.
 
 1. Check the release filename, SHA-256 and [signing certificate fingerprint](release-cert.sha256).
    Open the APK. If Android asks, temporarily allow installation from the trusted source.

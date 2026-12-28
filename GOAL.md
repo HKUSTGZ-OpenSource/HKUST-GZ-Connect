@@ -4,8 +4,8 @@
 - Authority: project maintainer
 - Baseline: `main@15738338ff2a280300b66e98a1823659f24630a4`
 - Started: 2026-09-04
-- Last verified: 2026-12-27 (M2 Browser ownership on main)
-- Development main at handoff baseline: `e6dfca371ad5e910858832dea8dcd783a1fa020f`
+- Last verified: 2026-12-28 (published source, module inventory and authenticated governance readback)
+- Historical 2026-11-04 handoff main: `e6dfca371ad5e910858832dea8dcd783a1fa020f`
 - Post-baseline code integration: `771f2ac14a2fa05b350efc0219c3d2b779a93689` (#289 closes #273)
 - Historical 2026-11-07 runtime checkpoint: `v2.0.6` / `main@541091d7422132a98e0eca534f58e80c4f0fe931`
 - Scope: repository governance, documentation truth, agent instructions, module boundaries,
@@ -34,7 +34,69 @@ high-risk rules. No instruction file is treated as a substitute for review or te
   cross-platform artifacts.
 - User data and installed application state are outside repository-governance migrations.
 
-## Current findings — 2026-12-27
+## Current findings — 2026-12-28
+
+The reviewed `main` is `8d5cfa4d3a79116202f795e86904d502bf72e372`, tree
+`abe00827a18e7fe1f45b83c6b206811f936c9c17`. Published
+[v2.2.0](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/releases/tag/v2.2.0)
+names this commit through annotated tag object `7b1f9e63f824f806622fe3b939b7f134d570a27c`.
+Release `500330597` became public at 2026-12-28 04:05:29 UTC. Its current and
+latest-release readbacks agree: non-draft, non-prerelease, four desktop installers and
+one signed dual-ABI Android preview APK. Existing tags were not moved. The
+[implementation index](docs/2.0-status.md) owns the detailed release and support record.
+
+The exact source passed all seven required contexts in
+[main CI](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/actions/runs/52216461741)
+and [offline compatibility](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/actions/runs/52216461637),
+plus the separate
+[Android emulator workflow](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/actions/runs/52216461620).
+The [tag build](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/actions/runs/52218039561)
+verified the actual macOS, Windows and Linux installers and API 29/36 Android scenarios.
+The local-signing handoff was followed by release-signature and payload verification and
+publication. These are source, package and emulator results; physical-phone, authenticated
+campus and original reporter acceptance are separate evidence.
+
+| Outcome | Current acceptance and remaining work |
+| --- | --- |
+| M2 / #80 | Completed source ownership and lifecycle outcome, recorded in the [M2 exit evidence](docs/architecture/modularization-plan.md#m2-exit-evidence). Later source and publication have separate checks above. |
+| M3 / #81 | Completed Main composition outcome with the [requirement-by-requirement receipt](docs/engineering/desktop-main-m3-exit.md). Current Main is 660 lines, with 20 direct / 35 effective / 170 transitive dependencies. |
+| M4 / #82 | Completed Engine composition outcome and five-module laboratory feature boundary. See the [process ownership receipt](docs/architecture/engine-process-ownership.md); this does not establish all M5 Rust dependencies. |
+| M1 / #79 | Open. The [registry](desktop/scripts/renderer-feature-registry.json) has 13 native feature definitions, of which 11 are lifecycle owners, and 23 legacy global/script owners. The 485-line `app.js` still owns login/logout progression, page/collapsible interaction, resource open/favorite transactions and settings coordination. Explicit entrypoints, injected capabilities and disposal must replace those feature globals and HTML-order dependencies. Existing locale, layout, focus and motion contracts remain required. |
+| M5 / #83 | Open. The existing fixed scope has 327 production paths, 22 modules and 49 public entrypoints with no ownership errors; root Desktop test debt is zero. There are still 87 exact static-JS exceptions: 81 private-entrypoint cases and six also crossing undeclared directions. The 48 Android main/source/guide paths are outside this older fixed scope and have no module owner. Correcting that omission is separate from retiring all static exceptions and completing dynamic Renderer/Rust enforcement. |
+| G4 / #84 | Open with the existing named membership deferral below. Transfer, tag immutability and exact-source release evidence do not qualify role-specific review or deployment paths. |
+
+The M1/M5 counts above were read from this exact source. Architecture and repository-governance
+checks pass within their implemented scopes; neither check interprets an unexamined path or
+the map's `dependencyEnforcement: inventory-only` field as full enforcement. Browser globals
+provided by the reviewed Preload bridge are capabilities to inject at bootstrap, not new feature
+exports to place in the legacy allowlist. No exception or size budget was increased for this audit.
+
+Authenticated GitHub CLI readback on 2026-12-28 confirms repository ID `1279507615`, an empty
+Organization team list and one required approval with the same seven strict main checks.
+Stale-review dismissal, linear history, conversation resolution and denial of force pushes and
+deletions remain enabled. Administrator enforcement, code-owner review and last-push approval
+remain disabled; the release Environment has no reviewers. Dependabot security updates are
+enabled, while GitHub Secret Scanning and Push Protection remain disabled. The exact-tree
+secret gate is a separate control. The active
+[tag ruleset](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/rules/22269087)
+covers `refs/tags/v*` with update, non-fast-forward and deletion restrictions and no bypass
+actors. It has no creation restriction; role-specific tag creation and deployment paths
+still require their own acceptance.
+
+The [2026-09-26 membership deferral](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/issues/84#issuecomment-5845269555)
+belongs to `heeh02` and is revisited before role-specific Security/Release ownership and review
+are activated. It does not complete all G4 controls. The separately authorized #406 administrator
+merge is recorded in its [operation receipt](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/pull/406#issuecomment-8137815669);
+it supplies neither an independent GitHub approval nor standing authority for later merges.
+
+[#380](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/issues/380) now has published product
+evidence, but its issue-convergence handoff and the reported update-feedback repair
+[#407](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/issues/407) are separate work.
+Original Windows sign-in, portal calendar and two-device reports must retain their own observed
+results. The goal remains Active until the completion gate below is met, including final source,
+settings, documentation, accepted deferrals and preservation of unmerged or uncertain work.
+
+## Historical findings — 2026-12-27
 
 At `main@bbe403eedbc131cb18abd4e9c092d068d4e775f9`, the Campus Browser meets the
 [M2 ownership and lifecycle criteria](docs/architecture/modularization-plan.md#m2-exit-evidence)

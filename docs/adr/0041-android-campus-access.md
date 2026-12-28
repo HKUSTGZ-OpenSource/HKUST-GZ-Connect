@@ -1,9 +1,14 @@
 # ADR-0041 · Android campus access through a selective VPN
 
-- Status: Proposed for [#396](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/issues/396)
+- Status: Accepted architecture for the published Android preview ([#396](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/issues/396))
 - Owner: Android and Security/Release maintainers
-- Last verified: 2026-12-27 (source and platform contracts)
+- Last verified: 2026-12-28 (implemented in the immutable v2.2.0 source)
 - Applies to: `android/`, Android 10 and later, reviewed HKUST(GZ) profile
+
+The implementation shipped as a signed preview in v2.2.0; see the
+[publication receipt](../engineering/2.2.0-publication-receipt.md). Acceptance of this architecture
+does not establish physical-device or authenticated-campus support. The validation limits below
+and in the Android guide remain applicable.
 
 ## Context
 
