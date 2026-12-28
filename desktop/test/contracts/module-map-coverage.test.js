@@ -350,6 +350,38 @@ test('resource projection and Card Board composition do not open private runtime
     [`${profile} -> ${runtime} [undeclared-dependency]`]);
 });
 
+test('Persistence exposes verified documents and authority without opening implementation siblings', () => {
+  const root = path.resolve(__dirname, '../../..'), desktop = path.join(root, 'desktop');
+  const source = fs.readFileSync(path.join(root, 'docs/architecture/module-map.yml'), 'utf8');
+  const profile = 'desktop/lib/profiles/runtime/school-profile-controller.js';
+  const entries = ['desktop/lib/persistence/paths/profile-workspace-layout.js',
+    'desktop/lib/persistence/schema/profile-workspace-documents.js',
+    'desktop/lib/persistence/runtime/profile-workspace-runtime-authority.js'];
+  const map = parseModuleMap(source);
+  for (const entry of entries) {
+    assert.deepEqual(moduleImportViolations(source, [[profile, entry]]), { errors: [], violations: [] });
+    const missing = structuredClone(map);
+    const persistence = missing.modules.find(module => module.id === 'desktop-persistence');
+    persistence.publicEntrypoints = persistence.publicEntrypoints.filter(file => file !== entry);
+    assert.deepEqual(moduleImportViolations(JSON.stringify(missing), [[profile, entry]]).violations,
+      [`${profile} -> ${entry} [private-entrypoint]`]);
+  }
+  for (const leaf of ['desktop/lib/persistence/credentials/credential-store.js',
+    'desktop/lib/persistence/migration/legacy-hkust/profile-workspace-migration-journal.js',
+    'desktop/lib/persistence/runtime/profile-workspace-pre-ready-selection.js',
+    'desktop/lib/persistence/runtime/profile-workspace-startup-runtime.js',
+    'desktop/lib/persistence/paths/runtime-storage-paths.js',
+    'desktop/lib/persistence/settings/settings-update.js']) {
+    assert.deepEqual(moduleImportViolations(source, [[profile, leaf]]).violations,
+      [`${profile} -> ${leaf} [private-entrypoint]`]);
+  }
+  const graph = buildDependencyGraph(filesInScope(collectJavaScriptFiles(desktop), desktop, JAVASCRIPT_SCOPE.PRODUCTION));
+  const imports = [...graph].flatMap(([from, targets]) => targets.map(to =>
+    [from, to].map(file => path.relative(root, file).split(path.sep).join('/'))));
+  assert.deepEqual(moduleImportViolations(source, imports).violations
+    .filter(edge => edge.includes(' -> desktop/lib/persistence/')), []);
+});
+
 test('shared schema owners expose data contracts without granting runtime access', () => {
   const root = path.resolve(__dirname, '../../..'), desktop = path.join(root, 'desktop');
   const source = fs.readFileSync(path.join(root, 'docs/architecture/module-map.yml'), 'utf8');
@@ -485,7 +517,7 @@ test('the actual shared i18n file is public for its three existing consumers, no
   assert.equal(moduleImportViolations(JSON.stringify(map), imports).violations.length, 3,
     'removing the declaration must reveal all old edges rather than silently exempting them');
   const debt = JSON.parse(fs.readFileSync(path.join(root, 'desktop/scripts/module-edge-debt.json'), 'utf8'));
-  assert.equal(debt.exceptions.length, 28);
+  assert.equal(debt.exceptions.length, 14);
   assert.equal(debt.exceptions.includes('desktop/lib/browser/session/campus-browser.js -> desktop/lib/routing/rules/routing-rule-store.js [private-entrypoint]'), false);
   assert.ok(debt.exceptions.every(edge => !edge.includes('platform/i18n/i18n.js')));
 });

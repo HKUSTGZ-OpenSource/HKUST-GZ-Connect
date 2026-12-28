@@ -5,7 +5,7 @@ const { projectRuntimeSettings } = require('../settings/profile-workspace-settin
 const { loadSettings: readSettings, saveSettings: writeSettings } = require('../settings/settings-store');
 const { hasStoredPassword, loadPasswordResult: readPasswordResult,
   restorePasswordSnapshot, savePassword: writePassword, VpnCredentialAccessCoordinator } = require('../credentials/credential-store');
-const { parseCredentialField } = require('../settings/settings-update');
+const { applySettingsPatch, parseCredentialField } = require('../settings/settings-update');
 const { ProxyAccessCoordinator, cleanupProxyAccessForEngineClose } = require('../credentials/proxy-credential');
 const { ExternalProxyCredentialStore } = require('../credentials/external-proxy-credential-store');
 const {
@@ -13,6 +13,11 @@ const {
   runCredentialSettingsMutation,
 } = require('../credentials/credential-settings-transaction');
 const { LegacyMigrationCredentialOwner } = require('../migration/legacy-hkust/legacy-migration-inputs');
+const { ProfileWorkspaceStartupRuntime } = require('./profile-workspace-startup-runtime');
+const { selectProfileWorkspacePreReadyStorage } = require('./profile-workspace-pre-ready-selection');
+const { createLegacyRuntimeStoragePaths } = require('../paths/runtime-storage-paths');
+const { relaunchAfterPersistenceMigration, writePersistenceE2EMarker } =
+  require('../migration/legacy-hkust/persistence-relaunch');
 
 class ObservedCredentialOwner {
   #owner;
@@ -424,4 +429,13 @@ class DesktopPersistenceRuntime {
   }
 }
 
-module.exports = { DesktopPersistenceRuntime, ObservedCredentialOwner };
+module.exports = {
+  DesktopPersistenceRuntime,
+  ObservedCredentialOwner,
+  ProfileWorkspaceStartupRuntime,
+  applySettingsPatch,
+  createLegacyRuntimeStoragePaths,
+  relaunchAfterPersistenceMigration,
+  selectProfileWorkspacePreReadyStorage,
+  writePersistenceE2EMarker,
+};

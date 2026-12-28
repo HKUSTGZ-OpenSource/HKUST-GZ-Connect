@@ -1,7 +1,7 @@
 'use strict';
 
 const { allowedKeys, boundedArray, boundedString } = require('./ipc-guard');
-const { applySettingsPatch } = require('../persistence/settings/settings-update');
+const { applySettingsPatch } = require('../persistence/runtime/desktop-persistence-runtime');
 const PROFILE_ID = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/u;
 
 function profileId(value) {
