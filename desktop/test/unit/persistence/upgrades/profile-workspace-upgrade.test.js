@@ -12,7 +12,7 @@ const {
 } = require('../../../../lib/resources/schema/campus-resource-contract');
 const {
   mergeWebResourceLibrary,
-} = require('../../../../lib/resources/runtime/campus-resources');
+} = require('../../../../lib/resources/schema/campus-resource-projection');
 const {
   projectResourceActivity,
 } = require('../../../../lib/resources/runtime/resource-activity');

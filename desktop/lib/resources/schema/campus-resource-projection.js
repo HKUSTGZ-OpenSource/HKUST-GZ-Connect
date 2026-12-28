@@ -7,7 +7,7 @@ const {
   normalizeResource,
   validateCustomResourceDocument,
   validateRuntimeBuiltinResources,
-} = require('../schema/campus-resource-contract');
+} = require('./campus-resource-contract');
 const { ROUTE_CAMPUS, ROUTE_DIRECT } = require('../../routing/policy/campus-route');
 
 function visibleBuiltinResources(builtIns, hiddenBuiltinResourceIds = []) {

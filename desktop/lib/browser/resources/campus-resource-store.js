@@ -5,8 +5,8 @@ const {
   normalizeCustomResources,
   normalizeResource,
   MAX_CUSTOM_RESOURCES,
-} = require('../../resources/runtime/campus-resources');
-const { sanitizeCustomResourceUrl } = require('../../resources/schema/campus-resource-contract');
+  sanitizeCustomResourceUrl,
+} = require('../../resources/schema/campus-resource-contract');
 const { normalizeCampusUrl } = require('../session/campus-browser');
 const { isIsolatedNetworkHost } = require('../../routing/policy/campus-route');
 

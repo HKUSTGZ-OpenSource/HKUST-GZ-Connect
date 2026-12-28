@@ -2,7 +2,7 @@
 
 - Status: Path-coverage contract plus static-JS edge ratchet for M5; full dependency enforcement remains incomplete
 - Owner: architecture and repository maintainers
-- Last verified: 2026-12-28 (Android ownership, Platform operations, shared data contracts and Routing policy)
+- Last verified: 2026-12-28 (Android ownership and M5 domain boundaries)
 - Applies to: `module-map.yml` schema 2, `desktop/scripts/module-map-coverage.js`,
   `desktop/scripts/check-architecture.js` and `desktop/scripts/module-edge-debt.json`
 - Scope: path coverage, ownership uniqueness, schema, public-entrypoint existence and
@@ -143,6 +143,25 @@ Identity, normalization, PAC/resolver agreement and actual-graph boundary tests 
 change. Its nine exact private edges retire, reducing the inventory and cap from 40 to 31. No
 route precedence, safety rule, persisted document, system-network setting or Main budget changes.
 
+## Resource data and Card Board construction
+
+The resource projection module contains data-only merge, selection, conflict and activity-alias
+operations. It moves unchanged from `resources/runtime/campus-resources.js` to the explicit
+`desktop-resource-core` entrypoint `resources/schema/campus-resource-projection.js`; its owning
+unit suite moves with it, preserving all assertions. Profiles and resource runtimes now consume
+that data API. Browser imports the existing normalizers directly from `campus-resource-contract.js`,
+without a redundant runtime re-export. No schema, resource identity, visibility limit or persisted
+document changes. Profiles still cannot import the resource runtime owner.
+
+The existing public Card Board runtime explicitly re-exports the original `CardBoardStore`
+constructor for App composition. Store implementation, injected filesystem/ACL behavior and
+atomic-write policy stay private and unchanged. The App no longer imports the private store
+file; identity and negative-boundary tests cover that contract.
+
+These three exceptions retire, reducing the exact inventory and cap from 31 to 28. The move adds
+no production file, and only the named pure projection becomes a new file-level public entrypoint.
+The map now has 26 owners and 57 entrypoints; no runtime direction or Main budget is expanded.
+
 ## Main zero-exception contract
 
 Main direct imports have a separate zero-private/undeclared-exception rule. The architecture
@@ -208,12 +227,14 @@ dependency enforcement on.
 
 `dependencyEnforcement: inventory-only` is an explicit schema field. The path-coverage checker
 validates referenced module IDs, while the separate architecture ratchet rejects new resolved
-static-JS violations and records 31 legacy exceptions. The Browser route-command change retired
+static-JS violations and records 28 legacy exceptions. The Browser route-command change retired
 one private rule-store edge through the Session entrypoint, reducing the cap from 90 to 89.
 Moving two Persistence consumers off a private profile schema reduced it to 87; the Platform
 public-operation change above retires another 26 without adding a public path or allowed direction.
 The narrow shared-data owners retire a further 21 without opening runtime access.
 The public Routing policy operations retire nine more while keeping effectful leaves private.
+Resource data ownership and Card Board construction retire three more without allowing Profiles
+to access resource runtime effects.
 The checker does not resolve computed `require()`/`import()` targets or Rust visibility and cannot
 prove full cross-module enforcement.
 Do not change the field to claim otherwise. The existing Renderer feature checks cover their

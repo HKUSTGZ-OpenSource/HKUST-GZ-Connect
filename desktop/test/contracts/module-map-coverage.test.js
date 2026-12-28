@@ -328,6 +328,28 @@ test('Routing consumers use public policy while PAC and store implementation fil
   }
 });
 
+test('resource projection and Card Board composition do not open private runtime leaves', () => {
+  const root = path.resolve(__dirname, '../../..'), desktop = path.join(root, 'desktop');
+  const source = fs.readFileSync(path.join(root, 'docs/architecture/module-map.yml'), 'utf8');
+  const profile = 'desktop/lib/profiles/runtime/school-profile-controller.js';
+  const projection = 'desktop/lib/resources/schema/campus-resource-projection.js';
+  assert.deepEqual(moduleImportViolations(source, [[profile, projection]]), { errors: [], violations: [] });
+  const graph = buildDependencyGraph(filesInScope(collectJavaScriptFiles(desktop), desktop, JAVASCRIPT_SCOPE.PRODUCTION));
+  const imports = [...graph].flatMap(([from, targets]) => targets.map(to =>
+    [from, to].map(file => path.relative(root, file).split(path.sep).join('/'))));
+  const leaves = ['desktop/lib/resources/runtime/campus-resources.js',
+    'desktop/lib/card-board/runtime/card-board-store.js'];
+  assert.deepEqual(moduleImportViolations(source, imports).violations
+    .filter(edge => leaves.some(file => edge.includes(` -> ${file} [`))), []);
+  const app = 'desktop/lib/app/card-board-main-runtime.js';
+  const store = 'desktop/lib/card-board/runtime/card-board-store.js';
+  assert.deepEqual(moduleImportViolations(source, [[app, store]]).violations,
+    [`${app} -> ${store} [private-entrypoint]`]);
+  const runtime = 'desktop/lib/resources/runtime/resource-library-runtime.js';
+  assert.deepEqual(moduleImportViolations(source, [[profile, runtime]]).violations,
+    [`${profile} -> ${runtime} [undeclared-dependency]`]);
+});
+
 test('shared schema owners expose data contracts without granting runtime access', () => {
   const root = path.resolve(__dirname, '../../..'), desktop = path.join(root, 'desktop');
   const source = fs.readFileSync(path.join(root, 'docs/architecture/module-map.yml'), 'utf8');
@@ -344,6 +366,7 @@ test('shared schema owners expose data contracts without granting runtime access
   assert.deepEqual(resource.publicEntrypoints, [
     'desktop/lib/resources/schema/campus-resource-contract.js',
     'desktop/lib/resources/schema/resource-activity-contract.js',
+    'desktop/lib/resources/schema/campus-resource-projection.js',
   ]);
   const graph = buildDependencyGraph(filesInScope(collectJavaScriptFiles(desktop), desktop, JAVASCRIPT_SCOPE.PRODUCTION));
   const entries = [...profile.publicEntrypoints, ...resource.publicEntrypoints];
@@ -462,7 +485,7 @@ test('the actual shared i18n file is public for its three existing consumers, no
   assert.equal(moduleImportViolations(JSON.stringify(map), imports).violations.length, 3,
     'removing the declaration must reveal all old edges rather than silently exempting them');
   const debt = JSON.parse(fs.readFileSync(path.join(root, 'desktop/scripts/module-edge-debt.json'), 'utf8'));
-  assert.equal(debt.exceptions.length, 31);
+  assert.equal(debt.exceptions.length, 28);
   assert.equal(debt.exceptions.includes('desktop/lib/browser/session/campus-browser.js -> desktop/lib/routing/rules/routing-rule-store.js [private-entrypoint]'), false);
   assert.ok(debt.exceptions.every(edge => !edge.includes('platform/i18n/i18n.js')));
 });
@@ -519,7 +542,7 @@ test('the existing campus route module is a declared file-level Routing entrypoi
     ['desktop/lib/browser/tabs/tab-manager.js', entry],
     ['desktop/lib/browser/workspace/campus-workspace-controller.js', entry],
     ['desktop/lib/integrations/profile-network-rules.js', entry],
-    ['desktop/lib/resources/runtime/campus-resources.js', entry],
+    ['desktop/lib/resources/schema/campus-resource-projection.js', entry],
     ['desktop/lib/resources/schema/campus-resource-contract.js', entry],
   ];
   assert.equal(imports.length, 8);

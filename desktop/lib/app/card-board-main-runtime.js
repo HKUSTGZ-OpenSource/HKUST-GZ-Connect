@@ -1,8 +1,7 @@
 'use strict';
 
 const path = require('node:path');
-const { CardBoardRuntime } = require('../card-board/runtime/card-board-runtime');
-const { CardBoardStore } = require('../card-board/runtime/card-board-store');
+const { CardBoardRuntime, CardBoardStore } = require('../card-board/runtime/card-board-runtime');
 const { assertTrustedIpcSender } = require('../ipc/ipc-guard');
 
 const OFFICIAL_CATEGORY_ORDER = Object.freeze([
