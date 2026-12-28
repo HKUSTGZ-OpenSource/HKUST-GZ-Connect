@@ -17,6 +17,12 @@ on:
         description: Full 40-character SHA of the reviewed main commit
         type: string
         required: true
+      signing_mode:
+        description: Local Android signing handoff, or automatic signing and publication with environment secrets
+        type: choice
+        options: [local, environment]
+        required: true
+        default: local
 
 permissions: {}
 
@@ -28,6 +34,7 @@ env:
   RELEASE_MODE: ${{ inputs.mode }}
   RELEASE_VERSION: ${{ inputs.version }}
   EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+  RELEASE_SIGNING_MODE: ${{ inputs.signing_mode }}
 
 jobs:
   check:

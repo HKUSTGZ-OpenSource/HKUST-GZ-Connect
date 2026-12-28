@@ -15,6 +15,17 @@
 
 在电脑上，你可以把当前工作区的接入说明交给本机 AI 工具，按需配置浏览器、VS Code、SSH 或 HPC。Android 预览版则通过手机常用浏览器打开校园服务。
 
+### 安装与签名
+
+安装包以[发布页](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/releases)实际列出的文件为准；尚未列出的平台包请等待发布。核对对应架构、文件名和 SHA-256 摘要后再安装。使用者无需申请开发者证书或提供签名密钥。
+
+- **macOS：** 本版使用 ad hoc 签名，未经过 Apple 公证。从 DMG 将应用拖入“应用程序”。若提示无法验证开发者或 Apple 无法检查应用，尝试打开后，按 [Apple 指南](https://support.apple.com/zh-cn/102445)在**系统设置 → 隐私与安全性 → 仍要打开**中确认此应用。
+- **Windows：** 本版未使用受信任的发布者证书签名。若普通 SmartScreen 提示“Windows 已保护你的电脑”，确认来源后可选**更多信息 → 仍要运行**（系统提供此选项时）。[Microsoft 说明](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)也列出了受管理设备可能无法继续的情况。
+- **Linux：** 下载 x86_64 AppImage，添加允许作为程序执行的权限后打开。
+- **Android：** 发布 APK 使用项目固定的自签名发布证书，安装者无需自行签名。打开 APK 后若系统询问，仅为打开文件的浏览器或文件管理器开启**允许来自此来源的应用**，返回完成安装后即可关闭该权限；参见 [Android 安装说明](https://support.google.com/pixelphone/answer/7391672?hl=zh-Hans)。仅安装发布页列出的签名 APK。
+
+安装遇到问题时，可以把系统版本、芯片架构、文件名、下载地址和完整提示交给自己的 AI 助手，让它先核对本次说明及系统官方文档，再分析适用的步骤。保持系统安全防护开启；“已损坏”、恶意软件、[Smart App Control](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)、组织策略和 Android [开发者验证](https://developer.android.com/developer-verification/guides)限制需要分别处理，请将完整提示反馈给维护者或设备管理员。
+
 ### 桌面端 · 在工作台找服务、切换任务
 
 - 工作台、控制塔和校园浏览器沿用暖白底色、深蓝标题和金色选中标记。大窗口中滚动目录时，搜索栏保持可见。紧凑窗口和编辑分类时，导航随内容滚动，为列表留出空间。
@@ -56,7 +67,7 @@
 
 [首轮 Android 预览版](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/pull/399) 已合入主线。[模拟器测试](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/actions/runs/52156680376) 在 Android 10 和 16 的 x86_64 镜像上验证了安装、应用内搜索、系统 VPN 授权与拒绝、登录前停止和卸载。尚未验证真机、真实校园登录、已连接隧道的系统撤权、切网与续航。桌面端一次实网尝试停在网关预登录阶段（`GATEWAY_PRELOGIN_UNAVAILABLE`）。校内访问、连接期间的公网分流和[双机并发](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/blob/8ecc0075268c1477c0ff4c1d1bcea4fe5ef3cd3f/docs/product/multi-device-connections.md)仍需独立验证。
 
-[新版 Android 模拟器测试](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/actions/runs/52162430204) 在上述两个版本各通过 22 项检查，涵盖离线指南显示、复制和导出测试。导出测试通过模拟内容提供方验证写入，各厂商文件选择器仍待实测。请在安装前核对对应架构、文件摘要及签名。macOS 的实际签名和公证状态以本次构建记录为准。
+[新版 Android 模拟器测试](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/actions/runs/52162430204) 在上述两个版本各通过 22 项检查，涵盖离线指南显示、复制和导出测试。导出测试通过模拟内容提供方验证写入，各厂商文件选择器仍待实测。发布包的实际签名验证结果以本次构建记录为准。
 
 ## English
 
@@ -65,6 +76,17 @@ As the new year approaches, thank you for using Connect and sharing your feedbac
 Choose the package for your platform. macOS has separate Apple silicon and Intel disk images. Windows and Linux target x86-64. The Android preview ships as a single dual-ABI APK.
 
 On desktop, give a trusted local AI tool a guide for the current workspace and configure campus access in a browser, VS Code, SSH or an HPC client. The Android preview opens campus services in your usual browser.
+
+### Installation and signing
+
+Use the files actually listed on [Releases](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/releases). Wait for publication if your platform's package is missing. Check the architecture, filename and SHA-256 digest before installing. You do not need to obtain a developer certificate or supply signing keys.
+
+- **macOS:** This version uses an ad hoc signature and is not notarized by Apple. Drag the app from the DMG into Applications. If macOS cannot verify the developer or check the app, try opening it first, then follow [Apple's guide](https://support.apple.com/102445) to approve this app in **System Settings → Privacy & Security → Open Anyway**.
+- **Windows:** This version is not signed with a trusted publisher certificate. If the ordinary SmartScreen “Windows protected your PC” prompt appears, verify the source and choose **More info → Run anyway**, when that option is available. [Microsoft's explanation](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation) also covers managed devices where policy may prevent continuation.
+- **Linux:** Download the x86_64 AppImage, give it permission to run as a program, and open it.
+- **Android:** The release APK uses the project's fixed, self-signed release certificate. You do not sign it yourself. If prompted when opening the APK, enable **Allow from this source** only for the browser or file manager opening it. Return to finish installation, and turn off that permission afterward if desired; see [Android's installation instructions](https://support.google.com/pixelphone/answer/7391672?hl=en). Install only a signed APK listed in the release.
+
+For installation help, give your own AI assistant the OS version, CPU architecture, filename, download URL and full system message. Ask it to check these release notes and the system's official documentation before working out the steps. Leave system security protections enabled. Damaged-app warnings, malware detection, [Smart App Control](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions), organization policies and Android [developer verification](https://developer.android.com/developer-verification/guides) require different handling; send the full message to the maintainers or device administrator.
 
 ### Desktop · Find services and switch tasks
 
@@ -107,4 +129,4 @@ Users upgrading from the public 2.1.0 release also get the engine forwarding and
 
 [The first Android preview](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/pull/399) has merged into the main branch. [Emulator tests](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/actions/runs/52156680376) covered installation, catalog search, system VPN consent and refusal, startup cancellation and uninstall checks on x86_64 emulators running Android 10 and 16. Physical devices, campus sign-in, system revocation of an active tunnel, network handover and battery life remain unverified. A desktop attempt stopped at gateway pre-login (`GATEWAY_PRELOGIN_UNAVAILABLE`). Campus access, public traffic routing while connected and [two-device use](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/blob/8ecc0075268c1477c0ff4c1d1bcea4fe5ef3cd3f/docs/product/multi-device-connections.md) need separate testing.
 
-[The updated Android tests](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/actions/runs/52162430204) passed 22 checks on each emulator, including offline guide display, clipboard copy and export through a test content provider. Check the architecture, file digest and signature before installing. Consult the build record for actual macOS signing and notarization status.
+[The updated Android tests](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/actions/runs/52162430204) passed 22 checks on each emulator, including offline guide display, clipboard copy and export through a test content provider. Consult this release's build record for the package signature verification results.

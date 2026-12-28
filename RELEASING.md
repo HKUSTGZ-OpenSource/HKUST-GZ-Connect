@@ -2,7 +2,7 @@
 
 - Status: Current procedure; historical release evidence remains separately dated
 - Owner: project maintainers
-- Last verified: 2026-12-28 (source and offline checks of the tag and Android release procedure)
+- Last verified: 2026-12-28 (source and offline checks of tag creation and both Android signing paths)
 - Applies to: current source build procedures; release authorization remains per operation
 
 本文档记录 HKUST(GZ) Connect 的发布流程。仓库保留 GitHub Actions 发布工作流；
@@ -123,7 +123,8 @@ production命令与`.github/workflows/build.yml`一致；test feature检查与�
    须在新源码上重新验收安装包。保留合并前后的提交 ID，squash 后 ID 会改变。
 3. 等待当前 `main` 提交通过全部七项必需检查和 `android-emulator`。主线推送触发的
    兼容性检查只有离线测试。若 Android 路径未变化，可在相同主线提交手动运行
-   `android.yml`。逐项核实原生安装包和模拟器验收，在 `release` 环境中核实已配置下述签名材料。
+   `android.yml`。逐项核实原生安装包和模拟器验收。默认使用本地 Android 签名；只有选择
+   `signing_mode=environment` 自动发行时，才需在 `release` 环境配置下述签名材料。
 4. 在 Actions 的 `release tag` 工作流选择 `main`，输入不含 v 的版本号和完整的 40 位主线提交
    SHA。默认 `verify` 仅读取。只有在获得该版本发布授权后才选择 `create`。它会重新核对
    版本、主线、工作流、检查来源和现有 Release，创建不可变附注标签，再显式触发该标签的
@@ -131,12 +132,16 @@ production命令与`.github/workflows/build.yml`一致；test feature检查与�
 5. 如果创建标签后调度结果不明，先在 Actions 核对该标签及提交的现有构建。只有在确认没有
    匹配运行时才选择 `resume`。该模式要求同一附注标签仍指向已审核的主线提交。不得重打标签、
    覆盖已有 Release 或重复提交已受理的构建。
+6. `signing_mode` 默认为 `local`，随标签调度传入 `build.yml`。该模式完成构建和交接后停止，
+   不创建 Release；随后按下节在本地签名并手工发布。`environment` 明确选择现有环境签名和
+   自动发布路径。直接推送版本标签也默认进入本地签名交接。
 
 ## CI 构建产物
 
 推送 `v*` 标签会触发 `.github/workflows/build.yml`，也可以通过 Actions 手动触发。
-手动选择普通分支时仅作无生产凭据的构建和验收。只有本仓库的版本标签会向桌面构建传入
-已配置的签名凭据。发布时从标签重建全部安装物，不复用 PR 的二进制文件。
+手动选择普通分支时仅作无生产凭据的构建和验收。只有本仓库版本标签上明确选择
+`signing_mode=environment` 时，才会向桌面构建传入已配置的签名凭据。`local` 模式不传递
+签名凭据。发布时从标签重建全部安装物，不复用 PR 的二进制文件。
 
 - **macOS 作业**：分别编译arm64和x64原生程序。每次只向`desktop/engine/`暂存
   当前架构的Engine/helper，再分别运行`electron-builder --mac dmg --arm64`和
@@ -158,11 +163,40 @@ production命令与`.github/workflows/build.yml`一致；test feature检查与�
 - **Android 预览版**会在单独的可复用工作流中构建通用 APK（arm64-v8a 和 x86_64），
   用独立临时签名副本做模拟器验收。普通分支构建不会使用生产签名。模拟器结果不能代替真机
   或校园实网验收。
-- 标签发布要求三个桌面作业与 Android 验收全部成功。独立签名作业使用 `release` 环境的
-  `ANDROID_KEYSTORE_BASE64` 和 `ANDROID_KEYSTORE_PASSWORD`，核对仓库中的
-  `android/release-cert.sha256`、签名与 APK 内容。缺少密钥或验证失败会阻止发布。
+- 两种发行路径都要求三个桌面作业与 Android 验收全部成功。`local` 模式的只读交接作业再次
+  核对精确主线、七项必需检查、Android、不可变附注标签和已有 Release，再验证同一运行的
+  四个桌面包与已测试 unsigned APK，保存 `release-local-handoff` 收据。它明确记录
+  `awaiting_local_signature` 和 `published=false`，构建成功不表示版本已发布。
+- `environment` 模式的独立签名作业使用 `release` 环境的 `ANDROID_KEYSTORE_BASE64` 和
+  `ANDROID_KEYSTORE_PASSWORD`，核对仓库中的 `android/release-cert.sha256`、签名与 APK
+  内容。缺少密钥或验证失败会阻止发布。
   发布作业复核签名 APK 的 SHA-256，仅附加两个 DMG、一个 EXE、一个 AppImage 和一个
   `hkustgzconnect-X.Y.Z-android.apk`。未签名 APK、测试包和验收材料不进入 Release。
+
+### 本地签名与手工发行
+
+此路径把签名材料留在维护者本机，不需要添加 GitHub signing secrets。
+
+1. 等待标签的整个 `build` 运行成功。下载该运行的 `hkustgzconnect-mac`、
+   `hkustgzconnect-win`、`hkustgzconnect-linux`、`android-unsigned` 和
+   `release-local-handoff`，保持安装包位于 `download/<artifact-name>/`，收据位于 `handoff/`。
+2. 核对 `RELEASE_HANDOFF.json` 的仓库、版本、commit、tree、tag object、运行 ID 和 attempt
+   与 GitHub 记录一致。在该 commit 的干净源码副本中操作，保持 main 和标签目标不变。
+   对照收据校验全部五个输入文件的 SHA-256；Linux 可在 `download/` 中运行
+   `sha256sum -c ../handoff/SHA256SUMS.txt`，macOS 使用
+   `shasum -a 256 -c ../handoff/SHA256SUMS.txt`。有差异时停止，不替换为旧运行或 PR 的产物。
+3. 在配置好 Android SDK 36 构建工具的本机，用受保护的本地进程把既有签名材料提供给
+   `ANDROID_KEYSTORE_BASE64` 和 `ANDROID_KEYSTORE_PASSWORD`，再运行
+   `python3 android/tools/sign.py PATH_TO_VERIFIED_UNSIGNED_APK NEW_EMPTY_SIGNED_DIRECTORY`。
+   签名器核对固定证书 pin、v2/v3 签名及签名前后逐项 payload；它不接受模拟器测试签名。
+   签名材料不进入命令参数、日志、构建 artifact 或仓库。
+4. 对生成的 `hkustgzconnect-X.Y.Z-android.apk` 再运行
+   `python3 android/tools/verify.py PATH_TO_SIGNED_APK --release`，记录文件 SHA-256 和证书
+   摘要。四个桌面文件应继续匹配交接收据；Android 的输入摘要与最终签名摘要分别记录。
+5. 在已登录的 GitHub Release 页面选择已有的同一标签。先确认 main、标签和检查仍匹配，
+   且没有同名 Release 或草稿，然后使用该标签中的双语发布说明，只上传两份 DMG、EXE、
+   AppImage 和已验证签名的 APK。发布后回读五个文件名、大小、摘要、正文和实际签名状态。
+   完成本地签名或上传附件本身都不等于正式发布完成。
 
 非默认`engine-lifecycle-fixture` feature只用于测试。发布构建显式使用
 `--no-default-features`；若误把feature构建的Engine暂存进应用，包验证器会通过固定
@@ -170,12 +204,12 @@ production命令与`.github/workflows/build.yml`一致；test feature检查与�
 
 ## 签名与公证
 
-- **macOS**：仓库 secrets 配置了 `MAC_CSC_LINK` / `MAC_CSC_KEY_PASSWORD` /
+- **macOS**：选择 `environment` 且仓库 secrets 配置了 `MAC_CSC_LINK` / `MAC_CSC_KEY_PASSWORD` /
   `APPLE_ID` / `APPLE_APP_SPECIFIC_PASSWORD` / `APPLE_TEAM_ID` 时，CI 使用
   Developer ID 签名并公证；缺少这些 secrets 时显式回退为
   `CSC_IDENTITY_AUTO_DISCOVERY=false` 的 ad-hoc 签名，用户需按 README
   “安装”一节右键 → “打开”。
-- **Windows**：配置了 `WIN_CSC_LINK` / `WIN_CSC_KEY_PASSWORD` 时签名；
+- **Windows**：选择 `environment` 且配置了 `WIN_CSC_LINK` / `WIN_CSC_KEY_PASSWORD` 时签名；
   否则安装程序未签名，可能触发 SmartScreen。
 - 本地 `rebuild-mac.sh` 使用上述仓库签名身份选择，并记录实际签名类别。
 
@@ -298,8 +332,9 @@ unavailable, the gate fails closed.
    because a squash changes the ID.
 3. Wait for all seven required checks and `android-emulator` on the exact `main` commit. A main
    push runs the offline compatibility tests only. If Android paths did not change, dispatch
-   `android.yml` separately on that main commit. Confirm native and emulator acceptance and the
-   signing configuration below in the `release` environment.
+   `android.yml` separately on that main commit. Confirm native and emulator acceptance.
+   Local Android signing is the default. Configure the signing inputs in the `release` environment
+   only when explicitly selecting `signing_mode=environment` for automatic publication.
 4. In Actions, select `release tag` on `main` and enter the version without v and the full 40-character
    main SHA. The default `verify` mode is read-only. Select `create` only with release authorization.
    It rechecks the versions, main, workflows, check origins and existing releases, creates the
@@ -309,13 +344,18 @@ unavailable, the gate fails closed.
    Only use `resume` after confirming there is no matching run. It requires the same annotated
    tag to point to the reviewed main commit. Never move tags, overwrite a release or submit
    another build for an accepted dispatch.
+6. `signing_mode` defaults to `local` and is passed to the tag's `build.yml` dispatch. This mode
+   stops after the verified build and handoff, without creating a Release. Continue with local
+   signing and manual publication below. Choose `environment` explicitly to use the existing
+   environment signer and automatic publisher. Direct version-tag pushes also default to local handoff.
 
 ## CI artifacts
 
 Pushing a `v*` tag triggers `.github/workflows/build.yml`. A manual run on a branch builds
 and verifies packages without production signing credentials. Only version tags in this
-repository pass configured signing credentials to the desktop build. Each release rebuilds
-all installers from the tag and keeps PR artifacts separate.
+repository with explicit `signing_mode=environment` pass configured credentials to the desktop build.
+Local mode passes no signing credentials. Each release rebuilds all installers from the tag
+and keeps PR artifacts separate.
 
 - **macOS job**: builds both native architectures, stages only the matching
   Engine/helper for each package, and runs `electron-builder --mac dmg --arm64`
@@ -344,12 +384,45 @@ all installers from the tag and keeps PR artifacts separate.
 - **Android preview** uses a reusable workflow to build a universal APK (arm64-v8a and x86_64)
   and test a separately signed temporary copy on an emulator. Branch builds use no production
   Android signing keys. Emulator testing cannot establish physical-device or campus compatibility.
-- All three desktop builds and Android acceptance must pass before the isolated tag signer
-  receives `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD` from the `release` environment.
+- Both paths require all three desktop builds and Android acceptance to pass. In `local` mode,
+  the read-only handoff job rechecks exact main, the seven required checks, Android, the immutable
+  annotated tag and existing releases. It verifies this run's four desktop installers and tested
+  unsigned APK and saves the `release-local-handoff` receipt. The receipt explicitly records
+  `awaiting_local_signature` and `published=false`; a successful build is not a published version.
+- In `environment` mode, the isolated tag signer receives `ANDROID_KEYSTORE_BASE64` and
+  `ANDROID_KEYSTORE_PASSWORD` from the `release` environment.
   It checks the tracked `android/release-cert.sha256`, signatures and payload. Missing keys or any
   failed verification block publication. The publish job checks the signed APK's SHA-256 and
   attaches exactly two DMGs, one EXE, one AppImage and `hkustgzconnect-X.Y.Z-android.apk`.
   Unsigned APKs, test builds and QA artifacts stay outside the release.
+
+### Local signing and manual publication
+
+This path keeps signing material on the maintainer's computer and requires no GitHub signing secrets.
+
+1. Wait for the complete tag `build` run to succeed. Download `hkustgzconnect-mac`,
+   `hkustgzconnect-win`, `hkustgzconnect-linux`, `android-unsigned` and `release-local-handoff`
+   from that run. Keep input packages under `download/<artifact-name>/` and receipts under `handoff/`.
+2. Match the repository, version, commit, tree, tag object, run ID and attempt in
+   `RELEASE_HANDOFF.json` to GitHub. Work from a clean checkout of that commit and keep main and
+   the tag unchanged. Verify all five input SHA-256 values against the receipt. From `download/`,
+   Linux can use `sha256sum -c ../handoff/SHA256SUMS.txt`; macOS can use
+   `shasum -a 256 -c ../handoff/SHA256SUMS.txt`. Stop on any difference instead of substituting
+   a package from a previous run or PR.
+3. On a local machine with Android SDK 36 build tools, provide the existing signing material to
+   `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD` through a protected local process.
+   Run `python3 android/tools/sign.py PATH_TO_VERIFIED_UNSIGNED_APK NEW_EMPTY_SIGNED_DIRECTORY`.
+   The signer checks the pinned certificate, v2/v3 signatures and equality of every payload entry
+   before and after signing. Emulator signatures do not qualify. Keep signing material out of
+   command arguments, logs, build artifacts and the repository.
+4. Run `python3 android/tools/verify.py PATH_TO_SIGNED_APK --release` on the resulting
+   `hkustgzconnect-X.Y.Z-android.apk`. Record its SHA-256 and certificate fingerprint. Keep the four
+   desktop files unchanged against the receipt; record the unsigned input and signed output separately.
+5. In the authenticated GitHub Release UI, select the same existing tag. Recheck main, tag and
+   checks, and confirm that no release or draft already uses the tag. Use the bilingual notes from
+   that tag and attach only both DMGs, the EXE, the AppImage and the verified signed APK. After
+   publication, read back all five names, sizes and digests, the public body and actual signing state.
+   A successful local signature or asset upload alone does not complete publication.
 
 The non-default `engine-lifecycle-fixture` feature is test-only. Release builds
 explicitly disable default/features, and the package verifier rejects its fixed
@@ -358,13 +431,13 @@ ever staged accidentally.
 
 ## Signing and notarization
 
-- **macOS**: when the repository secrets `MAC_CSC_LINK` /
+- **macOS**: when `environment` is selected and the repository secrets `MAC_CSC_LINK` /
   `MAC_CSC_KEY_PASSWORD` / `APPLE_ID` / `APPLE_APP_SPECIFIC_PASSWORD` /
   `APPLE_TEAM_ID` are present, CI signs with a Developer ID and notarizes;
   otherwise it explicitly falls back to `CSC_IDENTITY_AUTO_DISCOVERY=false`
   ad-hoc signing, and users install via right-click → **Open** as described
   in the README "Installation" section.
-- **Windows**: signed when `WIN_CSC_LINK` / `WIN_CSC_KEY_PASSWORD` are set;
+- **Windows**: signed when `environment` is selected and `WIN_CSC_LINK` / `WIN_CSC_KEY_PASSWORD` are set;
   otherwise the installer is unsigned and SmartScreen may appear.
 - Local `rebuild-mac.sh` builds use the repository-owned identity selection above and record the
   resulting Developer ID, Apple Development or ad-hoc classification.
