@@ -10,6 +10,7 @@ const { app, BrowserWindow } = require('electron');
 const { exerciseBrowserHomeAsar } = require('./support/browser-home-asar');
 const { exerciseBrowserToolbarAsar } = require('./support/browser-toolbar-asar');
 const { exerciseAppCardBoard } = require('./support/card-board-app');
+const { exerciseShellNavigationAsar } = require('./support/shell-navigation-asar');
 const { assertCardBoardPackageEntries } = require('../build/verify-package');
 
 const desktop = path.resolve(__dirname, '..');
@@ -144,23 +145,7 @@ async function run() {
   assert.equal(localization.legacyIntegration,false);
   assert.equal(localization.label,locale === 'zh' ? '校园工作台' : 'Workspace');
   assert.equal(localization.weeklyLabel,locale === 'zh' ? '本周' : 'This week');
-  const navigation = await window.webContents.executeJavaScript(`(async () => {
-    const listeners = await window.api.fixtureOpenSettings();
-    const opened = document.querySelector('.nav.active')?.dataset.page;
-    document.getElementById('openAdvancedSettings').click();
-    const advanced = document.querySelector('.nav.active')?.dataset.page;
-    const focus = document.activeElement?.dataset.page;
-    const toggle = document.querySelector('[data-toggle-section]');
-    const panel = document.querySelector('[data-collapsible="' + toggle.dataset.toggleSection + '"]');
-    const wasHidden = panel.hidden;
-    toggle.click();
-    const expanded = toggle.getAttribute('aria-expanded') === String(!panel.hidden);
-    const changed = panel.hidden !== wasHidden;
-    toggle.click();
-    document.querySelector('.nav[data-page="browser"]').click();
-    return { listeners, opened, advanced, focus, expanded, changed };
-  })()`);
-  assert.deepEqual(navigation, { listeners:1, opened:'settings', advanced:'tower', focus:'tower', expanded:true, changed:true });
+  await exerciseShellNavigationAsar({ window, locale });
   await exerciseAppCardBoard(window);
   const integration = await window.webContents.executeJavaScript(`(async () => {
     document.getElementById('officialFavoriteDialog').close();
@@ -236,16 +221,20 @@ async function run() {
     await new Promise(resolve=>setTimeout(resolve,20));
     const auth = await window.api.testEmitAuthChallenge({kind:'otp',expiresAtUnixMs:null});
     const activePage = document.querySelector('.nav.active')?.dataset.page;
+    const navigationState = () => JSON.stringify({
+      navigation:[...document.querySelectorAll('.nav')].map(button =>
+        [button.dataset.page, button.classList.contains('active'), button.getAttribute('aria-current')]),
+      pages:[...document.querySelectorAll('.page')].map(page =>
+        [page.dataset.page, page.classList.contains('active'), page.hidden]),
+      focus:document.activeElement?.dataset.page || document.activeElement?.id || document.activeElement?.tagName,
+    });
+    const navigationBefore = navigationState();
     document.dispatchEvent(new KeyboardEvent('keydown', {key:'1',ctrlKey:true,cancelable:true}));
     const retiredBoardSubscriptions = await window.api.testEmitCardBoardLayout();
-    const toggle = document.querySelector('[data-toggle-section]');
-    const panel = document.querySelector('[data-collapsible="' + toggle.dataset.toggleSection + '"]');
-    const wasHidden = panel.hidden;
     document.querySelector('.nav[data-page="connect"]').click();
     document.getElementById('openAdvancedSettings').click();
-    toggle.click();
     const openSettingsListeners = await window.api.fixtureOpenSettings();
-    const navigationRetired = document.querySelector('.nav.active')?.dataset.page === activePage && panel.hidden === wasHidden;
+    const navigationRetired = document.querySelector('.nav.active')?.dataset.page === activePage && navigationState() === navigationBefore;
     return { calendarEmpty: document.getElementById('scheduleBody').innerHTML === '',
       boardEmpty: ['campusResources','connectCardBoardHost'].every(id => document.getElementById(id).innerHTML === ''),
       retiredBoardSubscriptions, openSettingsListeners, navigationRetired,
