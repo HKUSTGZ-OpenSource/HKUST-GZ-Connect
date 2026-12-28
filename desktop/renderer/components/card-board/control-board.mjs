@@ -1,17 +1,16 @@
-'use strict';
+import * as controller from './card-board-controller.mjs';
+import * as cardBoardModel from './card-board-model.mjs';
 
-// The control window keeps two card boards: the personal deck board on the
-// Campus Workspace page ("我的分类") and the pinned copy on the Connection
-// page. Official catalog cards live in the Campus Browser window; the main
-// window shows the Official Service Desk instead (DESIGN.md §3–§9).
-(function initializeCampusCategoryBoard(globalScope, cardBoardController, cardBoardModel, workspaceModel) {
-  if (!cardBoardController?.create || !cardBoardModel || !workspaceModel) {
-    throw new TypeError('campus category board dependencies are required');
+export function createControlBoard({ window, document, workspaceModel, layout: layoutApi = {},
+  onAddSite = null, onRenameCard = null, toast = null, controller: cardBoardController = controller } = {}) {
+  if (!window || !document || !workspaceModel || !cardBoardController?.create) {
+    throw new TypeError('control board dependencies are incomplete');
   }
-
   let current = null;
   const layout = {};
-  let documentNode = null;
+  const documentNode = document;
+  let disposed = false;
+  const cleanups = [];
   let personalController = null;
   let connectController = null;
   let started = false;
@@ -34,6 +33,7 @@
   }
 
   function syncManageButton(editing) {
+    if (disposed) return;
     const button = documentNode?.getElementById('manageResources');
     if (!button) return;
     button.setAttribute('aria-pressed', String(editing));
@@ -42,18 +42,18 @@
   }
 
   function adapterForMainWindow() {
-    const api = globalScope?.api;
-    if (![api?.getCardBoardLayout, api?.commitCardBoardLayout, api?.resetCardBoardLayout]
+    const api = layoutApi;
+    if (![api?.get, api?.commit, api?.reset]
       .every((method) => typeof method === 'function')) return null;
     return Object.freeze({
-      get: () => api.getCardBoardLayout(),
-      commit: (payload) => api.commitCardBoardLayout(payload),
-      reset: (payload) => api.resetCardBoardLayout(payload),
+      get: () => disposed ? null : api.get(),
+      commit: (payload) => disposed ? null : api.commit(payload),
+      reset: (payload) => disposed ? null : api.reset(payload),
     });
   }
 
   function syncDocument(nextDocument, source) {
-    if (!nextDocument) return;
+    if (disposed || !nextDocument) return;
     const documentRef = cardBoardModel.cloneDocument(nextDocument);
     if (source !== 'browser-personal') personalController?.setDocument(documentRef);
     if (source !== 'connect') connectController?.setDocument(documentRef);
@@ -83,20 +83,18 @@
       translate: (key, vars) => current?.translate?.(key, vars) || key,
       onDocument: syncDocument,
       onEditingChange: syncManageButton,
-      onAddSite: () => current?.onAddSite?.(),
-      onRenameCard: (payload) => current?.onRenameCard?.(payload),
+      onAddSite: () => { if (!disposed) current?.onAddSite?.(); },
+      onRenameCard: (payload) => { if (!disposed) current?.onRenameCard?.(payload); },
       externalDropTargets: boardId === 'connect' ? [] : [{
         selector: '.nav[data-page="connect"]',
         boardId: 'connect',
       }],
-      toast: (message, tone) => globalScope?.dispatchEvent?.(new CustomEvent('card-board-toast', {
-        detail: { message, tone },
-      })),
+      toast: (message, tone) => { if (!disposed) toast?.(message, tone); },
     });
   }
 
   function ensureControllers() {
-    if (personalController || !documentNode) return;
+    if (disposed || personalController || !documentNode) return;
     const personalWrap = documentNode.createElement('div');
     personalWrap.className = 'cb-board-view cb-personal-board';
     const toolbar = documentNode.createElement('div');
@@ -123,7 +121,7 @@
   }
 
   function performRender() {
-    if (!current?.translate || !started) return;
+    if (disposed || !current?.translate || !started) return;
     ensureControllers();
     const { resources, groups, translate, scope } = current;
     const personal = personalCategoryProjection(resources, groups, translate);
@@ -133,6 +131,7 @@
   }
 
   function render(options = {}) {
+    if (disposed) return false;
     if (typeof options.translate !== 'function' || typeof options.escapeHtml !== 'function') {
       throw new TypeError('category board dependencies are incomplete');
     }
@@ -140,31 +139,41 @@
     performRender();
   }
 
-  function start({ document, onAddSite = null, onRenameCard = null } = {}) {
-    documentNode = document;
-    if (!documentNode?.getElementById('campusResources')) {
-      throw new TypeError('category board container is missing');
-    }
+  function start() {
+    if (started || disposed) return false;
+    if (!documentNode?.getElementById('campusResources')) throw new TypeError('category board container is missing');
     current = { ...current, onAddSite, onRenameCard };
     started = true;
-    globalScope?.api?.onCardBoardLayoutChanged?.(syncDocument);
+    const unsubscribe = layoutApi.onChanged?.(syncDocument);
+    if (typeof unsubscribe === 'function') cleanups.push(unsubscribe);
     performRender();
+    return true;
+  }
+
+  function dispose() {
+    if (disposed) return false;
+    disposed = true;
+    const errors = [], clean = callback => { try { callback(); } catch (error) { errors.push(error); } };
+    for (const cleanup of cleanups.splice(0).reverse()) clean(cleanup);
+    clean(() => personalController?.destroy());
+    clean(() => connectController?.destroy());
+    for (const id of ['campusResources', 'connectCardBoardHost']) clean(() => documentNode.getElementById(id)?.replaceChildren());
+    current = null; personalController = null; connectController = null;
+    if (errors.length) throw new AggregateError(errors, 'control board cleanup failed');
+    return true;
   }
 
   const api = Object.freeze({
-    activeController: () => personalController,
-    cancelEdit: () => personalController?.cancelEdit(),
-    focusCard: (kind, id) => personalController?.focusCard(kind, id) === true,
-    isEditing: () => personalController?.isEditing() === true,
+    activeController: () => disposed ? null : personalController,
+    cancelEdit: () => disposed ? false : personalController?.cancelEdit(),
+    focusCard: (kind, id) => !disposed && personalController?.focusCard(kind, id) === true,
+    isEditing: () => !disposed && personalController?.isEditing() === true,
     officialCategoryProjection,
     personalCategoryProjection,
     render,
     start,
-    toggleEdit: () => personalController?.toggleEdit(),
+    dispose,
+    toggleEdit: () => disposed ? false : personalController?.toggleEdit(),
   });
-  if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  if (globalScope) globalScope.campusCategoryStacks = api;
-})(typeof window !== 'undefined' ? window : null,
-  typeof module !== 'undefined' && module.exports ? require('./components/card-board/card-board-controller') : globalThis.cardBoardController,
-  typeof module !== 'undefined' && module.exports ? require('./components/card-board/card-board-model') : globalThis.cardBoardModel,
-  typeof module !== 'undefined' && module.exports ? require('./campus-workspace-model') : globalThis.campusWorkspaceModel);
+  return api;
+}

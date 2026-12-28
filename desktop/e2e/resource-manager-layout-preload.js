@@ -8,6 +8,7 @@ const authChallengeListeners = new Set();
 const statusListeners = new Set();
 const environmentListeners = new Set();
 const telemetryListeners = new Set();
+const cardBoardListeners = new Set();
 const counts = { state: 0, network: 0, campus: 0, refresh: 0, favorites: 0, loginSaves: 0, loginConnects: 0 };
 let localeEvents = 0;
 let openSettings;
@@ -342,6 +343,15 @@ contextBridge.exposeInMainWorld('api', {
     cardBoardRequests = { ...cardBoardRequests, get: cardBoardRequests.get + 1 };
     return { ok: true, document: cloneCardBoardDocument(cardBoardDocument) };
   },
+  onCardBoardLayoutChanged: callback => {
+    cardBoardListeners.add(callback);
+    return () => cardBoardListeners.delete(callback);
+  },
+  testEmitCardBoardLayout: (document = cardBoardDocument) => {
+    for (const callback of cardBoardListeners) callback(cloneCardBoardDocument(document));
+    return cardBoardListeners.size;
+  },
+  testCardBoardSubscriptions: () => cardBoardListeners.size,
   commitCardBoardLayout: async ({ baseRevision, operations }) => {
     if (baseRevision !== cardBoardDocument.revision) {
       return { ok: false, code: 'CARD_BOARD_REVISION_CONFLICT' };

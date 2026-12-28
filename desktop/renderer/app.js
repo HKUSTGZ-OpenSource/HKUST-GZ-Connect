@@ -1,3 +1,4 @@
+import { siteIcon, animateSwitch } from './components/card-board/index.mjs';
 import { createRendererFeatures } from './features/feature-host/index.mjs';
 const rendererFeatures = createRendererFeatures({ target: window });
 const $ = (id) => document.getElementById(id);
@@ -20,6 +21,18 @@ let serviceDeskProfileId = null;
 let usabilityFeature = null, serviceWorkspace = null, groupDialogFeature = null, favoriteDialogFeature = null, campusDataFeature = null;
 let proxyAuthFeature = null, browserNewTabSettings = null, addWebsiteFeature = null, connectionOverviewFeature = null;
 let controlTowerFeature = null, accountFeature = null;
+const controlBoard = rendererFeatures.mount('card-board', {
+  window, document, workspaceModel: window.campusWorkspaceModel,
+  layout: {
+    get: () => window.api.getCardBoardLayout(),
+    commit: payload => window.api.commitCardBoardLayout(payload),
+    reset: payload => window.api.resetCardBoardLayout(payload),
+    onChanged: callback => window.api.onCardBoardLayoutChanged(callback),
+  },
+  onAddSite: () => addWebsiteFeature.open(),
+  onRenameCard: ({ card }) => { if (card?.id) groupDialogFeature.open({ id: card.id, name: card.name }); },
+  toast: (message, tone) => usabilityFeature?.toast(message, tone),
+});
 ['auth-challenge', 'integration-center'].forEach(id => rendererFeatures.mount(id, { api: window.api, document, i18n: window.I18N, target: window }));
 const updateNoticesFeature = rendererFeatures.mount('update-notices', {
   document,
@@ -127,7 +140,7 @@ function renderTelemetry(tele) {
 }
 
 function renderResources() {
-  window.campusCategoryStacks.render({
+  controlBoard.render({
     resources: campusResources, groups: resourceGroups, translate: t, escapeHtml: esc,
     scope: `${serviceDeskProfileId || ''}/${st.loggedIn === true}`,
   });
@@ -322,10 +335,6 @@ browserNewTabSettings = rendererFeatures.mount('browser-new-tab-settings', {
   api: window.api, document, translate: (key) => t(key),
   getSettings: () => settings, setSettings: (next) => { settings = next; },
 });
-window.addEventListener('card-board-toast', (event) => {
-  const { message, tone } = event.detail || {};
-  if (message) usabilityFeature?.toast(message, tone);
-});
 addWebsiteFeature = rendererFeatures.mount('add-website-dialog', {
   api: {
     previewRoutingTarget: (value) => window.api.previewRoutingTarget(value),
@@ -342,14 +351,14 @@ addWebsiteFeature = rendererFeatures.mount('add-website-dialog', {
 groupDialogFeature = rendererFeatures.mount('category-dialog', {
   api: window.api, document, translate: (key, vars) => t(key, vars),
   getGroups: () => resourceGroups, onChanged: groups => { resourceGroups = groups; renderResources(); },
-  onCreated: id => window.campusCategoryStacks.focusCard('user-collection', id),
+  onCreated: id => controlBoard.focusCard('user-collection', id),
   schedule: callback => window.requestAnimationFrame(callback), cancelFrame: id => window.cancelAnimationFrame(id),
   toast: (message, tone) => usabilityFeature?.toast(message, tone),
 });
 favoriteDialogFeature = rendererFeatures.mount('official-favorites', {
   api: window.api, document, translate: (key, vars) => t(key, vars), getResources: () => campusResources, getGroups: () => resourceGroups,
   setResources: (resources) => { campusResources = resources; renderResources(); }, setGroups: (groups) => { resourceGroups = groups; renderResources(); },
-  onSaved: ({ groupId }) => { serviceWorkspace?.setTab('personal', { focus: false }); requestAnimationFrame(() => window.campusCategoryStacks.focusCard(groupId ? 'user-collection' : 'system-widget', groupId || 'ungrouped-favorites')); },
+  onSaved: ({ groupId }) => { serviceWorkspace?.setTab('personal', { focus: false }); requestAnimationFrame(() => controlBoard.focusCard(groupId ? 'user-collection' : 'system-widget', groupId || 'ungrouped-favorites')); },
   toast: (message, tone) => usabilityFeature?.toast(message, tone),
 });
 serviceWorkspace = rendererFeatures.mount('service-workspace', {
@@ -357,17 +366,17 @@ serviceWorkspace = rendererFeatures.mount('service-workspace', {
   translate: (key, vars) => t(key, vars),
   escapeHtml: esc,
   getServiceDesk: () => portalServiceDeskData || serviceDeskData,
-  getPersonalCategories: () => window.campusCategoryStacks.personalCategoryProjection(campusResources, resourceGroups, t),
+  getPersonalCategories: () => controlBoard.personalCategoryProjection(campusResources, resourceGroups, t),
   openEntryUrl: (url) => openCampus(url),
   openDeepLink,
   isEntryFavorite: (entry) => favoriteDialogFeature.isFavorite(entry),
   onFavoriteEntry: (entry) => favoriteDialogFeature.open(entry),
   onCreateCategory: () => groupDialogFeature.open(),
-  onToggleOrganize: () => window.campusCategoryStacks.toggleEdit(),
-  focusPersonalCard: window.campusCategoryStacks.focusCard,
+  onToggleOrganize: () => controlBoard.toggleEdit(),
+  focusPersonalCard: controlBoard.focusCard,
   searchNavigation: window.campusWorkspaceModel.searchNavigation,
-  siteIcon: window.cardBoardIcons.siteIcon,
-  animateSwitch: window.cardBoardMotion.animateSwitch,
+  siteIcon: siteIcon,
+  animateSwitch: animateSwitch,
 });
 campusDataFeature = rendererFeatures.mount('campus-data', {
   document,
@@ -386,11 +395,6 @@ campusDataFeature = rendererFeatures.mount('campus-data', {
     };
     serviceWorkspace?.render();
   },
-});
-window.campusCategoryStacks.start({
-  document,
-  onAddSite: () => addWebsiteFeature.open(),
-  onRenameCard: ({ card }) => { if (card?.id) groupDialogFeature.open({ id: card.id, name: card.name }); },
 });
 connectionOverviewFeature = rendererFeatures.mount('connection-overview', {
   document,
@@ -415,8 +419,8 @@ usabilityFeature = rendererFeatures.mount('usability', { document, platform: win
     clearTimeout: (handle) => window.clearTimeout(handle),
   }, clearResourceFilter: () => {
   if (serviceWorkspace?.isSearching()) serviceWorkspace.clearSearch();
-  else if (window.campusCategoryStacks.isEditing()) window.campusCategoryStacks.cancelEdit();
-}, openResourceManager: () => { setPage('browser'); serviceWorkspace?.setTab('personal', { focus: false }); window.campusCategoryStacks.toggleEdit(); }, openCampusWorkspace: () => window.api.openCampusBrowser() });
+  else if (controlBoard.isEditing()) controlBoard.cancelEdit();
+}, openResourceManager: () => { setPage('browser'); serviceWorkspace?.setTab('personal', { focus: false }); controlBoard.toggleEdit(); }, openCampusWorkspace: () => window.api.openCampusBrowser() });
 accountFeature = rendererFeatures.mount('account', {
   document, translate: (key, vars) => t(key, vars),
   api: {

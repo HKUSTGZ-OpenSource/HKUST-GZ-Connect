@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { performance } = require('node:perf_hooks');
 const test = require('node:test');
 
-const view = require('../../../../renderer/components/card-board/card-board-view');
+const view = require('../../../../renderer/components/card-board/card-board-view.mjs');
 
 const escapeHtml = (value) => String(value).replace(/[&<>"']/gu, (character) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',

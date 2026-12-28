@@ -2,7 +2,8 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const categoryStacks = require('../../../renderer/campus-category-stacks');
+const { createControlBoard } = require('../../../renderer/components/card-board/index.mjs');
+const categoryStacks = createControlBoard({ window: {}, document: {}, workspaceModel: require('../../../renderer/campus-workspace-model') });
 
 test('personal categories project favorites into groups with an ungrouped bucket first', () => {
   const resources = [
@@ -58,7 +59,7 @@ test('pinned categories classify each reviewed site once, independent of categor
 
 test('the main window owns the personal deck board plus the pinned connect copy only', () => {
   const source = require('node:fs').readFileSync(
-    require('node:path').join(__dirname, '..', '..', '..', 'renderer', 'campus-category-stacks.js'), 'utf8',
+    require('node:path').join(__dirname, '..', '..', '..', 'renderer', 'components', 'card-board', 'control-board.mjs'), 'utf8',
   );
   assert.match(source, /boardId: 'browser-personal'/u);
   assert.match(source, /boardId: 'connect'/u);

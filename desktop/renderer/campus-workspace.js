@@ -1,3 +1,4 @@
+import { createBrowserHomeBoard, siteIcon } from './components/card-board/index.mjs';
 import { createRendererFeatures } from './features/feature-host/index.mjs';
 
 const api = window.campusWorkspace;
@@ -6,8 +7,8 @@ features.mount('browser-home', {
   window,
   document,
   workspaceModel: window.campusWorkspaceModel,
-  createBoard: window.campusWorkspaceCardBoard.create,
-  siteIcon: window.cardBoardIcons.siteIcon,
+  createBoard: createBrowserHomeBoard,
+  siteIcon: siteIcon,
   command: (name, payload) => api.command(name, payload),
   request: (name, payload) => api.request(name, payload),
   onState: callback => api.onState(callback),

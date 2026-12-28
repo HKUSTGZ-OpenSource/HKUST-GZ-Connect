@@ -1,7 +1,7 @@
 'use strict';
 
 const { searchNavigation } = require('../../../renderer/campus-workspace-model');
-const { siteIcon } = require('../../../renderer/components/card-board/card-board-icons');
+const { siteIcon } = require('../../../renderer/components/card-board/card-board-icons.mjs');
 
 function harness(create, overrides = {}, { start = true } = {}) {
   let desk = { applications: [], serviceItems: [], applicationGroups: [], serviceGroups: [] };

@@ -3,14 +3,14 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const model = require('../../../../renderer/components/card-board/card-board-model');
+const model = require('../../../../renderer/components/card-board/card-board-model.mjs');
 const {
   create,
   createMemoryAdapter,
   dropOperationsForDocument,
   localeStrings,
   resultDocument,
-} = require('../../../../renderer/components/card-board/card-board-controller');
+} = require('../../../../renderer/components/card-board/card-board-controller.mjs');
 
 function card(kind, id) {
   return { kind, id };
@@ -248,4 +248,24 @@ test('a late save reply cannot republish a layout already delivered or supersede
     assert.equal(board.snapshot().revision, latest);
     assert.deepEqual(published, []);
   }
+});
+
+test('a pending save and captured toolbar action cannot revive a disposed controller', async () => {
+  const { board, commits, published, toolbar } = deferredBoard();
+  board.setData({ scope: 'current', categories: [card('user-collection', 'group')] });
+  board.enterEdit();
+  const capturedClick = toolbar.click;
+  capturedClick({ target: { closest: () => ({ dataset: { boardAction: 'reset' } }) } });
+  const pending = board.finishEdit();
+  assert.equal(commits.length, 1);
+  assert.equal(board.destroy(), true); assert.equal(board.destroy(), false);
+  capturedClick({ target: { closest: () => ({ dataset: { boardAction: 'done' } }) } });
+  commits[0].resolve({ document: { ...model.defaultDocument(), revision: 7 } });
+  assert.equal(await pending, false);
+  assert.equal(await board.finishEdit(), false);
+  assert.equal(await board.toggleEdit(), false);
+  assert.equal(board.focusCard('user-collection', 'group'), false);
+  assert.equal(board.isEditing(), false);
+  assert.deepEqual(published, []);
+  assert.equal(commits.length, 1);
 });

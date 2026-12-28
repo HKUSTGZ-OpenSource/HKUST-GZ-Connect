@@ -1,3 +1,4 @@
+import { createControlBoard } from '../../components/card-board/index.mjs';
 import { createFeatureRegistry } from './registry.mjs';
 import { create as createCampusData } from '../campus-data/index.mjs';
 import { create as createOfficialFavorites } from '../official-favorites/index.mjs';
@@ -22,6 +23,7 @@ import { create as createBrowserHome } from '../browser-home/index.mjs';
 
 // Only owners with an explicit start/dispose contract belong in this catalog.
 export const FEATURE_DEFINITIONS = Object.freeze([
+  Object.freeze({ id: 'card-board', create: createControlBoard }),
   Object.freeze({ id: 'auth-challenge', create: createAuthChallenge }),
   Object.freeze({ id: 'integration-center', create: createIntegrationCenter }),
   Object.freeze({ id: 'official-favorites', create: createOfficialFavorites }),

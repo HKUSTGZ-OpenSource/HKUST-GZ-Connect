@@ -186,6 +186,28 @@ test('cross-feature imports must use allowed public entrypoints', () => {
   assert.ok(f.errors().some(error => error.includes('non-local Renderer import')));
 });
 
+test('canonical component owners retain public imports, exact keys and matching root identity', () => {
+  const f = fixture();
+  const shared = { id: 'shared', root: 'renderer/components/shared',
+    entrypoint: 'renderer/components/shared/index.mjs', exports: ['create'], allowedDependencies: [] };
+  f.registry.features.push(shared);
+  f.sources[shared.entrypoint] = "export { create } from './private.mjs';";
+  f.sources['renderer/components/shared/private.mjs'] = 'export function create() {}';
+  f.sources['renderer/app.js'] += "\nimport './components/shared/index.mjs';";
+  assert.deepEqual(f.errors(), []);
+  for (const root of ['renderer/components/other', 'renderer/components/shared/nested',
+    'renderer/arbitrary/shared', 'renderer/components/../shared']) {
+    assert.throws(() => validateRegistry({ ...f.registry,
+      features: [...f.registry.features.slice(0, -1), { ...shared, root, entrypoint: root + '/index.mjs' }] }), /ownership/u);
+  }
+  assert.throws(() => validateRegistry({ ...f.registry,
+    features: [...f.registry.features, { ...shared, root: 'renderer/features/shared', entrypoint: 'renderer/features/shared/index.mjs' }] }), /ownership/u);
+  f.sources['renderer/app.js'] += "\nimport './components/shared/private.mjs';";
+  assert.ok(f.errors().some(error => error.includes('private Renderer import')));
+  f.sources['renderer/components/unowned/index.mjs'] = 'export const value = 1;';
+  assert.ok(f.errors().some(error => error.includes('unowned Renderer source')));
+});
+
 test('migrated modules cannot regain globals and constant dynamic imports remain checked', () => {
   const f = fixture();
   f.sources['renderer/features/a/controller.mjs'] += 'const leaked = window.document;';
@@ -263,8 +285,8 @@ test('mutable member escapes are rejected and migrated DOM/network globals requi
 
 test('static feature ownership includes the bounded host and native entrypoints without retired globals', () => {
   const registry=require('../../../scripts/renderer-feature-registry.json');
-  assert.deepEqual(registry.features.map(({id})=>id).sort(),['account','add-website-dialog','auth-challenge','browser-data-settings','browser-home','browser-new-tab-settings','campus-data','category-dialog','certificate-manager','connection-overview','control-tower','feature-host','integration-center','localization','notifications','official-favorites','proxy-auth-migration','routing-manager','school-selector','service-workspace','update-notices','usability']);
-  assert.deepEqual(registry.features.find(({id})=>id==='feature-host').allowedDependencies,['campus-data','official-favorites','auth-challenge','integration-center','connection-overview','update-notices','notifications','control-tower','browser-new-tab-settings','browser-data-settings','category-dialog','usability','proxy-auth-migration','add-website-dialog','certificate-manager','routing-manager','school-selector','account','service-workspace','browser-home']);
+  assert.deepEqual(registry.features.map(({id})=>id).sort(),['account','add-website-dialog','auth-challenge','browser-data-settings','browser-home','browser-new-tab-settings','campus-data','card-board','category-dialog','certificate-manager','connection-overview','control-tower','feature-host','integration-center','localization','notifications','official-favorites','proxy-auth-migration','routing-manager','school-selector','service-workspace','update-notices','usability']);
+  assert.deepEqual(registry.features.find(({id})=>id==='feature-host').allowedDependencies,['campus-data','official-favorites','auth-challenge','integration-center','connection-overview','update-notices','notifications','control-tower','browser-new-tab-settings','browser-data-settings','category-dialog','usability','proxy-auth-migration','add-website-dialog','certificate-manager','routing-manager','school-selector','account','service-workspace','browser-home','card-board']);
   assert.equal(Object.hasOwn(registry.legacyGlobals,'renderer/certificate-manager.js'),false);
   assert.equal(Object.hasOwn(registry.legacyGlobals,'renderer/routing-manager.js'),false);
   assert.equal(Object.hasOwn(registry.legacyGlobals,'renderer/school-profile-selector.js'),false);

@@ -24,6 +24,40 @@ const REQUIRED_CONNECTION_OVERVIEW_ENTRIES = Object.freeze([
   '/renderer/features/connection-overview/index.mjs',
   '/renderer/features/connection-overview/view.css',
 ]);
+const REQUIRED_CARD_BOARD_ENTRIES = Object.freeze([
+  ...['index', 'lifetime', 'control-board', 'browser-home-board', 'card-board-model',
+    'card-board-icons', 'card-board-view', 'card-board-drag', 'card-board-adapter',
+    'card-board-motion', 'card-board-controller'].map(name => `/renderer/components/card-board/${name}.mjs`),
+  '/renderer/components/card-board/card-board.css',
+]);
+const RETIRED_CARD_BOARD_ENTRIES = Object.freeze([
+  ...['card-board-model', 'card-board-icons', 'card-board-view', 'card-board-drag',
+    'card-board-adapter', 'card-board-motion', 'card-board-controller', 'campus-workspace-board']
+    .map(name => `/renderer/components/card-board/${name}.js`),
+  '/renderer/campus-category-stacks.js',
+]);
+
+function assertCardBoardPackageEntries(entries) {
+  assertRequiredPackageEntries(entries, REQUIRED_CARD_BOARD_ENTRIES);
+  for (const entry of RETIRED_CARD_BOARD_ENTRIES) {
+    if (entries.has(entry)) throw new Error(`retired Card Board entry entered the package: ${entry}`);
+  }
+}
+
+function assertCardBoardNativeImports({ application, home, host, applicationHtml, homeHtml }) {
+  if (!application.includes("from './components/card-board/index.mjs'") ||
+      !home.includes("from './components/card-board/index.mjs'") ||
+      !host.includes("from '../../components/card-board/index.mjs'") ||
+      !application.includes("rendererFeatures.mount('card-board',") ||
+      !host.includes("Object.freeze({ id: 'card-board', create: createControlBoard })")) {
+    throw new Error('packaged Renderer does not consume the native shared Card Board');
+  }
+  if (/\b(?:campusCategoryStacks|campusWorkspaceCardBoard|cardBoardIcons|cardBoardMotion)\b/u
+    .test(application + home) || /src="(?:campus-category-stacks|components\/card-board\/[^"\n]+)\.js"/u
+    .test(applicationHtml + homeHtml)) {
+    throw new Error('packaged Renderer restores a retired Card Board global or script');
+  }
+}
 
 function assertConnectionOverviewPackageEntries(entries) {
   for (const entry of REQUIRED_CONNECTION_OVERVIEW_ENTRIES) {
@@ -580,7 +614,6 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
     '/renderer/campus-workspace-model.js',
     '/renderer/campus-workspace.css',
     '/renderer/components/workspace-glass.css',
-    '/renderer/campus-category-stacks.js',
     '/renderer/styles.css',
     '/lib/browser/workspace/campus-workspace-controller.js',
     '/lib/browser/workspace/campus-workspace-preload.js',
@@ -591,6 +624,7 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
     '/assets/profiles/hkustgz/builtin-service-desk.json',
   ];
   assertRequiredPackageEntries(entries, requiredEntries);
+  assertCardBoardPackageEntries(entries);
   assertConnectionOverviewPackageEntries(entries);
   if (entries.has('/lib/resources/presentation/resource-view.js')) {
     throw new Error('retired resource-view helper entered the package');
@@ -653,7 +687,7 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
     .toString('utf8');
   const packagedResourceIpc = extractArchiveFile(archive, 'lib/ipc/campus-resource-ipc.js')
     .toString('utf8');
-  const packagedCategoryStacks = extractArchiveFile(archive, 'renderer/campus-category-stacks.js')
+  const packagedCategoryStacks = extractArchiveFile(archive, 'renderer/components/card-board/control-board.mjs')
     .toString('utf8');
   const packagedServiceWorkspace = extractArchiveFile(archive, 'renderer/features/service-workspace/index.mjs')
     .toString('utf8');
@@ -671,22 +705,17 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
       throw new Error(`packaged ${name} exposes a retired external-tool control`);
     }
   }
-  for (const feature of [
-    'campus-category-stacks',
-  ]) {
-    const featureScript = packagedIndex.indexOf(`src="${feature}.js"`);
-    const appScript = packagedIndex.indexOf('src="app.js"');
-    if (featureScript < 0 || appScript < 0 || featureScript >= appScript) {
-      throw new Error(`renderer does not load its feature before app: ${feature}`);
-    }
-  }
+  assertCardBoardNativeImports({ application: packagedRenderer,
+    home: extractArchiveFile(archive, 'renderer/campus-workspace.js').toString('utf8'),
+    host: packagedFeatureHost, applicationHtml: packagedIndex,
+    homeHtml: extractArchiveFile(archive, 'renderer/campus-workspace.html').toString('utf8') });
   for (const helper of ['evaluateLoginProgress', 'visibleResources', 'routeLabel']) {
     if (packagedRenderer.includes(`function ${helper}`)) {
       throw new Error(`renderer duplicates its shared helper: ${helper}`);
     }
   }
   if (!packagedRenderer.includes("rendererFeatures.mount('account',") ||
-      !packagedRenderer.includes('window.campusCategoryStacks') ||
+      !packagedRenderer.includes("rendererFeatures.mount('card-board',") ||
       !packagedCategoryStacks.includes('personalCategoryProjection') ||
       !packagedRenderer.includes("rendererFeatures.mount('service-workspace',") ||
       !packagedServiceWorkspace.includes("from './search.mjs'")) {
@@ -778,6 +807,10 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
 module.exports = {
   TEST_ONLY_ENGINE_MARKER,
   REQUIRED_CONNECTION_OVERVIEW_ENTRIES,
+  REQUIRED_CARD_BOARD_ENTRIES,
+  RETIRED_CARD_BOARD_ENTRIES,
+  assertCardBoardPackageEntries,
+  assertCardBoardNativeImports,
   archiveEntryPath,
   assertConnectionOverviewPackageEntries,
   assertConnectionOverviewNativeFeature,

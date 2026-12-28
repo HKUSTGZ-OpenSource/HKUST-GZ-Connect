@@ -35,6 +35,9 @@
 - Shared controls live in `components/workspace-glass.css`, scoped by `data-workspace-surface`.
   Keep deck geometry and draw behavior in `components/card-board/`. Use the reviewed profile
   identity for the crest. A matching school name alone cannot establish that identity.
+- Both documents import Card Board through `components/card-board/index.mjs`. Its control adapter
+  mounts through the feature host; its pure model, icons and view remain private modules. Retire
+  only owned listeners, subscriptions, frames, timers and animations when a projection is disposed.
 - For a feature migration, follow `features/category-dialog/index.mjs`. Inject capabilities at
   mount through `features/feature-host/index.mjs`. Start listeners once, dispose them and guard
   delayed callbacks after closure or replacement. Test a late completion against a reopened view.
