@@ -1,0 +1,3 @@
+.proxy-auth-migration { padding: 9px 10px; border: 1px solid var(--gold-soft); border-radius: var(--radius-control); background: #fff8e8; color: #6b4b00; font-size: 12px; line-height: 1.45; }
+.proxy-auth-migration p { margin: 0; }
+.proxy-auth-migration .proxy-auth-migration-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }

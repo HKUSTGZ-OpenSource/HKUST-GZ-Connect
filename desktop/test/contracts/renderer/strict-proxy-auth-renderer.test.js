@@ -10,7 +10,7 @@ const html = fs.readFileSync(path.join(renderer, 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(renderer, 'styles.css'), 'utf8');
 const app = fs.readFileSync(path.join(renderer, 'app.js'), 'utf8');
 const tower = fs.readFileSync(path.join(renderer, 'features/control-tower/index.mjs'), 'utf8');
-const proxyFeature = fs.readFileSync(path.join(renderer, 'proxy-auth-migration.js'), 'utf8');
+const proxyFeature = fs.readFileSync(path.join(renderer, 'features/proxy-auth-migration/index.mjs'), 'utf8');
 const integrationFeature = ['features/integration-center/lifecycle.mjs', 'features/integration-center/model.mjs',
   'features/integration-center/controller.mjs', 'features/integration-center/lifetime.mjs',
   'features/integration-center/guide.mjs', 'features/integration-center/feedback.mjs', 'features/integration-center/routing-options.mjs']
@@ -45,7 +45,7 @@ test('strict authentication changes only through an explicit Control Tower apply
   assert.doesNotMatch(proxyFeature, /\$\('strictProxyAuth'\)\.addEventListener\('change'/);
   assert.match(proxyFeature, /settings\.proxyAuthMigrationPending\s*!==\s*true/);
   assert.match(proxyFeature, /api\.save\(\{ proxyAuthMigrationAcknowledged: true \}\)/);
-  assert.match(app, /window\.proxyAuthMigration\.createProxyAuthMigration\(\{/,
+  assert.match(app, /rendererFeatures\.mount\('proxy-auth-migration', \{/u,
     'the application entry only composes the isolated feature');
   assert.match(app, /rendererFeatures\.mount\('control-tower', \{/u);
   assert.doesNotMatch(app, /async function saveTower|function setTowerDirty/u);

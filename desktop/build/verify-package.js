@@ -546,9 +546,10 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
     '/renderer/features/category-dialog/index.mjs',
     '/renderer/features/usability/index.mjs',
     '/renderer/features/usability/view.css',
+    '/renderer/features/proxy-auth-migration/index.mjs',
+    '/renderer/features/proxy-auth-migration/view.css',
     '/renderer/campus-service-workspace.js',
     '/renderer/features/browser-data-settings/index.mjs',
-    '/renderer/proxy-auth-migration.js',
     '/renderer/i18n.js',
     '/renderer/design-tokens.css',
     '/renderer/campus-browser.html',
@@ -576,6 +577,9 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
   }
   if (entries.has('/renderer/usability-controller.js')) {
     throw new Error('retired usability global entered the package');
+  }
+  if (entries.has('/renderer/proxy-auth-migration.js')) {
+    throw new Error('retired proxy authentication migration global entered the package');
   }
   if (entries.has('/renderer/notification-view.js') ||
       entries.has('/renderer/notification-drawer.js')) {
@@ -638,7 +642,6 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
   }
   for (const feature of [
     'routing-manager', 'certificate-manager',
-    'proxy-auth-migration',
     'campus-category-stacks', 'campus-service-workspace',
   ]) {
     const featureScript = packagedIndex.indexOf(`src="${feature}.js"`);

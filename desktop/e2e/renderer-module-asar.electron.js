@@ -37,6 +37,8 @@ async function run() {
     entry.replaceAll('\\', '/') === '/lib/resources/presentation/resource-view.js'), false);
   assert.equal(asar.listPackage(archive).some(entry =>
     entry.replaceAll('\\', '/') === '/renderer/usability-controller.js'), false);
+  assert.equal(asar.listPackage(archive).some(entry =>
+    entry.replaceAll('\\', '/') === '/renderer/proxy-auth-migration.js'), false);
   await app.whenReady();
   for (const locale of ['zh','en']) {
   process.env.HKUSTGZ_E2E_LOCALE = locale;
@@ -83,6 +85,7 @@ async function run() {
       legacyGlobal: Object.hasOwn(window, 'campusDataModules'),
       legacyResourceView: Object.hasOwn(window, 'resourceView'), authListeners: auth.listeners,
       legacyUsability: Object.hasOwn(window, 'usabilityController'), usabilityActive,
+      legacyProxyAuth: Object.hasOwn(window, 'proxyAuthMigration'),
       authOpen, inputCleared, authClosed, responseCount:submitted.responseCount,
       initialAuthOpen, initialAuthDescription, initialIntegrationRows,
       favoriteChooser: chooser.open,
@@ -92,6 +95,7 @@ async function run() {
   assert.deepEqual(state, { dashboard: true, days: 7, legacyGlobal: false,
     legacyResourceView: false, authListeners: 1,
     legacyUsability: false, usabilityActive: true,
+    legacyProxyAuth: false,
     authOpen:true, inputCleared:true, authClosed:true, responseCount:1,
     initialAuthOpen:true, initialIntegrationRows:2, initialAuthDescription:locale === 'zh'
       ? '网关要求一次性验证码。请输入当前验证响应。'
