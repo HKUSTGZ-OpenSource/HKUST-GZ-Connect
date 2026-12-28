@@ -78,22 +78,25 @@ const assertSeedDirectory = () => {
     [seedDirectory.dev, seedDirectory.ino, true, false]);
 };
 const seedSettings = path.join(userData, 'settings.json');
-assert.equal(fs.existsSync(seedSettings), false, 'Only initialize a newly created fixture seed');
+const seedFiles = [seedSettings, `${seedSettings}.bak`];
+for (const file of seedFiles) assert.equal(fs.existsSync(file), false, 'Only initialize new fixture seeds');
 saveSettings(seedSettings, { autoConnect: false, startAtLogin: false, language: 'en' });
-const seedFile = fs.lstatSync(seedSettings, { bigint: true });
-assert.equal(seedFile.isFile() && !seedFile.isSymbolicLink() && seedFile.nlink === 1n, true);
-assertSeedDirectory();
-if (process.platform === 'win32') {
-  // Elevated Windows sessions may assign Administrators as a new file's owner.
-  // Protect only this fresh synthetic seed; production tightening stays strict.
-  assert.equal(effects.windowsAcl.protect(seedSettings), true);
-  assert.equal(effects.windowsAcl.verify(seedSettings), true);
+for (const file of seedFiles) {
+  const seedFile = fs.lstatSync(file, { bigint: true });
+  assert.equal(seedFile.isFile() && !seedFile.isSymbolicLink() && seedFile.nlink === 1n, true);
+  assertSeedDirectory();
+  if (process.platform === 'win32') {
+    // Elevated Windows may give these new settings/backup seeds to Administrators.
+    // Protect only these fresh synthetic files; production tightening stays strict.
+    assert.equal(effects.windowsAcl.protect(file), true);
+    assert.equal(effects.windowsAcl.verify(file), true);
+  }
+  const protectedSeed = fs.lstatSync(file, { bigint: true });
+  assert.deepEqual([protectedSeed.dev, protectedSeed.ino, protectedSeed.size, protectedSeed.mtimeNs,
+    protectedSeed.nlink, protectedSeed.isFile(), protectedSeed.isSymbolicLink()],
+  [seedFile.dev, seedFile.ino, seedFile.size, seedFile.mtimeNs, 1n, true, false]);
+  assertSeedDirectory();
 }
-const protectedSeed = fs.lstatSync(seedSettings, { bigint: true });
-assert.deepEqual([protectedSeed.dev, protectedSeed.ino, protectedSeed.size, protectedSeed.mtimeNs,
-  protectedSeed.nlink, protectedSeed.isFile(), protectedSeed.isSymbolicLink()],
-[seedFile.dev, seedFile.ino, seedFile.size, seedFile.mtimeNs, 1n, true, false]);
-assertSeedDirectory();
 const reviewed = new ProfileWorkspaceStartupRuntime({ userData, safeStorage: {},
   profile: JSON.parse(fs.readFileSync(path.join(desktop, 'assets/profiles/hkustgz/school-profile.json'), 'utf8')),
 }).initialize();

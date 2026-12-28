@@ -98,25 +98,28 @@ async function run() {
         [seedDirectory.dev, seedDirectory.ino, true, false]);
     };
     const seedSettings = path.join(userData, 'settings.json');
-    assert.equal(fs.existsSync(seedSettings), false, 'Only initialize a newly created fixture seed');
+    const seedFiles = [seedSettings, `${seedSettings}.bak`];
+    for (const file of seedFiles) assert.equal(fs.existsSync(file), false, 'Only initialize new fixture seeds');
     saveSettings(seedSettings, {
       autoConnect: false,
       startAtLogin: false,
     });
-    const seedFile = fs.lstatSync(seedSettings, { bigint: true });
-    assert.equal(seedFile.isFile() && !seedFile.isSymbolicLink() && seedFile.nlink === 1n, true);
-    assertSeedDirectory();
-    if (process.platform === 'win32') {
-      // This file was just created in this fixture's mkdtemp directory. Never
-      // take ownership of an existing source or relax production tightening.
-      assert.equal(profileStorageEffects.windowsAcl.protect(seedSettings), true);
-      assert.equal(profileStorageEffects.windowsAcl.verify(seedSettings), true);
+    for (const file of seedFiles) {
+      const seedFile = fs.lstatSync(file, { bigint: true });
+      assert.equal(seedFile.isFile() && !seedFile.isSymbolicLink() && seedFile.nlink === 1n, true);
+      assertSeedDirectory();
+      if (process.platform === 'win32') {
+        // These settings/backup files were just created in this fixture directory.
+        // Never take ownership of an existing source or relax production tightening.
+        assert.equal(profileStorageEffects.windowsAcl.protect(file), true);
+        assert.equal(profileStorageEffects.windowsAcl.verify(file), true);
+      }
+      const protectedSeed = fs.lstatSync(file, { bigint: true });
+      assert.deepEqual([protectedSeed.dev, protectedSeed.ino, protectedSeed.size, protectedSeed.mtimeNs,
+        protectedSeed.nlink, protectedSeed.isFile(), protectedSeed.isSymbolicLink()],
+      [seedFile.dev, seedFile.ino, seedFile.size, seedFile.mtimeNs, 1n, true, false]);
+      assertSeedDirectory();
     }
-    const protectedSeed = fs.lstatSync(seedSettings, { bigint: true });
-    assert.deepEqual([protectedSeed.dev, protectedSeed.ino, protectedSeed.size, protectedSeed.mtimeNs,
-      protectedSeed.nlink, protectedSeed.isFile(), protectedSeed.isSymbolicLink()],
-    [seedFile.dev, seedFile.ino, seedFile.size, seedFile.mtimeNs, 1n, true, false]);
-    assertSeedDirectory();
     const reviewed = new ProfileWorkspaceStartupRuntime({
       userData, profile: profile(), safeStorage: {},
     }).initialize();
