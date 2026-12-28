@@ -103,6 +103,17 @@ test('hard-linked process evidence cannot authorize retirement', async () => {
   } finally { f.remove(); }
 });
 
+test('oversized process evidence retains the profile', async () => {
+  const f = setup();
+  try {
+    closeRegistered(f);
+    const file = path.join(f.lease.controlRoot, fs.readdirSync(f.lease.controlRoot).find(name => name.startsWith('process-')));
+    fs.writeFileSync(file, Buffer.alloc(32 * 1024 + 1, 32));
+    await assert.rejects(f.lease.stop(), /bounded regular single-link/u);
+    assert.ok(fs.existsSync(f.profile.root));
+  } finally { f.remove(); }
+});
+
 test('unknown control inventory does not disappear during cleanup', async () => {
   const f = setup();
   try {
@@ -136,6 +147,18 @@ test('a late process sees the permanent fence before its Main entrypoint', async
     await assert.rejects(f.lease.stop(), /unconfirmed/u);
     assert.equal(register(f.config, 20002).retired, true);
     assert.equal(fs.readdirSync(f.lease.controlRoot).filter(name => name.startsWith('process-')).length, 1);
+  } finally { f.remove(); }
+});
+
+test('a broken retirement fence still prevents a late process from entering Main', {
+  skip: process.platform === 'win32' ? 'Creating file symlinks on Windows requires host privileges' : false,
+}, () => {
+  const f = setup();
+  try {
+    fs.symlinkSync('missing-retirement-target.json', path.join(f.lease.controlRoot, 'retired.json'));
+    assert.equal(register(f.config, 20002).retired, true);
+    assert.equal(fs.readdirSync(f.lease.controlRoot).filter(name => name.startsWith('process-')).length, 0);
+    assert.ok(fs.existsSync(f.profile.root));
   } finally { f.remove(); }
 });
 

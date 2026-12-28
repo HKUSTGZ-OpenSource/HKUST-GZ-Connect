@@ -54,11 +54,19 @@ function readRecord(file) {
   const descriptor = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
   try {
     if (!sameFile(before, fs.fstatSync(descriptor, { bigint: true }))) throw new Error('Onboarding fixture record changed before read');
-    const value = fs.readFileSync(descriptor, 'utf8');
-    if (Buffer.byteLength(value) > MAX_RECORD_BYTES ||
+    // The record may grow after stat. Bound the read itself, including one
+    // sentinel byte, instead of loading the entire file before checking size.
+    const buffer = Buffer.alloc(MAX_RECORD_BYTES + 1);
+    let length = 0;
+    while (length < buffer.length) {
+      const count = fs.readSync(descriptor, buffer, length, buffer.length - length, null);
+      if (count === 0) break;
+      length += count;
+    }
+    if (length > MAX_RECORD_BYTES ||
         !sameFile(before, fs.fstatSync(descriptor, { bigint: true })) ||
         !sameFile(before, fs.lstatSync(file, { bigint: true }))) throw new Error('Onboarding fixture record changed during read');
-    return JSON.parse(value);
+    return JSON.parse(buffer.toString('utf8', 0, length));
   } finally { fs.closeSync(descriptor); }
 }
 function validateConfig(config) {
@@ -83,7 +91,8 @@ function missing(error) { return error?.code === 'ENOENT'; }
 function retired(config) {
   try { fs.lstatSync(config.control.root); } catch (error) { if (missing(error)) return true; throw error; }
   validateControl(config);
-  return fs.existsSync(path.join(config.control.root, 'retired.json'));
+  try { fs.lstatSync(path.join(config.control.root, 'retired.json')); return true; }
+  catch (error) { if (missing(error)) return false; throw error; }
 }
 function probeProcess(processId) {
   try { process.kill(processId, 0); return 'alive'; }
