@@ -10,6 +10,7 @@ const { ProfileCandidateDirectory } = require('../lib/profiles/registry/profile-
 const { ProfileWorkspaceStartupRuntime } = require('../lib/persistence/runtime/profile-workspace-startup-runtime');
 const { saveSettings } = require('../lib/persistence/settings/settings-store');
 const { createPrivateStorageEffects } = require('../lib/platform/storage/private-file');
+const { createOnboardingProfile, createOnboardingLease, withOnboardingCleanup } = require('./support/onboarding-fixture-lifecycle');
 
 const DESKTOP = path.join(__dirname, '..');
 const MARKER = 'profile-switch-e2e-ready.json';
@@ -27,7 +28,9 @@ function directory(userData) {
     profileStorageEffects,
   });
 }
-function launch(userData, stage) {
+function launch(fixture, stage) {
+  const userData = fixture.root;
+  const lease = createOnboardingLease(fixture, { executable: electron });
   const environment = { ...process.env };
   delete environment.ELECTRON_RUN_AS_NODE;
   Object.assign(environment, {
@@ -38,14 +41,18 @@ function launch(userData, stage) {
     ELECTRON_ENABLE_LOGGING: '1',
   });
   const output = { value: '' };
-  const child = spawn(electron, [path.join(__dirname, 'main-school-onboarding-stage.electron.js')], {
-    env: environment,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
+  let child;
+  try {
+    child = spawn(electron, [path.join(__dirname, 'main-school-onboarding-stage.electron.js')], {
+      env: lease.environment(environment),
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch (error) { lease.failedToSpawn(); throw error; }
+  lease.attach(child);
   for (const stream of [child.stdout, child.stderr]) {
     stream.on('data', (data) => { output.value = (output.value + data).slice(-8_000); });
   }
-  return { child, output };
+  return { child, output, lease };
 }
 async function waitForMarker(userData, child, output) {
   const file = path.join(userData, MARKER);
@@ -73,24 +80,13 @@ async function waitForExit(child, output) {
     child.once('exit', (code) => { clearTimeout(timer); resolve(code); });
   });
 }
-async function stopOwnedProcess(pid) {
-  if (!Number.isSafeInteger(pid) || pid <= 0) return;
-  try { process.kill(pid, 'SIGTERM'); } catch { return; }
-  const deadline = Date.now() + 5_000;
-  while (Date.now() < deadline) {
-    try { process.kill(pid, 0); } catch { return; }
-    await delay(50);
-  }
-  try { process.kill(pid, 'SIGKILL'); } catch {}
-}
-
 async function run() {
-  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'main-school-onboarding-'));
-  fs.chmodSync(userData, 0o700);
-  let successorPid = null;
-  try {
+  const fixture = createOnboardingProfile();
+  const userData = fixture.root;
+  await withOnboardingCleanup(fixture, async () => {
     const seedDirectory = fs.lstatSync(userData, { bigint: true });
     assert.equal(seedDirectory.isDirectory() && !seedDirectory.isSymbolicLink(), true);
+    assert.equal(fs.realpathSync(userData), userData);
     assert.equal(path.dirname(fs.realpathSync(userData)), fs.realpathSync(os.tmpdir()));
     const assertSeedDirectory = () => {
       const current = fs.lstatSync(userData, { bigint: true });
@@ -130,30 +126,28 @@ async function run() {
       accountKey: reviewed.authority.globalSettings.activeAccountKey,
     });
 
-    const onboarding = launch(userData, 'onboard');
+    const onboarding = launch(fixture, 'onboard');
     const marker = await waitForMarker(userData, onboarding.child, onboarding.output);
-    successorPid = marker.pid;
+    onboarding.lease.expectProcess(marker.pid);
     assert.equal(marker.activeContextEpoch, 2);
     assert.match(onboarding.output.value, /school onboarding explicit confirmation: PASS/u);
     const views = directory(userData).listViews({ locale: 'en' });
     assert.equal(views.length, 2);
     assert.equal(views.filter((view) => view.evidenceClass === 'custom-local').length, 1);
     assert.equal(fs.existsSync(path.join(userData, 'global', 'active-context-switch.json')), false);
-    await stopOwnedProcess(successorPid); successorPid = null;
+    await onboarding.lease.stop();
 
     try { fs.unlinkSync(path.join(userData, MARKER)); } catch {}
-    const verification = launch(userData, 'verify');
+    const verification = launch(fixture, 'verify');
     assert.equal(await waitForExit(verification.child, verification.output), 0,
       verification.output.value);
     assert.match(verification.output.value, /school onboarding custom branding: PASS/u);
-    process.stdout.write('main school selector + custom Gateway onboarding: PASS\n');
-  } finally {
-    if (successorPid) await stopOwnedProcess(successorPid);
-    try { fs.rmSync(userData, { recursive: true, force: true }); } catch {}
-  }
+  });
+  process.stdout.write('main school selector + custom Gateway onboarding: PASS\n');
 }
 
-run().catch((error) => {
+module.exports = { run };
+if (require.main === module) run().catch((error) => {
   process.stderr.write(`${error.stack || error}\n`);
   process.exitCode = 1;
 });
