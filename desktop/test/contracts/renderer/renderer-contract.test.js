@@ -66,7 +66,8 @@ test('login owns a modular bilingual School selector with an explicit unreviewed
   const selectorScript = scriptIndex('school-profile-selector.js');
   const appScript = scriptIndex('app.js');
   assert.equal(selectorScript, -1);
-  assert.ok(appScript > 0);
+  assert.equal(appScript, 0);
+  assert.equal(scriptEntries.length, 1);
   assert.match(appJs, /rendererFeatures\.mount\('school-selector',/u);
   assert.doesNotMatch(appJs, /window\.schoolProfileSelector/u);
   assert.match(css, /@media\s*\(max-width:\s*459px\)/u);

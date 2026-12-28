@@ -7,7 +7,7 @@ const test = require('node:test');
 const desktopRoot = path.resolve(__dirname, '..', '..', '..', '..');
 
 const mainI18n = require('../../../../lib/platform/i18n/i18n');
-const rendererI18n = require('../../../../renderer/i18n');
+const rendererI18n = require('../../../../renderer/features/localization/index.mjs');
 
 for (const [name, mod] of [['main', mainI18n], ['renderer', rendererI18n]]) {
   test(`${name} dictionaries have identical zh/en key sets`, () => {
@@ -89,18 +89,17 @@ for (const file of ['index.html', 'campus-browser.html']) {
   });
 }
 
-test('control facade order and native toolbar localization imports are explicit', () => {
+test('each Renderer page has one native bootstrap and imports localization through its public owner', () => {
   const renderer = file => fs.readFileSync(path.join(desktopRoot, 'renderer', file), 'utf8');
-  const control = renderer('index.html');
-  assert.ok(control.indexOf('src="i18n.js"') >= 0);
-  assert.ok(control.indexOf('src="i18n.js"') < control.indexOf('src="app.js"'));
-  assert.match(control, /<script type="module" src="i18n.js"><\/script>/u);
-  assert.match(control, /<script type="module" src="app.js"><\/script>/u);
-  const toolbar = renderer('campus-browser.html');
-  assert.doesNotMatch(toolbar, /src="i18n.js"/u);
-  assert.deepEqual([...toolbar.matchAll(/<script\b[^>]*>/gu)].map(match => match[0]),
-    ['<script type="module" src="campus-browser.js">']);
+  for (const [file, script] of [['index.html','app.js'], ['campus-browser.html','campus-browser.js'], ['campus-workspace.html','campus-workspace.js']]) {
+    const html = renderer(file);
+    assert.doesNotMatch(html, /src="i18n.js"/u);
+    assert.deepEqual([...html.matchAll(/<script\b[^>]*>/gu)].map(match => match[0]),
+      ['<script type="module" src="' + script + '">']);
+  }
+  assert.match(renderer('app.js'), /from '\.\/features\/localization\/index\.mjs'/u);
   assert.match(renderer('features/browser-toolbar/index.mjs'), /from '\.\.\/localization\/index\.mjs'/u);
+  assert.doesNotMatch(renderer('app.js'), /window[.]I18N/u);
 });
 
 test('main.js never shadows the module-level translator with a local t', () => {

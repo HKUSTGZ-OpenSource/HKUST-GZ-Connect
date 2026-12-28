@@ -615,7 +615,10 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
     '/renderer/features/service-workspace/view.mjs',
     '/renderer/features/service-workspace/view.css',
     '/renderer/features/browser-data-settings/index.mjs',
-    '/renderer/i18n.js',
+    '/renderer/features/localization/index.mjs',
+    '/renderer/features/localization/compose.mjs',
+    ...['zh','en'].flatMap(locale => ['account','browser','common','connection','control-tower','resources','settings','workspace']
+      .map(name => '/renderer/features/localization/locales/' + locale + '/' + name + '.mjs')),
     '/renderer/design-tokens.css',
     '/renderer/campus-browser.html',
     '/renderer/campus-browser.js',
@@ -642,6 +645,7 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
   ];
   assertRequiredPackageEntries(entries, requiredEntries);
   assertCardBoardPackageEntries(entries);
+  if (entries.has('/renderer/i18n.js')) throw new Error('retired localization facade entered the package');
   if (entries.has('/renderer/campus-workspace-model.js')) throw new Error('retired workspace model entered the package');
   assertConnectionOverviewPackageEntries(entries);
   if (entries.has('/lib/resources/presentation/resource-view.js')) {

@@ -296,6 +296,7 @@ test('static feature ownership includes the bounded host and native entrypoints 
   assert.deepEqual(registry.features.filter(feature => feature.allowedDependencies.includes('workspace-model')).map(feature => feature.id).sort(), ['browser-home','card-board','service-workspace']);
   assert.ok(registry.bootstraps.includes('renderer/campus-workspace.js'));
   assert.equal(Object.hasOwn(registry.legacyGlobals,'renderer/campus-browser.js'),false);
+  assert.deepEqual(registry.legacyGlobals, {});
   assert.ok(registry.bootstraps.includes('renderer/campus-browser.js'));
   assert.match(fs.readFileSync(path.join(__dirname, '../../../renderer/campus-workspace.html'), 'utf8'), /<script type="module" src="campus-workspace.js"><\/script>/u);
   assert.equal(Object.hasOwn(registry.legacyGlobals,'renderer/campus-search-presenter.js'),false);

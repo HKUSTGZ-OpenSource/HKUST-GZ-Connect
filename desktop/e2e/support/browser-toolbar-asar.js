@@ -18,7 +18,7 @@ async function exerciseBrowserToolbarAsar({ window, archive, locale }) {
       profile: document.getElementById('browserProfileName').textContent,
       tabs: document.querySelectorAll('#tabs .tab[role="tab"]').length,
       bookmarks: document.querySelectorAll('#bookmarkItems .bookmark-entry').length,
-      oldGlobal: 'campusBrowserUI' in window, subscriptions: window.campusToolbar.testLifecycle() };
+      oldGlobal: 'campusBrowserUI' in window || 'I18N' in window, subscriptions: window.campusToolbar.testLifecycle() };
     const first = document.querySelector('#tabs [data-tab-id="asar-one"]'); first.focus();
     const bookmark = document.querySelector('#bookmarkItems .bookmark-entry');
     bookmark.click();

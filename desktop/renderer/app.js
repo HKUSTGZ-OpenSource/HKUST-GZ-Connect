@@ -1,10 +1,11 @@
+import * as i18n from './features/localization/index.mjs';
 import { siteIcon, animateSwitch } from './components/card-board/index.mjs';
 import { createRendererFeatures } from './features/feature-host/index.mjs';
 const rendererFeatures = createRendererFeatures({ target: window });
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // Active UI language. Chinese until get-state reports the real system locale.
-let t = window.I18N.createT('zh', window.navigator?.platform || '');
+let t = i18n.createT('zh', window.navigator?.platform || '');
 let appliedLocale = null;
 let st = {
   connected: false,
@@ -33,7 +34,7 @@ const controlBoard = rendererFeatures.mount('card-board', {
   onRenameCard: ({ card }) => { if (card?.id) groupDialogFeature.open({ id: card.id, name: card.name }); },
   toast: (message, tone) => usabilityFeature?.toast(message, tone),
 });
-['auth-challenge', 'integration-center'].forEach(id => rendererFeatures.mount(id, { api: window.api, document, i18n: window.I18N, target: window }));
+['auth-challenge', 'integration-center'].forEach(id => rendererFeatures.mount(id, { api: window.api, document, i18n: i18n, target: window }));
 const updateNoticesFeature = rendererFeatures.mount('update-notices', {
   document,
   translate: (key, vars) => t(key, vars),
@@ -74,11 +75,11 @@ const schoolSelectorFeature = rendererFeatures.mount('school-selector', {
 function show(view) { $('login').hidden = view !== 'login'; $('dash').hidden = view !== 'dash'; }
 
 function applyLocale(rawLocale) {
-  const locale = window.I18N.resolveLocale(rawLocale);
+  const locale = i18n.resolveLocale(rawLocale);
   if (locale === appliedLocale) return;
-  t = window.I18N.createT(locale, window.navigator?.platform || '');
+  t = i18n.createT(locale, window.navigator?.platform || '');
   document.documentElement.lang = locale === 'zh' ? 'zh-CN' : 'en';
-  window.I18N.applyStatic(t, document);
+  i18n.applyStatic(t, document);
   // Labels whose text depends on runtime state, not just the locale.
   document.querySelectorAll('[data-toggle-section]').forEach((button) => {
     const panel = document.querySelector(`[data-collapsible="${button.dataset.toggleSection}"]`);

@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const { createAuthChallengeFeature } = require('../../../renderer/features/auth-challenge/index.mjs');
-const I18N = require('../../../renderer/i18n');
+const I18N = require('../../../renderer/features/localization/index.mjs');
 
 const IDS = [
   'authChallengeDialog',

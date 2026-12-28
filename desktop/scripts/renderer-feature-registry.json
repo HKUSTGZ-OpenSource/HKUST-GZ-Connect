@@ -1,11 +1,7 @@
 {
   "schemaVersion": 1,
   "bootstraps": ["renderer/app.js", "renderer/campus-workspace.js", "renderer/campus-browser.js"],
-  "legacyGlobals": {
-    "renderer/i18n.js": [
-      "I18N"
-    ]
-  },
+  "legacyGlobals": {},
   "features": [
     {
       "id": "integration-center",
