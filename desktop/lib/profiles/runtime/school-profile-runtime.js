@@ -141,6 +141,7 @@ function createActiveSchoolProfileContext({
 
 module.exports = {
   MAX_ENGINE_CONFIG_BYTES,
+  SchoolProfileRegistry,
   createActiveSchoolProfileContext,
   engineConfigCandidate,
   parseEngineConfig,

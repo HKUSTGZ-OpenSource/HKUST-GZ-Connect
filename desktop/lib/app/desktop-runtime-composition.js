@@ -1,8 +1,6 @@
 'use strict';
 
 const path = require('path');
-const { ActiveContextLease } = require('../switching/active-context/active-context-lease');
-const { assertActiveContextSwitchStartupClear } = require('../switching/active-context/active-context-switch-startup');
 const {
   DesktopPersistenceRuntime,
   ProfileWorkspaceStartupRuntime,
@@ -13,10 +11,11 @@ const {
 } = require('../persistence/runtime/desktop-persistence-runtime');
 const { DesktopStartupRuntime, MultiSchoolStartupRuntime, customGatewayProductAvailability } = require('./startup/multi-school-startup-runtime');
 const {
+  ActiveContextLease,
+  assertActiveContextSwitchStartupClear,
   createMainProfileSwitchComposition,
+  writeProfileSwitchE2EMarker,
 } = require('../switching/effects/main-profile-switch-composition');
-const { writeProfileSwitchE2EMarker } =
-  require('../switching/runtime/profile-switch-relaunch');
 const {
   PageFavoriteController,
   ResourceLibraryRuntime,
