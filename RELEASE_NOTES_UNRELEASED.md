@@ -5,6 +5,16 @@
 - Last verified: 2026-12-27
 - Applies to: 2.0.5 through 2.1.2 and pending changes
 
+## 待发布 · 更新检查反馈 / Unreleased · Update check feedback
+
+- 手动检查更新时立即显示检查进度，并在按钮附近保留发现新版、已是最新或检查失败的结果。用户已滚动或切换操作后，迟到的结果不会把页面拉回；后台检查不移动滚动位置或键盘焦点。重复点击只发起一次检查，中英文提示支持辅助技术播报。关联 [#407](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/issues/407)。
+- Manual update checks show progress immediately and keep the available, up-to-date or failed result near the button. A late reply does not pull the page back after you scroll or move to another control. Background checks preserve scroll position and keyboard focus. Repeated activation starts one check, and the Chinese and English feedback exposes status updates to assistive technology. See [#407](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/issues/407).
+
+## 待发布 · 更新请求时限 / Unreleased · Update request deadline
+
+- 更新检查的单次网络请求总时限为 8 秒；仓库确认和版本查询顺序执行，合计最多约 16 秒。连接停滞或响应持续未结束时会显示检查失败，退出时立即取消未完成请求。
+- Each update-check request has an 8-second total deadline; sequential repository and release queries can take about 16 seconds in total. Stalled connections or unfinished responses produce failed-check feedback, and quitting cancels pending requests immediately.
+
 ## 2.2.0 候选版 / 2.2.0 candidate
 
 [候选发布说明](RELEASE_NOTES_2.2.0.md)汇总了下方待发布的改动和验证范围。安装包、签名和校内实测结果仍待确认。

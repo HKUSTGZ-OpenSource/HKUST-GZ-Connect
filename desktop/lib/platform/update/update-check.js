@@ -161,29 +161,69 @@ function selectPrereleaseUpdate(releases, currentVersion, releasesUrlPrefix) {
 
 function defaultFetchJson(url, { signal } = {}) {
   return new Promise((resolve, reject) => {
-    const req = https.get(url, {
-      headers: { 'User-Agent': USER_AGENT, Accept: 'application/vnd.github+json' },
-      timeout: REQUEST_TIMEOUT_MS,
-      signal,
-    }, (res) => {
-      if (res.statusCode !== 200) {
-        res.resume();
-        reject(new Error(`release check failed with HTTP ${res.statusCode}`));
-        return;
+    let req, response, settled = false, body = '';
+    const onTimeout = () => finish(new Error('release check timed out'));
+    const onAbort = () => finish(new Error('release check cancelled'));
+    // Socket inactivity alone does not bound connection acquisition or an
+    // unfinished response that keeps making progress. Each request owns 8s.
+    const deadline = setTimeout(onTimeout, REQUEST_TIMEOUT_MS);
+
+    function finish(error, value) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(deadline);
+      signal?.removeEventListener('abort', onAbort);
+      req?.removeListener('timeout', onTimeout);
+      response?.removeListener('data', onData);
+      response?.removeListener('end', onEnd);
+      body = '';
+      // Keep error listeners: destroy/late socket delivery may still emit one.
+      if (error) {
+        reject(error);
+        req?.destroy(error);
+        response?.destroy();
+      } else {
+        resolve(value);
       }
-      let body = '';
-      res.setEncoding('utf8');
-      res.on('data', (chunk) => {
-        body += chunk;
-        if (body.length > MAX_BODY_BYTES) req.destroy(new Error('release response too large'));
+    }
+
+    function onData(chunk) {
+      if (settled) return;
+      body += chunk;
+      if (body.length > MAX_BODY_BYTES) finish(new Error('release response too large'));
+    }
+
+    function onEnd() {
+      if (settled) return;
+      try { finish(null, JSON.parse(body)); } catch (error) { finish(error); }
+    }
+
+    try {
+      signal?.addEventListener('abort', onAbort, { once: true });
+      if (signal?.aborted) { onAbort(); return; }
+      req = https.get(url, {
+        headers: { 'User-Agent': USER_AGENT, Accept: 'application/vnd.github+json' },
+        timeout: REQUEST_TIMEOUT_MS,
+        signal,
+      }, (res) => {
+        response = res;
+        res.on('error', finish);
+        if (settled) { res.destroy(); return; }
+        if (res.statusCode !== 200) {
+          finish(new Error(`release check failed with HTTP ${res.statusCode}`));
+          return;
+        }
+        res.setEncoding('utf8');
+        res.on('data', onData);
+        res.on('end', onEnd);
       });
-      res.on('end', () => {
-        try { resolve(JSON.parse(body)); } catch (error) { reject(error); }
-      });
-      res.on('error', reject);
-    });
-    req.on('timeout', () => req.destroy(new Error('release check timed out')));
-    req.on('error', reject);
+      req.on('error', finish);
+      // Cancellation can race with synchronous request setup before assignment.
+      if (settled) req.destroy();
+      else req.on('timeout', onTimeout);
+    } catch (error) {
+      finish(error);
+    }
   });
 }
 

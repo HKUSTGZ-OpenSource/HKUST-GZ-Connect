@@ -520,9 +520,12 @@
         </div>
         <div class="foot">
           <a id="openLogLink" href="#" data-i18n="settings.openFullLog">打开完整日志</a><span class="sep">·</span><span id="ver">—</span><span class="sep">·</span>
-          <button id="checkUpdateBtn" class="mini" type="button" data-i18n="settings.checkUpdate">检查更新</button>
+          <button id="checkUpdateBtn" class="mini" type="button" aria-describedby="updateHint" data-i18n="settings.checkUpdate">检查更新</button>
         </div>
-        <p id="updateHint" class="foot update-hint" hidden></p>
+        <p id="updateHint" class="foot update-hint" role="status" aria-live="polite" aria-atomic="true" hidden>
+          <span id="updateMessage"></span>
+          <button id="updateDownload" class="mini" type="button" data-i18n="settings.updateDownload" hidden>前往下载</button>
+        </p>
       </section>
     </main>
     <div id="notificationBackdrop" class="notification-backdrop" hidden></div>

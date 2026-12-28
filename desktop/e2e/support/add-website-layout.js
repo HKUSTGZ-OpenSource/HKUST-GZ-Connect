@@ -70,7 +70,17 @@ async function exerciseAddWebsiteZoom(window, minimum = null) {
     const [actualWidth, actualHeight] = window.getContentSize();
     await waitFor(`Math.abs(innerWidth-${actualWidth / zoom})<=1 && Math.abs(innerHeight-${actualHeight / zoom})<=1`);
     assert.equal(window.webContents.getZoomFactor(), zoom);
-    return { requested: { width, height, zoom }, actualWidth, actualHeight, outer: window.getSize() };
+    let expectedOuterWidth = minimum ? width : null;
+    if (minimum && process.platform === 'win32') {
+      // Windows encloses DIP rectangles in physical pixels at fractional DPI.
+      // Preserve the requested outer size and check its exact native round trip.
+      const { screen } = require('electron');
+      const requestedBounds = { ...window.getBounds(), width, height };
+      expectedOuterWidth = screen.screenToDipRect(window,
+        screen.dipToScreenRect(window, requestedBounds)).width;
+    }
+    return { requested: { width, height, zoom }, actualWidth, actualHeight,
+      outer: window.getSize(), expectedOuterWidth };
   }
   async function inspect(label) {
     await run(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
@@ -176,7 +186,8 @@ async function exerciseAddWebsiteZoom(window, minimum = null) {
     currentCase = `${label}/${zoom}`;
     const viewport = await resize(width, height, zoom);
     if (minimum) {
-      assert.equal(viewport.outer[0], width, 'expected the requested Control window width');
+      assert.equal(viewport.outer[0], viewport.expectedOuterWidth,
+        'expected the requested Control width after native screen conversion');
       assert.ok(viewport.actualHeight > 0 && viewport.actualHeight <= viewport.outer[1]);
     }
     await open();
