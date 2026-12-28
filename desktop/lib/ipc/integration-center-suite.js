@@ -4,10 +4,8 @@ const path = require('node:path');
 const {
   createDisabledIntegrationCenterRuntime,
   createIntegrationCenterRuntime,
-} = require('../integrations/integration-center-runtime');
-const {
   createIntegrationRuntimeContext, createNetworkGuideSnapshot,
-} = require('../integrations/integration-runtime-context');
+} = require('../integrations/integration-center-runtime');
 
 function selectedFile(result) {
   if (!result || result.canceled === true) return null;

@@ -6,10 +6,12 @@ const {
 } = require('./generic-export-coordinator');
 const {
   ACTIVE_INTEGRATION_ADAPTER_IDS,
+  INTEGRATION_ACTIONS,
   createIntegrationAdapterView,
   validateIntegrationBinding,
   validateIntegrationRoutingMode,
 } = require('./integration-schema');
+const { createIntegrationRuntimeContext, createNetworkGuideSnapshot } = require('./integration-runtime-context');
 const {
   AtomicExportFileTransaction,
 } = require('./atomic-export-file-transaction');
@@ -315,7 +317,12 @@ function createDisabledIntegrationCenterRuntime(guide) {
 }
 
 module.exports = {
+  ACTIVE_INTEGRATION_ADAPTER_IDS,
+  INTEGRATION_ACTIONS,
   IntegrationCenterRuntime,
   createDisabledIntegrationCenterRuntime,
   createIntegrationCenterRuntime,
+  createIntegrationRuntimeContext,
+  createNetworkGuideSnapshot,
+  validateIntegrationRoutingMode,
 };

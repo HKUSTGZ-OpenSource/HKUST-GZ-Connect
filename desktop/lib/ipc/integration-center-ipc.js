@@ -5,7 +5,7 @@ const {
   ACTIVE_INTEGRATION_ADAPTER_IDS,
   INTEGRATION_ACTIONS,
   validateIntegrationRoutingMode,
-} = require('../integrations/integration-schema');
+} = require('../integrations/integration-center-runtime');
 
 const PUBLIC_CODES = new Set([
   'INTEGRATION_ADAPTER_UNAVAILABLE',

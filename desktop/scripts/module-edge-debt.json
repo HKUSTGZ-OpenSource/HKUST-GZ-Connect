@@ -4,8 +4,6 @@
   "exceptions": [
     "desktop/lib/app/card-board-main-runtime.js -> desktop/lib/ipc/ipc-guard.js [undeclared-dependency+private-entrypoint]",
     "desktop/lib/connection/telemetry/connection-telemetry-coordinator.js -> desktop/lib/diagnostics/telemetry/app-connection-enumerator.js [private-entrypoint]",
-    "desktop/lib/ipc/campus-resource-ipc.js -> desktop/lib/browser/resources/campus-resource-store.js [private-entrypoint]",
-    "desktop/lib/ipc/integration-center-ipc.js -> desktop/lib/integrations/integration-schema.js [private-entrypoint]",
-    "desktop/lib/ipc/integration-center-suite.js -> desktop/lib/integrations/integration-runtime-context.js [private-entrypoint]"
+    "desktop/lib/ipc/campus-resource-ipc.js -> desktop/lib/browser/resources/campus-resource-store.js [private-entrypoint]"
   ]
 }
