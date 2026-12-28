@@ -18,11 +18,12 @@ export function create({
   getContext,
   capturePublication,
   publishResult,
+  publishRead,
   toast = () => {},
   setTimeoutFn,
   clearTimeoutFn,
 } = {}) {
-  for (const dependency of [translate, getResources, getGroups, getContext, capturePublication, publishResult,
+  for (const dependency of [translate, getResources, getGroups, getContext, capturePublication, publishResult, publishRead,
     toast, setTimeoutFn, clearTimeoutFn]) {
     if (typeof dependency !== 'function') throw new TypeError('add website dependencies are incomplete');
   }
@@ -62,7 +63,7 @@ export function create({
       const state = await api.getState();
       if (disposed || context !== getContext() || revision !== modelRevision || getResources() !== resources || getGroups() !== groups ||
           !Array.isArray(state?.campusResources) || !Array.isArray(state?.resourceGroups)) return;
-      await publishResult({ resources: state.campusResources, groups: state.resourceGroups }, publication, () => !disposed);
+      await publishRead(state, publication, () => !disposed);
     } catch { /* The committed resource remains available on the next state refresh. */ }
   }
 
@@ -223,7 +224,7 @@ export function create({
       if (!editing()) { void reconcileResources(); return; }
       modelRevision += 1;
       const published = publishResult(result, publication, () => !disposed);
-      if (published?.then) await published;
+      if ((published?.then ? await published : published) !== true) return;
       if (!current()) return;
       // This close completes our save intent; a user close/reopen retires it.
       operation.closed = true;
@@ -237,7 +238,7 @@ export function create({
       if (Array.isArray(opened?.resources)) {
         modelRevision += 1;
         const publishedOpen = publishResult({ resources: opened.resources }, openingPublication, () => !disposed);
-        if (publishedOpen?.then) await publishedOpen;
+        if ((publishedOpen?.then ? await publishedOpen : publishedOpen) !== true) return;
         if (!current()) return;
       }
       if (!opened?.ok) toast(opened?.error || translate('quick.browserOpenFailed'), 'error');

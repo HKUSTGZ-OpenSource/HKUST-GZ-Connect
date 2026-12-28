@@ -106,9 +106,9 @@ export function create({ document, api, translate, escapeHtml, renderBoard, rend
     try {
       const snapshot = await api.getState();
       if (!current() || startingContext !== token || revision !== publicationRevision || read !== readRevision ||
-          !snapshot || !matchesContext(snapshot) || !Array.isArray(snapshot.campusResources) || !Array.isArray(snapshot.resourceGroups)) return;
-      resources = snapshot.campusResources; groups = snapshot.resourceGroups; publicationRevision++; render();
-    } catch { /* A later explicit state refresh can display the committed change. */ }
+          !snapshot || !matchesContext(snapshot) || !Array.isArray(snapshot.campusResources) || !Array.isArray(snapshot.resourceGroups)) return false;
+      resources = snapshot.campusResources; groups = snapshot.resourceGroups; publicationRevision++; render(); return true;
+    } catch { return false; /* A later explicit state refresh can display the committed change. */ }
   }
   function publishResult(result, request, current) {
     if (!active() || !request || token !== request.context || typeof current !== 'function' || !current()) return false;
@@ -119,6 +119,11 @@ export function create({ document, api, translate, escapeHtml, renderBoard, rend
     if (nextGroups) groups = result.groups;
     publicationRevision++; render(); return true;
   }
+  function publishRead(snapshot, request, current) {
+    if (!active() || !request || token !== request.context || typeof current !== 'function' || !current() ||
+        !snapshot || !matchesContext(snapshot) || !Array.isArray(snapshot.campusResources) || !Array.isArray(snapshot.resourceGroups)) return false;
+    return publishResult({ resources: snapshot.campusResources, groups: snapshot.resourceGroups }, request, current);
+  }
   async function openCampus(selected) {
     if (!active() || openRequest) return;
     const request = { context: token, publication: publicationRevision }; openRequest = request;
@@ -128,7 +133,8 @@ export function create({ document, api, translate, escapeHtml, renderBoard, rend
         ? await api.openResource(selected.id)
         : await api.openCampusBrowser({ url: String(selected || '') });
       if (!current()) return;
-      await publishResult(result, request, current);
+      const admitted = await publishResult(result, request, current);
+      if ((Array.isArray(result?.resources) || Array.isArray(result?.groups)) && admitted !== true) return;
       if (current() && !result?.ok) toast(result?.error || translate('quick.browserOpenFailed'), 'error');
     } catch {
       if (current()) toast(translate('quick.browserOpenFailed'), 'error');
@@ -152,7 +158,7 @@ export function create({ document, api, translate, escapeHtml, renderBoard, rend
       const result = await api.toggleResourceFavorite(resource.id);
       if (!current()) return;
       if (!result?.ok) { toast(result?.error || translate('resources.favoriteFailed'), 'error'); return; }
-      await publishResult(result, request, current);
+      if (await publishResult(result, request, current) !== true) return;
       if (current()) toast(translate(resource.favorite ? 'resources.unfavoriteSaved' : 'resources.favoriteSaved'));
     } catch {
       if (current()) toast(translate('resources.favoriteFailed'), 'error');
@@ -202,7 +208,7 @@ export function create({ document, api, translate, escapeHtml, renderBoard, rend
     if (errors.length) throw new AggregateError(errors, 'resource action cleanup failed');
     return true;
   }
-  return Object.freeze({ start, dispose, context, capturePublication, publishResult, updateContext, publishSnapshot, render,
+  return Object.freeze({ start, dispose, context, capturePublication, publishResult, publishRead, updateContext, publishSnapshot, render,
     getResources: () => resources, getGroups: () => groups, getServiceDesk: () => portalServiceDesk || serviceDesk,
     setResources, setGroups, publishCatalog, openCampus, openDeepLink, focusFavorite });
 }

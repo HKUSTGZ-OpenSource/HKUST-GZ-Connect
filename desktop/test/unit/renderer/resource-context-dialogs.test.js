@@ -11,7 +11,7 @@ const { fixture } = require('./fixtures/resource-dialogs');
 for (const kind of ['addWebsite', 'favorite', 'category']) {
   test(`${kind}: production construction requires explicit context and publication providers`, () => {
     const h = fixture(kind); h.owner.dispose();
-    for (const capability of ['getContext', 'capturePublication', 'publishResult']) {
+    for (const capability of ['getContext', 'capturePublication', 'publishResult', ...(kind === 'addWebsite' ? ['publishRead'] : [])]) {
       const missing = { ...h.options }; delete missing[capability];
       assert.throws(() => ({ addWebsite, favorite, category })[kind](missing), /(?:dependencies|capabilities).*incomplete/u);
     }

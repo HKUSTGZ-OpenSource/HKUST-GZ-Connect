@@ -25,7 +25,7 @@ function fixture() {
     api: { createFavoriteGroup: save, renameFavoriteGroup: save },
     document: { getElementById: get, querySelector: () => null }, translate: key => key,
     getGroups: () => [], getContext: () => context, capturePublication: () => null,
-    publishResult: result => updates.push(result.groups), onCreated: id => focused.push(id),
+    publishResult: result => { updates.push(result.groups); return true; }, onCreated: id => focused.push(id),
     schedule: fn => { posted = fn; return 1; }, cancelFrame: id => cancelled.push(id),
     toast: message => notices.push(message),
   });

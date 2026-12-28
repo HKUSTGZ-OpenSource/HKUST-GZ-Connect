@@ -90,7 +90,7 @@ export function create({ api, document, translate, getGroups, onCreated, schedul
       draft = null;
       dialog.close();
       const published = publishResult({ groups }, publication, () => !disposed);
-      if (published?.then) await published;
+      if ((published?.then ? await published : published) !== true) return;
       if (disposed || context !== getContext() || revision !== savedRevision) return;
       toast(translate('resources.changesSaved'));
       if (added.length === 1) {

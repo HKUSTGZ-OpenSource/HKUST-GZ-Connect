@@ -236,6 +236,7 @@ addWebsiteFeature = rendererFeatures.mount('add-website-dialog', {
   }, document, translate: (key, vars) => t(key, vars),
   getResources: resourceActions.getResources, getGroups: resourceActions.getGroups,
   getContext: resourceActions.context, capturePublication: resourceActions.capturePublication, publishResult: resourceActions.publishResult,
+  publishRead: resourceActions.publishRead,
   toast: (message, tone) => usabilityFeature?.toast(message, tone),
   setTimeoutFn: (callback, delay) => window.setTimeout(callback, delay),
   clearTimeoutFn: (timer) => window.clearTimeout(timer),

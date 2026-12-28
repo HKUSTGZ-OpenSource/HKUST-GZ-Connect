@@ -35,6 +35,7 @@ function fixture(overrides = {}, { autoStart = true } = {}) {
     publishResult: result => {
       if (Array.isArray(result.resources)) { f.resources = result.resources; f.hooks.resources?.(); }
       if (Array.isArray(result.groups)) { f.groups = result.groups; f.hooks.groups?.(); }
+      return true;
     },
     onSaved: value => f.saved.push(value), toast: value => f.toasts.push(value) });
   f.entry = { id: 'official', url: 'https://example.edu/app#section', name: 'Fallback',

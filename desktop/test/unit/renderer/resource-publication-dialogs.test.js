@@ -15,7 +15,7 @@ function compose(kind) {
     ...dialog.options,
     api: { ...dialog.options.api, getState: resource.options.api.getState },
     getContext: resource.owner.context, capturePublication: resource.owner.capturePublication,
-    publishResult: resource.owner.publishResult,
+    publishResult: resource.owner.publishResult, publishRead: resource.owner.publishRead,
     getResources: resource.owner.getResources, getGroups: resource.owner.getGroups,
   });
   owner.start();
@@ -79,3 +79,58 @@ test('a same-context reopened website draft permits fresh model reconciliation w
     assert.deepEqual(f.dialog.toasts, []);
   } finally { f.dispose(); }
 });
+
+for (const [field, mismatch] of [
+  ['profile', { schoolProfile:{ profileId:'different-school' } }],
+  ['username', { settings:{ username:'different-account' } }],
+  ['loggedIn', { loggedIn:false }],
+]) {
+  test(`reopened website reconciliation rejects a complete reply with a different ${field}`, async () => {
+    const f = compose('addWebsite');
+    try {
+      const context = f.resource.owner.context(), originalResources = f.resource.owner.getResources(),
+        originalGroups = f.resource.owner.getGroups();
+      f.open(); await f.dialog.submit();
+      f.dialog.node('addWebsiteDialog').close(); f.open();
+      f.dialog.node('addWebsiteName').value = 'Replacement draft';
+      f.dialog.pending[0].resolve({ ok:true, resource:{ id:'committed' }, resources:[{ id:'obsolete' }], groups:[] });
+      await tick();
+      const read = f.resource.pending.find(request => request.kind === 'state'); assert.ok(read);
+      read.resolve(snapshot('hkustgz', { ...mismatch,
+        campusResources:[{ id:'foreign-context-resource' }], resourceGroups:[{ id:'foreign-context-group' }] }));
+      await tick();
+      assert.equal(f.resource.owner.context(), context);
+      assert.equal(f.resource.owner.getResources(), originalResources);
+      assert.equal(f.resource.owner.getGroups(), originalGroups);
+      assert.equal(f.dialog.node('addWebsiteDialog').open, true);
+      assert.equal(f.dialog.node('addWebsiteName').value, 'Replacement draft');
+      assert.equal(f.dialog.node('submitAddWebsite').disabled, false);
+      assert.equal(f.dialog.calls.some(([name]) => name === 'open'), false);
+      assert.deepEqual(f.dialog.toasts, []);
+    } finally { f.dispose(); }
+  });
+}
+
+for (const kind of ['addWebsite','favorite','category']) {
+  test(`${kind}: rejected reconciliation does not admit a follow-up write, focus or success message`, async () => {
+    const f = compose(kind);
+    try {
+      f.resource.click('one'); f.open(); await f.dialog.submit();
+      const committed = [{ id:'one', favorite:true }, { id:'new-site', favorite:true }];
+      f.resource.pending[0].resolve({ ok:true, resources:committed }); await tick();
+      f.dialog.pending[0].resolve({ ok:true, resource:{ id:'new-site' }, resources:[{ id:'obsolete' }],
+        groups:[{ id:'new-group', name:'Synthetic draft' }] }); await tick();
+      const read = f.resource.pending.find(request => request.kind === 'state'); assert.ok(read);
+      read.resolve(snapshot('different-school', { campusResources:[{ id:'foreign' }], resourceGroups:[{ id:'foreign-group' }] }));
+      await tick();
+      assert.deepEqual(f.resource.owner.getResources(), committed);
+      for (const callback of f.dialog.frames.values()) callback();
+      assert.deepEqual(f.dialog.calls.filter(([name]) => ['open','move','saved','focus'].includes(name)), []);
+      assert.deepEqual(f.dialog.toasts, []);
+      if (kind !== 'category') {
+        assert.equal(f.dialog.node(f.dialog.ids[0]).open, true);
+        assert.equal(f.dialog.node(f.dialog.ids[2]).disabled, false);
+      }
+    } finally { f.dispose(); }
+  });
+}

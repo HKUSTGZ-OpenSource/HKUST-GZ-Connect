@@ -49,9 +49,11 @@ function fixture(overrides = {}, timing = { setTimeout, clearTimeout }) {
     setTimeoutFn: timing.setTimeout, clearTimeoutFn: timing.clearTimeout,
     getResources: () => f.resources, getGroups: () => f.groups,
     getContext: () => context, capturePublication: () => null,
+    publishRead: state => { f.resources = state.campusResources; f.groups = state.resourceGroups; return true; },
     publishResult: result => {
       if (Array.isArray(result.resources)) f.resources = result.resources;
       if (Array.isArray(result.groups)) f.groups = result.groups;
+      return true;
     },
     toast: (...args) => { f.toasts.push(args); },
   };

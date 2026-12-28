@@ -28,7 +28,8 @@ function fixture(kind) {
     getState: async () => ({ campusResources: resources, resourceGroups: groups }),
   };
   const options = { document, api, translate: key => key, getContext: () => context, capturePublication: () => null,
-    publishResult: result => { if (Array.isArray(result.resources)) resources = result.resources; if (Array.isArray(result.groups)) groups = result.groups; },
+    publishRead: state => { resources = state.campusResources; groups = state.resourceGroups; return true; },
+    publishResult: result => { if (Array.isArray(result.resources)) resources = result.resources; if (Array.isArray(result.groups)) groups = result.groups; return true; },
     getResources: () => resources, getGroups: () => groups,
     setResources: value => { resources = value; }, setGroups: value => { groups = value; },
     onChanged: value => { groups = value; }, onCreated: id => calls.push(['focus', id]),

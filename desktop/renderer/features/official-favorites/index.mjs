@@ -132,7 +132,7 @@ export function create({
         if (added.length !== 1) throw new Error(translate('favoriteDialog.failed'));
         groupId = added[0].id;
         const publishedGroup = publishResult({ groups }, publication, () => !disposed);
-        if (publishedGroup?.then) await publishedGroup;
+        if ((publishedGroup?.then ? await publishedGroup : publishedGroup) !== true) return;
         if (!current()) return;
       }
       if (!current()) return;
@@ -144,7 +144,7 @@ export function create({
       }
       const savedResource = Object.freeze({ ...saved.resource });
       const publishedResource = publishResult({ resources: saved.resources }, publication, () => !disposed);
-      if (publishedResource?.then) await publishedResource;
+      if ((publishedResource?.then ? await publishedResource : publishedResource) !== true) return;
       if (!current()) return;
       const placementPublication = capturePublication();
       const moved = await api.moveFavoriteResource({
@@ -155,7 +155,7 @@ export function create({
       if (!current()) return;
       if (!moved?.ok) throw new Error(moved?.error || translate('favoriteDialog.failed'));
       const publishedPlacement = publishResult({ groups: moved.groups }, placementPublication, () => !disposed);
-      if (publishedPlacement?.then) await publishedPlacement;
+      if ((publishedPlacement?.then ? await publishedPlacement : publishedPlacement) !== true) return;
       if (!current()) return;
       setBusy(false);
       entry = null; revision++;
