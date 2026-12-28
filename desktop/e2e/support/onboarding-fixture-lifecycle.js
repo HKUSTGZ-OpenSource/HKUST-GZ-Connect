@@ -258,18 +258,39 @@ async function withOnboardingCleanup(profile, action) {
   return value;
 }
 
+function startupEntrypoint() {
+  const argv = process.argv;
+  const nodeMain = process.type === undefined && process.versions.electron === undefined;
+  const electronMain = process.type === 'browser' &&
+    typeof process.versions.electron === 'string' && process.versions.electron.length > 0;
+  if ((!nodeMain && !electronMain) || !Array.isArray(argv) ||
+      argv.some(argument => typeof argument !== 'string') ||
+      typeof argv[0] !== 'string' || !path.isAbsolute(argv[0])) {
+    throw new Error('Unrecognized onboarding startup argument shape');
+  }
+  // NODE_OPTIONS runs before Electron removes its internal browser bootstrap.
+  // Accept only that observed shape, or the already normalized Node/Main shape.
+  const entrypoint = electronMain && argv.length === 3 && argv[1] === 'electron/js2c/browser_init'
+    ? argv[2] : argv.length === 2 ? argv[1] : null;
+  if (typeof entrypoint !== 'string' || !path.isAbsolute(entrypoint)) {
+    throw new Error('Unrecognized onboarding startup argument shape');
+  }
+  return entrypoint;
+}
+
 function registerOnboardingProcess(config, { processId = process.pid, executable = process.execPath,
-  entrypoint = process.argv[1] } = {}) {
+  entrypoint } = {}) {
   validateConfig(config);
   if (retired(config)) return { retired: true, shouldRetire: () => true };
   directory(config.profile, 'main-school-onboarding-');
+  const selected = entrypoint === undefined ? startupEntrypoint() : entrypoint;
   if (!pid(processId) || fs.realpathSync(executable) !== config.executable ||
-      typeof entrypoint !== 'string' || !config.entrypoints.includes(fs.realpathSync(entrypoint))) {
+      typeof selected !== 'string' || !config.entrypoints.includes(fs.realpathSync(selected))) {
     throw new Error('Onboarding child identity does not match its fixture lease');
   }
   const instance = randomBytes(16).toString('hex');
   const record = { schemaVersion: 1, nonce: config.nonce, pid: processId, instance,
-    executable: config.executable, entrypoint: fs.realpathSync(entrypoint), profile: config.profile, control: config.control };
+    executable: config.executable, entrypoint: fs.realpathSync(selected), profile: config.profile, control: config.control };
   const pending = path.join(config.control.root, `pending-${processId}-${instance}.json`);
   const published = path.join(config.control.root, `process-${processId}-${instance}.json`);
   const descriptor = fs.openSync(pending, 'wx', 0o600);
