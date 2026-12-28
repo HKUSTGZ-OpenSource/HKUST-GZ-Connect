@@ -473,8 +473,12 @@ connectionOverviewFeature = rendererFeatures.mount('connection-overview', {
     clearInterval: (handle) => window.clearInterval(handle),
   },
 });
-usabilityFeature = window.usabilityController.create({ window, document, translate: (key) => t(key), openPage: setPage, clearResourceFilter: () => {
+usabilityFeature = rendererFeatures.mount('usability', { document, platform: window.navigator?.platform || '',
+  translate: (key) => t(key), openPage: setPage, timers: {
+    setTimeout: (callback, delay) => window.setTimeout(callback, delay),
+    clearTimeout: (handle) => window.clearTimeout(handle),
+  }, clearResourceFilter: () => {
   if (serviceWorkspace?.isSearching()) serviceWorkspace.clearSearch();
   else if (window.campusCategoryStacks.isEditing()) window.campusCategoryStacks.cancelEdit();
-}, openResourceManager: () => { setPage('browser'); serviceWorkspace?.setTab('personal', { focus: false }); window.campusCategoryStacks.toggleEdit(); }, openCampusWorkspace: () => window.api.openCampusBrowser() }); usabilityFeature.start();
+}, openResourceManager: () => { setPage('browser'); serviceWorkspace?.setTab('personal', { focus: false }); window.campusCategoryStacks.toggleEdit(); }, openCampusWorkspace: () => window.api.openCampusBrowser() });
 init();
