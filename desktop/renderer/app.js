@@ -27,13 +27,8 @@ let controlTowerFeature = null;
 const updateNoticesFeature = rendererFeatures.mount('update-notices', {
   document,
   translate: (key, vars) => t(key, vars),
-  escapeHtml: esc,
   checkUpdate: (manual) => window.api.checkUpdate(manual),
   openExternal: (url) => window.api.openExternal(url),
-  timers: {
-    setTimeout: (callback, delay) => window.setTimeout(callback, delay),
-    clearTimeout: (timer) => window.clearTimeout(timer),
-  },
 });
 const notificationsFeature = rendererFeatures.mount('notifications', {
   document,

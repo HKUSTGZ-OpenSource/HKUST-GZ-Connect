@@ -342,13 +342,17 @@ test('connected status remains static instead of continuously repainting Electro
   assert.doesNotMatch(css, /@keyframes\s+ping/);
 });
 
-test('update download uses one stable delegated listener', () => {
+test('update feedback owns a stable download control and text-only status', () => {
   assert.match(appJs, /rendererFeatures\.mount\('update-notices'/u);
   assert.match(appJs, /if \(page === 'settings'\) updateNoticesFeature\.runCheck\(false\)/u);
   assert.match(appJs, /updateNoticesFeature\.renderResult\(s\.update\)/u);
-  assert.match(updateNoticesJs, /listen\(hint, onHintClick\)/u);
-  assert.match(updateNoticesJs, /event\.target\?\.closest\?\.\('#updateDownload'\)/u);
-  assert.match(updateNoticesJs, /openExternal\(updateDownloadUrl\)/u);
+  assert.match(html, /id="updateHint"[^>]*role="status"[^>]*aria-live="polite"/u);
+  assert.match(html, /<span id="updateMessage"><\/span>/u);
+  assert.match(html, /<button id="updateDownload"[^>]*type="button"[^>]*hidden/u);
+  assert.match(updateNoticesJs, /listen\(downloadButton, 'click', onDownloadClick\)/u);
+  assert.match(updateNoticesJs, /message\.textContent\s*=\s*text/u);
+  assert.match(updateNoticesJs, /openExternal\(notice\.url\)/u);
+  assert.doesNotMatch(updateNoticesJs, /\.innerHTML\s*=/u);
   assert.doesNotMatch(appJs, /updateHintTimer|updateDownloadUrl|function renderUpdateResult/u);
   assert.doesNotMatch(appJs, /\$\('updateDownload'\)\.addEventListener/u);
 });
