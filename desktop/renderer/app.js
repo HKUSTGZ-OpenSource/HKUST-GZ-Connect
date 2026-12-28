@@ -387,8 +387,22 @@ controlTowerFeature = rendererFeatures.mount('control-tower', {
     clearTimeout: (handle) => window.clearTimeout(handle),
   },
 });
-window.routingManager.start({
+rendererFeatures.mount('routing-manager', {
+  document, translate: (key, vars) => t(key, vars),
+  api: {
+    listRoutingRules: () => window.api.listRoutingRules(),
+    previewRoutingTarget: (target) => window.api.previewRoutingTarget(target),
+    saveRoutingRule: (rule) => window.api.saveRoutingRule(rule),
+    deleteRoutingRule: (identity) => window.api.deleteRoutingRule(identity),
+    onOpenRoutingRules: (callback) => window.api.onOpenRoutingRules(callback),
+  },
   openTower: () => { show('dash'); setPage('tower'); },
+  setTimeoutFn: (callback, delay) => window.setTimeout(callback, delay),
+  clearTimeoutFn: (handle) => window.clearTimeout(handle),
+  requestAnimationFrameFn: (callback) => window.requestAnimationFrame(callback),
+  cancelAnimationFrameFn: (frame) => window.cancelAnimationFrame(frame),
+  createResizeObserver: (callback) => new window.ResizeObserver(callback),
+  prefersReducedMotion: () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
 });
 rendererFeatures.mount('certificate-manager', {
   api: {

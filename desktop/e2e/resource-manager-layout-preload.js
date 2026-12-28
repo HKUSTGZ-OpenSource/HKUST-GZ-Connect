@@ -1,5 +1,6 @@
 'use strict';
 
+const routingOpenListeners = new Set();
 const { contextBridge } = require('electron');
 const fixtureLocale = process.env.HKUSTGZ_E2E_LOCALE === 'en' ? 'en' : 'zh';
 const signInFixture = location.search === '?fixture=sign-in';
@@ -474,7 +475,8 @@ contextBridge.exposeInMainWorld('api', {
     ));
     return { ok: true, rules: routingRules };
   },
-  onOpenRoutingRules: () => {},
+  onOpenRoutingRules: (callback) => { routingOpenListeners.add(callback); return () => routingOpenListeners.delete(callback); },
+  testEmitOpenRoutingRules: async () => { for (const callback of routingOpenListeners) callback(); return routingOpenListeners.size; },
   networkGuide: async action => ({ ok: ['prompt', 'open', 'copy'].includes(action) }),
   listIntegrations: async () => ({ ok: true, integrations: integrationViews() }),
   prepareIntegration: async ({ adapterId, action, routingMode = 'rules-only' }) => {
