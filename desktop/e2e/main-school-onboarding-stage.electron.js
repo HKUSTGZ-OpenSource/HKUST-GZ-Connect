@@ -59,21 +59,20 @@ async function redrawStatus(control, confirming, fullRefresh = false) {
     gateway: document.getElementById('customGatewayOrigin').value,
     editing: !document.getElementById('customSchoolPanel').hidden,
     confirming: !document.getElementById('customGatewayConfirmation').hidden,
-    credentialProfile: window.schoolProfileSelectorFeature.credentialProfileId(),
+    credentialControlsEnabled: ['lgUser','lgPass','lgBtn'].every(id => !document.getElementById(id).disabled),
     loginDisabled: ['lgUser', 'lgPass', 'lgBtn'].every((id) => document.getElementById(id).disabled),
     focused: document.activeElement.id,
   }))()`);
   assert.deepEqual(after, {
     locale: before, selected: '__other_school__', school: 'Example University',
     gateway: 'https://vpn.example.edu', editing: !confirming, confirming,
-    credentialProfile: null, loginDisabled: true,
+    credentialControlsEnabled: false, loginDisabled: true,
     focused: confirming ? 'confirmCustomGateway' : 'customGatewayOrigin',
   }, 'Same-language redraw must preserve the current onboarding step');
 }
 
 async function runOnboarding(control) {
   await waitFor(async () => control.webContents.executeJavaScript(`Boolean(
-    window.schoolProfileSelectorFeature &&
     document.getElementById('schoolProfileSelect').options.length >= 2
   )`), 'School selector did not initialize');
   // The selector loads independently of the first Main snapshot. Wait for

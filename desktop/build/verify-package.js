@@ -545,6 +545,10 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
     '/renderer/features/routing-manager/model.mjs',
     '/renderer/features/routing-manager/stack-view.mjs',
     '/renderer/features/routing-manager/view.css',
+    '/renderer/features/school-selector/index.mjs',
+    '/renderer/features/school-selector/model.mjs',
+    '/renderer/features/school-selector/view.mjs',
+    '/renderer/features/school-selector/view.css',
     '/renderer/features/category-dialog/index.mjs',
     '/renderer/features/usability/index.mjs',
     '/renderer/features/usability/view.css',
@@ -589,6 +593,9 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
   }
   if (entries.has('/renderer/add-website-dialog.js')) {
     throw new Error('retired add website dialog global entered the package');
+  }
+  if (entries.has('/renderer/school-profile-selector.js')) {
+    throw new Error('retired school selector globals entered the package');
   }
   if (entries.has('/renderer/routing-manager.js')) {
     throw new Error('retired routing manager global entered the package');

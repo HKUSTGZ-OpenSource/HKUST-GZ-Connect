@@ -45,9 +45,22 @@ const notificationsFeature = rendererFeatures.mount('notifications', {
     cancelAnimationFrame: (frame) => window.cancelAnimationFrame(frame),
   },
 });
-function activeLoginProfileId() {
-  return window.schoolProfileSelectorFeature?.credentialProfileId?.() || null;
-}
+const schoolSelectorFeature = rendererFeatures.mount('school-selector', {
+  document, translate: (key, vars) => t(key, vars),
+  getLocale: () => document.documentElement.lang.startsWith('zh') ? 'zh' : 'en',
+  api: {
+    listSchoolProfiles: () => window.api.listSchoolProfiles(),
+    probeCustomGateway: (request) => window.api.probeCustomGateway(request),
+    confirmCustomGateway: (request) => window.api.confirmCustomGateway(request),
+    cancelCustomGateway: () => window.api.cancelCustomGateway(),
+    switchSchoolProfile: (request) => window.api.switchSchoolProfile(request),
+    deleteSchoolProfile: (request) => window.api.deleteSchoolProfile(request),
+  },
+  now: () => Date.now(),
+  setTimeoutFn: (callback, delay) => window.setTimeout(callback, delay),
+  clearTimeoutFn: (handle) => window.clearTimeout(handle),
+});
+function activeLoginProfileId() { return schoolSelectorFeature.credentialProfileId(); }
 
 function show(view) { $('login').hidden = view !== 'login'; $('dash').hidden = view !== 'dash'; }
 

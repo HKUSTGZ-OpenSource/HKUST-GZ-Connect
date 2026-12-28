@@ -124,10 +124,6 @@
     ],
     "renderer/i18n.js": [
       "I18N"
-    ],
-    "renderer/school-profile-selector.js": [
-      "schoolProfileSelector",
-      "schoolProfileSelectorFeature"
     ]
   },
   "features": [
@@ -157,7 +153,14 @@
       "root": "renderer/features/feature-host",
       "entrypoint": "renderer/features/feature-host/index.mjs",
       "exports": ["FEATURE_DEFINITIONS", "createRendererFeatures"],
-      "allowedDependencies": ["campus-data", "official-favorites", "auth-challenge", "integration-center", "connection-overview", "update-notices", "notifications", "control-tower", "browser-new-tab-settings", "browser-data-settings", "category-dialog", "usability", "proxy-auth-migration", "add-website-dialog", "certificate-manager", "routing-manager"]
+      "allowedDependencies": ["campus-data", "official-favorites", "auth-challenge", "integration-center", "connection-overview", "update-notices", "notifications", "control-tower", "browser-new-tab-settings", "browser-data-settings", "category-dialog", "usability", "proxy-auth-migration", "add-website-dialog", "certificate-manager", "routing-manager", "school-selector"]
+    },
+    {
+      "id": "school-selector",
+      "root": "renderer/features/school-selector",
+      "entrypoint": "renderer/features/school-selector/index.mjs",
+      "exports": ["create", "OTHER_PROFILE", "confirmationView", "profileView"],
+      "allowedDependencies": []
     },
     {
       "id": "routing-manager",

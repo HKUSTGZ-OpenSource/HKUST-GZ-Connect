@@ -62,11 +62,14 @@ test('login owns a modular bilingual School selector with an explicit unreviewed
   assert.match(html, /class="gateway-warning"/u);
   const selectorScript = scriptIndex('school-profile-selector.js');
   const appScript = scriptIndex('app.js');
-  assert.ok(selectorScript > 0 && selectorScript < appScript);
+  assert.equal(selectorScript, -1);
+  assert.ok(appScript > 0);
+  assert.match(appJs, /rendererFeatures\.mount\('school-selector',/u);
+  assert.doesNotMatch(appJs, /window\.schoolProfileSelector/u);
   assert.match(css, /@media\s*\(max-width:\s*459px\)/u);
   assert.match(appJs, /expectedProfileId: expectedProfileId|expectedProfileId \}/u);
-  assert.doesNotMatch(appJs, /probeCustomGateway|confirmCustomGateway|getElementById\(['"]schoolProfileSelect/u,
-    'School onboarding belongs to its renderer feature module');
+  assert.doesNotMatch(appJs, /getElementById\(['"]schoolProfileSelect|addEventListener\(['"](?:change|click)['"][^\n]*(?:probe|confirm)CustomGateway/u,
+    'School onboarding interaction belongs to its owner; bootstrap only injects capabilities');
 });
 
 test('Control Tower owns a modular Integration Center instead of scattered secret copy buttons', () => {
