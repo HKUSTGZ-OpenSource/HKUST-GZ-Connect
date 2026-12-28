@@ -17,6 +17,25 @@ const engineManifest = fs.readFileSync(path.join(desktopRoot, '..', 'independent
 const packageVerifier = fs.readFileSync(path.join(desktopRoot, 'build', 'verify-package.js'), 'utf8');
 const repositoryAttributes = fs.readFileSync(path.join(desktopRoot, '..', '.gitattributes'), 'utf8');
 const releaseGuide = fs.readFileSync(path.join(desktopRoot, '..', 'RELEASING.md'), 'utf8');
+const ELECTRON_GATE_COMMANDS = Object.freeze([
+  'npm run test:main-integration',
+  'npm run test:main-custom-profile',
+  'npm run test:main-school-onboarding',
+  'npm run test:main-profile-switch',
+  'npm run test:control-renderer-recovery',
+  'npm run test:main-engine-lifecycle',
+  'npm run test:main-network-startup',
+  'npm run test:upgrade-compatibility',
+  'npm run test:profile-asar',
+  './node_modules/.bin/electron e2e/campus-browser-toolbar.electron.js',
+  'npm run test:campus-mfa-safety',
+  'npm run test:campus-popup-mfa-safety',
+  'npm run test:strict-proxy-auth',
+  'npm run test:renderer-layout',
+  'npm run test:browser-performance',
+  'npm run test:routing-restart',
+  'npm run test:idle-performance',
+]);
 
 test('cross-platform desktop checks use repository-owned source gates', () => {
   const start = workflow.indexOf('- name: Test desktop shell');
@@ -174,18 +193,19 @@ test('ordinary CI gates popup MFA, exact-tree secrets and real Windows DACLs', (
   );
 });
 
-test('ordinary CI exposes a stable three-platform package-verifier gate', () => {
+test('ordinary CI uses Intel Electron and a stable three-platform package-verifier gate', () => {
   assert.match(ciWorkflow, /package-verifier-platform:[\s\S]*os: macos-15-intel\s+platform: mac/u);
   const electron = yaml.load(ciWorkflow).jobs['desktop-electron'];
-  assert.equal(electron['runs-on'], 'macos-15');
+  assert.equal(electron['runs-on'], 'macos-15-intel');
   assert.equal(electron['timeout-minutes'], 15);
   assert.equal(electron.if, undefined);
   assert.equal(electron['continue-on-error'], undefined);
-  for (const command of ['npm run test:main-network-startup', 'npm run test:browser-performance']) {
-    const steps = electron.steps.filter(step => step.run === command);
-    assert.equal(steps.length, 1);
-    assert.equal(steps[0].if, undefined);
-    assert.equal(steps[0]['continue-on-error'], undefined);
+  assert.equal(electron.defaults.run['working-directory'], 'desktop');
+  const runSteps = electron.steps.filter(step => typeof step.run === 'string');
+  assert.deepEqual(runSteps.map(step => step.run), ['npm ci', ...ELECTRON_GATE_COMMANDS]);
+  for (const step of runSteps) {
+    assert.equal(step.if, undefined);
+    assert.equal(step['continue-on-error'], undefined);
   }
   assert.match(ciWorkflow, /package-verifier-platform:[\s\S]*windows-latest/u);
   assert.match(ciWorkflow, /package-verifier-platform:[\s\S]*ubuntu-latest/u);
@@ -193,6 +213,24 @@ test('ordinary CI exposes a stable three-platform package-verifier gate', () => 
     ciWorkflow,
     /package-verifier:[\s\S]*needs: package-verifier-platform[\s\S]*MATRIX_RESULT/u,
   );
+});
+
+test('release Apple Silicon retains every ordinary Electron gate and both macOS architectures', () => {
+  const native = yaml.load(workflow).jobs.build;
+  assert.deepEqual(native.strategy.matrix.include.find(row => row.platform === 'mac'),
+    { os: 'macos-15', platform: 'mac' });
+  const integration = native.steps.filter(step => step.name === 'Exercise real Electron integration and browser soak');
+  assert.equal(integration.length, 1);
+  const step = integration[0];
+  assert.equal(step.if, "matrix.platform == 'mac'");
+  assert.equal(step['working-directory'], 'desktop');
+  assert.equal(step['continue-on-error'], undefined);
+  assert.deepEqual(step.run.trim().split('\n').map(line => line.trim()), ELECTRON_GATE_COMMANDS);
+  const smoke = native.steps.find(item => item.name === 'Smoke-test packaged macOS application').run;
+  assert.match(smoke, /if \[ "\$\(uname -m\)" != 'arm64' \]; then/u);
+  assert.match(smoke, /smoke_app release\/mac-arm64\/hkustgzconnect\.app arm64/u);
+  assert.match(smoke, /smoke_app release\/mac\/hkustgzconnect\.app x64/u);
+  assert.match(smoke, /verify_dmg arm64\s+verify_dmg x64/u);
 });
 
 test('package verification binds the reviewed school profile before signing', () => {

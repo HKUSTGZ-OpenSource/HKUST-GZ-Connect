@@ -142,6 +142,8 @@ jobs:
           npm run test:control-renderer-recovery
           npm run test:main-engine-lifecycle
           npm run test:main-network-startup
+          npm run test:upgrade-compatibility
+          npm run test:profile-asar
           ./node_modules/.bin/electron e2e/campus-browser-toolbar.electron.js
           npm run test:campus-mfa-safety
           npm run test:campus-popup-mfa-safety
