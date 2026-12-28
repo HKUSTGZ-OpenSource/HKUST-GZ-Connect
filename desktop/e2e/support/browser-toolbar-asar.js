@@ -3,6 +3,11 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 
 async function exerciseBrowserToolbarAsar({ window, archive, locale }) {
+  // Real toolbar focus and animation-frame retirement checks need a visible
+  // window; an earlier application fixture can restore this shared window hidden.
+  const wasVisible = window.isVisible();
+  window.show(); window.focus();
+  try {
   await window.loadFile(path.join(archive, 'renderer/campus-browser.html'), { query: { lang: locale } });
   const result = await window.webContents.executeJavaScript(`(async () => {
     const deadline = Date.now() + 5000;
@@ -61,6 +66,7 @@ async function exerciseBrowserToolbarAsar({ window, archive, locale }) {
   assert.equal(result.before.commands, 1, 'replaced bookmark controls are retired');
   assert.deepEqual(result.retired, { subscriptions: { state:0, locale:0, focus:0, commands:1 },
     tabs:0, bookmarks:0, draft:'', findHidden:true, loadingHidden:true, downloadHidden:true });
+  } finally { if (!wasVisible) window.hide(); }
 }
 
 module.exports = { exerciseBrowserToolbarAsar };
