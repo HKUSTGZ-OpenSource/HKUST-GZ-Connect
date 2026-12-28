@@ -1,8 +1,8 @@
 # Modularization plan
 
-- Status: Active execution plan. M2/M3/M4 source outcomes completed, M1/M5 open
+- Status: Active acceptance plan. M2/M3/M4 source outcomes completed; M5 source contract active, M1/M5 acceptance separate
 - Owner: architecture maintainers
-- Last verified: 2026-12-27 (M2 at `main@bbe403eedbc131cb18abd4e9c092d068d4e775f9`)
+- Last verified: 2026-12-28 (mandatory JavaScript/Rust source contract; M2 receipt remains separately dated)
 - Applies to: development `main` after published 2.0.4; merged source is not a new release
 - Supersedes: ad-hoc file-by-file extraction without an ownership receipt
 
@@ -448,20 +448,25 @@ all existing wire, fixture, performance and package gates remain green.
 
 ## Wave M5 — Tests and repository contracts
 
-The schema-2 path/entrypoint subset is defined in
-[module map coverage](module-map-enforcement.md). Dependency enforcement and Rust visibility are
-explicitly not promoted to complete by this coverage check.
-The static-JS ratchet now rejects new resolved cross-module bypasses against 124 exact legacy
+The schema-2 [module-map contract](module-map-enforcement.md) now mandates JavaScript AST and
+[Rust source](rust-module-boundaries.md) edges against one YAML owner/entrypoint policy. Its only
+accepted dependency mode is `javascript-and-rust-source-edges`; neither status nor empty inventories
+can disable it. Unsupported loaders, macros, predicates and namespace resolution fail closed.
+Java/Kotlin/shell/configuration ownership does not imply a parsed dependency graph for those languages.
+
+The historical static-JS ratchet rejected new resolved cross-module bypasses against 124 exact legacy
 edges at `main@381c5f29`. Declaring the existing shared campus-route contract public reduces
 the inventory to 116. Merged #184 Routing coordination lowers it to 115 and #185 certificate
 entrypoint to 113, without new public policy or budget expansion. Later #210/#212/#215 lower
 the inventory/hard cap to 105, then locale/entrypoint reconciliation lowers it to 90.
-Main's zero-exception subset is enforced, not full M5. Dynamic Renderer and Rust visibility remain separate work.
+Subsequent domain work retired the entire list; both inventory and hard cap are now zero.
+Source implementation does not close whole-wave acceptance without the corresponding integrated,
+native and review receipts. Renderer lifecycle and capability authority retain their own contracts.
 
 - Root Desktop test debt is zero; keep tests in `test/unit/<domain>`, `test/contracts` or
   `test/integrations` and reject new root-test debt.
 - Validate `module-map.yml` path coverage and public entrypoints.
-- Add dependency checks for Renderer globals/ES modules and Rust visibility.
+- Preserve the mandatory JavaScript/Rust source checks and reviewed Renderer capability contracts.
 - Keep stable required GitHub status contexts even when internal jobs are reorganized.
 
 ## Rollback

@@ -20,11 +20,53 @@ function fixture() {
     publicEntrypoints: [`desktop/lib/${id}/index.js`], allowedDependencies: [],
     risk: 'high', requiredChecks: ['desktop'] });
   const document = { schemaVersion: 2, status: 'proposed', owner: 'maintainers', lastVerified: '2026-09-07',
-    enforcement: 'path-coverage-and-entrypoint-ownership', dependencyEnforcement: 'inventory-only',
+    enforcement: 'path-coverage-and-entrypoint-ownership', dependencyEnforcement: 'javascript-and-rust-source-edges',
     modules: [record('a'), record('b')] };
   const files = ['desktop/lib/a/index.js', 'desktop/lib/a/private.js', 'desktop/lib/b/index.js'];
   return { document, files, check: () => moduleCoverage(JSON.stringify(document), files) };
 }
+
+test('dependency source enforcement cannot be disabled through module-map metadata', () => {
+  const f = fixture();
+  for (const status of ['proposed', 'accepted']) {
+    f.document.status = status;
+    f.document.dependencyEnforcement = 'javascript-and-rust-source-edges';
+    assert.deepEqual(moduleMapErrors(JSON.stringify(f.document)), []);
+    assert.equal(moduleImportViolations(JSON.stringify(f.document), [[f.files[0], f.files[2]]]).violations.length, 1);
+    for (const value of ['inventory-only', 'disabled', 'skip', 'javascript-only', 'rust-only', 'all-languages', '', null, false, {}, []]) {
+      f.document.dependencyEnforcement = value;
+      assert.ok(moduleImportViolations(JSON.stringify(f.document), []).errors.length, String(value));
+    }
+    delete f.document.dependencyEnforcement;
+    assert.ok(moduleImportViolations(JSON.stringify(f.document), []).errors.length);
+  }
+});
+
+test('JavaScript source enforcement cannot be bypassed at its architecture entrypoint', () => {
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'source-enforcement-'));
+  try {
+    const desktop = path.join(temporary, 'desktop');
+    fs.mkdirSync(path.join(temporary, 'docs/architecture'), { recursive: true });
+    fs.mkdirSync(path.join(desktop, 'scripts'), { recursive: true });
+    fs.writeFileSync(path.join(desktop, 'scripts/module-edge-debt.json'), JSON.stringify({
+      schemaVersion: 1, baseSha: '0'.repeat(40), exceptions: [],
+    }));
+    const f = fixture();
+    const target = path.join(temporary, 'docs/architecture/module-map.yml');
+    const graph = new Map([[path.join(temporary, f.files[0]), [path.join(temporary, f.files[2])]]]);
+    for (const status of ['proposed', 'accepted']) {
+      f.document.status = status;
+      f.document.dependencyEnforcement = 'javascript-and-rust-source-edges';
+      fs.writeFileSync(target, JSON.stringify(f.document));
+      assert.ok(moduleEdgeRatchetErrors(desktop, graph).some(error => error.includes('undeclared-dependency')));
+      for (const value of ['inventory-only', 'disabled', 'skip', 'javascript-only', 'rust-only', 'all-languages', null, false]) {
+        f.document.dependencyEnforcement = value;
+        fs.writeFileSync(target, JSON.stringify(f.document));
+        assert.ok(moduleEdgeRatchetErrors(desktop, new Map()).length > 0, String(value));
+      }
+    }
+  } finally { fs.rmSync(temporary, { recursive: true, force: true }); }
+});
 
 test('every in-scope file has exactly one named owner and entries belong to that owner', () => {
   const f = fixture();
@@ -143,7 +185,7 @@ test('Unicode and spaced filenames remain valid tracked paths under an owned dir
   assert.deepEqual(f.check().errors, []);
 });
 
-test('actual repository inventory is covered without treating the dependency inventory as enforcement', () => {
+test('actual repository inventory is covered with mandatory JavaScript and Rust source enforcement', () => {
   const root = path.resolve(__dirname, '../../..');
   const source = fs.readFileSync(path.join(root, 'docs/architecture/module-map.yml'), 'utf8');
   const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean);
@@ -152,7 +194,7 @@ test('actual repository inventory is covered without treating the dependency inv
   assert.ok(result.sourceCount > 250);
   assert.equal(Object.keys(result.owners).length, result.sourceCount);
   const map = parseModuleMap(source);
-  assert.equal(map.dependencyEnforcement, 'inventory-only');
+  assert.equal(map.dependencyEnforcement, 'javascript-and-rust-source-edges');
   assert.equal(result.owners['desktop/lib/ipc/ipc-handlers.js'], 'desktop-ipc');
   assert.equal(result.owners['desktop/network-integration.md'], 'desktop-integrations');
   const integrations = map.modules.find(module => module.id === 'desktop-integrations');
@@ -242,8 +284,8 @@ test('Main composition has a narrower owner than reusable App modules', () => {
   assert.ok(main.allowedDependencies.includes('desktop-diagnostics'));
   assert.ok(!app.allowedDependencies.includes('desktop-ipc'));
   assert.ok(!app.allowedDependencies.includes('desktop-diagnostics'));
-  assert.equal(map.dependencyEnforcement, 'inventory-only',
-    'ownership split must not be misreported as full dependency enforcement');
+  assert.equal(map.dependencyEnforcement, 'javascript-and-rust-source-edges',
+    'ownership coverage cannot downgrade the mandatory source dependency scope');
 });
 
 test('Rust consumers use narrow engine and embedded-profile entrypoints', () => {

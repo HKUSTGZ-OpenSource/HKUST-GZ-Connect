@@ -1,6 +1,6 @@
 # Rust source dependency boundaries
 
-- Status: Current source contract; M5 metadata activation is a separate change
+- Status: Current mandatory source contract under the accepted M5 module map
 - Owner: engine, architecture and repository maintainers
 - Last verified: 2026-12-28 (local source analysis and contract fixtures)
 - Applies to: `independent/src/**/*.rs`, `android/native/src/**/*.rs`,
@@ -14,6 +14,11 @@ and public-entrypoint authority remains `module-map.yml`. The Rust producer does
 another owner allowlist or an exception ledger. Unsupported parsing, namespace resolution or
 visibility produces diagnostics and a failing exit status. The Node bridge also fails on producer
 errors, malformed facts or an incomplete tracked-source inventory.
+
+The only accepted `dependencyEnforcement` value is `javascript-and-rust-source-edges`.
+`inventory-only`, disabled/skip values, language-only values and missing/malformed metadata fail
+even for an empty edge list. Both `proposed` and `accepted` statuses retain the same enforcement;
+status is review metadata, not an execution switch.
 
 The producer uses the already locked `syn` and `proc-macro2` development dependencies. It reads
 both fixed Cargo manifests through locked, offline, all-features Cargo metadata. Cargo's resolved

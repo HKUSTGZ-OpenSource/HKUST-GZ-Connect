@@ -4,7 +4,7 @@
 - Authority: project maintainer
 - Baseline: `main@15738338ff2a280300b66e98a1823659f24630a4`
 - Started: 2026-09-04
-- Last verified: 2026-12-28 (published source, module inventory and authenticated governance readback)
+- Last verified: 2026-12-28 (mandatory JavaScript/Rust source contract; published and governance checkpoints preserved below)
 - Historical 2026-11-04 handoff main: `e6dfca371ad5e910858832dea8dcd783a1fa020f`
 - Post-baseline code integration: `771f2ac14a2fa05b350efc0219c3d2b779a93689` (#289 closes #273)
 - Historical 2026-11-07 runtime checkpoint: `v2.0.6` / `main@541091d7422132a98e0eca534f58e80c4f0fe931`
@@ -34,7 +34,21 @@ high-risk rules. No instruction file is treated as a substitute for review or te
   cross-platform artifacts.
 - User data and installed application state are outside repository-governance migrations.
 
-## Current findings — 2026-12-28
+## Current source contract — 2026-12-28
+
+The module map now requires `javascript-and-rust-source-edges`. JavaScript AST loading and Rust
+namespace/visibility facts reach the same YAML allowed-dependency and public-entrypoint policy.
+Neither map status nor an empty edge inventory can turn the checks off. The static legacy
+exception inventory and cap are zero. The [module-map contract](docs/architecture/module-map-enforcement.md)
+and [Rust source contract](docs/architecture/rust-module-boundaries.md) define the exact language
+scope and fail-closed limits.
+
+This is source enforcement. M1/M5 acceptance, governance decisions, exact-source CI, native/package
+checks and publication remain independently evidenced. Counts and open-issue statements in dated
+sections below belong to their named historical source checkpoints; they are not counts of a new
+integrated tree and do not grant closure or release authority.
+
+## Published v2.2.0 checkpoint — 2026-12-28
 
 The reviewed `main` is `8d5cfa4d3a79116202f795e86904d502bf72e372`, tree
 `abe00827a18e7fe1f45b83c6b206811f936c9c17`. Published

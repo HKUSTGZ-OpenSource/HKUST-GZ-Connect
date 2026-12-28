@@ -1,6 +1,6 @@
 # Module map coverage contract
 
-- Status: Path coverage and JavaScript/Rust source boundaries; M5 metadata activation is a separate change
+- Status: Current mandatory path coverage and JavaScript/Rust source dependency contract
 - Owner: architecture and repository maintainers
 - Last verified: 2026-12-28 (Android ownership, JavaScript loaders and Rust source resolution)
 - Applies to: `module-map.yml` schema 2, `desktop/scripts/module-map-coverage.js`,
@@ -77,9 +77,10 @@ module map. A reviewed policy change can alter the debt manifest, so its diff an
 edge inventory must be inspected rather than treating a green check as self-authenticating proof.
 The original textual ratchet included quoted and no-substitution template specifiers but omitted
 computed targets. The JavaScript AST contract below now rejects those targets explicitly. The
-map keeps `dependencyEnforcement: inventory-only` pending the separate M5 metadata-activation
-change. The Rust source contract below now provides the second language gate; the zero JavaScript
-exception list alone does not establish that result.
+map requires `dependencyEnforcement: javascript-and-rust-source-edges`. The Rust source contract
+below provides the second language gate; the zero JavaScript exception list alone does not
+establish that result. Missing, old inventory-only, disabled, skipped or language-only metadata
+is invalid even when a producer supplies no edges. Both accepted/proposed statuses preserve policy.
 
 ## Rust source edge contract
 
@@ -138,8 +139,8 @@ The module map gains no public entrypoint or allowed direction for this change. 
 of the Windows, atomic-file and egress leaves still fail the public-entrypoint contract.
 Identity tests and the actual production graph check these boundaries. The exact legacy list
 and hard cap fall from 87 to 61; all 26 Platform violations retire. Main's 20 direct / 35 effective /
-170 transitive dependencies, module count and fan budgets remain unchanged. This closes only
-the Platform subset, not the remaining domains or full M5 enforcement.
+170 transitive dependencies, module count and fan budgets remained unchanged at that checkpoint.
+That receipt closed the Platform subset; later domain and language gates are recorded separately.
 
 ## Shared data contracts
 
@@ -166,8 +167,8 @@ exact debt list; the Routing change below retires it.
 
 This retires 21 existing schema exceptions, reducing the hard cap and inventory from 61 to 40.
 The tracked production-path count and JavaScript graph are unchanged; the map has 26 owners and
-56 explicit entrypoints. Main and fan budgets remain unchanged. Full M5 enforcement is still
-incomplete while the remaining exceptions and dynamic/Rust boundaries are being addressed.
+56 explicit entrypoints at that checkpoint. Main and fan budgets remained unchanged. The remaining
+exceptions and language boundaries at that stage are closed by the later source contracts above.
 
 ## Routing policy operations
 
@@ -303,9 +304,8 @@ The final static-JS exception retires. Both the exact exception list and its har
 every currently resolved production edge is allowed and uses a public target entrypoint. The
 negative graph still rejects App importing either the public Control suite or the private guard,
 and a nonempty grandfathered exception list is invalid. Main retains 660 lines, 20 direct / 35
-effective / 169 transitive dependencies with no raised budget. The JavaScript AST contract covers
-computed-loader rejection; Rust must still close before `dependencyEnforcement` can change from
-`inventory-only`.
+effective / 169 transitive dependencies at that source checkpoint with no raised budget. The
+JavaScript AST and Rust source contracts now supply the mandatory two-language dependency mode.
 
 ## Main zero-exception contract
 
@@ -368,11 +368,11 @@ diagnostics as allowed dependencies. This prevents the map from treating every A
 composition root. It does not make private IPC implementation files public or switch full
 dependency enforcement on.
 
-## What remains incomplete
+## Scope and independent acceptance
 
-`dependencyEnforcement: inventory-only` is an explicit schema field. The path-coverage checker
-validates referenced module IDs, while the separate architecture ratchet rejects new resolved
-static-JS violations with an empty legacy list and a zero exception cap. The Browser route-command change retired
+`dependencyEnforcement: javascript-and-rust-source-edges` is the sole accepted schema value.
+The path-coverage checker validates referenced module IDs, while the JavaScript and Rust gates
+reject resolved source violations. The legacy list and exception cap are zero. The historical Browser route-command change retired
 one private rule-store edge through the Session entrypoint, reducing the cap from 90 to 89.
 Moving two Persistence consumers off a private profile schema reduced it to 87; the Platform
 public-operation change above retires another 26 without adding a public path or allowed direction.
@@ -391,12 +391,12 @@ IPC-owned Card Board registration retires the final App exception; no grandfathe
 The JavaScript AST gate now rejects computed `require()`/`import()` targets and unsupported
 loader aliases; it does not infer permission from an unresolvable expression. The Rust source
 contract now enforces visibility, aliases, reexport routes, conditional modules and embedded-asset
-dependencies through the same YAML policy. The separate activation change reconciles the metadata
-and active objective. Existing Renderer feature checks retain their separately documented policy.
+dependencies through the same YAML policy. Accepted metadata describes this mandatory source
+contract; it does not create native/release evidence. Renderer feature checks retain their policy.
 The Main zero-exception subset is enforced independently; whole M3 semantic acceptance is a
 separate receipt, not inferred from this map. M4's process-composition outcome is closed;
-broader Rust visibility/config/tunnel boundaries
-are not silently treated as completed M5 enforcement.
+the Rust source graph does not claim compiler type inference, arbitrary macro expansion or
+universal runtime dependency proof. Those limits are not treated as completed whole-wave acceptance.
 
 `requiredChecks` records module review requirements; this checker accepts only its closed reviewed
 vocabulary of existing GitHub contexts and local acceptance aliases, rejecting typos and invented

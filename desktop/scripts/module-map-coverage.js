@@ -60,7 +60,7 @@ function schemaErrors(document) {
     !['proposed', 'accepted'].includes(document.status) || typeof document.owner !== 'string' || !ID.test(document.owner) ||
     typeof document.lastVerified !== 'string' || !/^\d{4}-\d{2}-\d{2}$/u.test(document.lastVerified) ||
     document.enforcement !== 'path-coverage-and-entrypoint-ownership' ||
-    document.dependencyEnforcement !== 'inventory-only' ||
+    document.dependencyEnforcement !== 'javascript-and-rust-source-edges' ||
     !Array.isArray(document.modules) || !document.modules.length || document.modules.length > 128) {
     return ['module map schema is invalid'];
   }

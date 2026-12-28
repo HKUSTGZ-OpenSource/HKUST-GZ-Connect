@@ -67,7 +67,7 @@ durable contract. Release receipts may use exact tags, commits, workflow runs an
 - Primary development and new-machine onboarding: [Windows + WSL handoff](engineering/windows-wsl-handoff.md)
 - Current implementation: `2.0-status.md`
 - Product definition: `product/2.0-product-definition.md`
-- Machine-readable module ownership (path/entrypoint subset enforced): `architecture/module-map.yml`
+- Machine-readable ownership and mandatory JavaScript/Rust source policy: `architecture/module-map.yml`
 - Module-map coverage scope and limits: [schema 2 contract](architecture/module-map-enforcement.md)
 - Rust source resolution and owner boundaries: [Rust module contract](architecture/rust-module-boundaries.md)
 - Modularization plan: `architecture/modularization-plan.md`
