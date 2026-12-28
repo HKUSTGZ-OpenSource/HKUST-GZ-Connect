@@ -489,7 +489,6 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
     '/lib/app/desktop-runtime-composition.js',
     '/lib/platform/i18n/i18n.js',
     '/lib/browser/auth/login-flow.js',
-    '/lib/resources/presentation/resource-view.js',
     '/lib/connection/engine/engine-control-client.js',
     '/lib/connection/engine/engine-auth-control-client.js',
     '/lib/connection/engine/engine-connection-runtime.js',
@@ -570,6 +569,9 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
   ];
   assertRequiredPackageEntries(entries, requiredEntries);
   assertConnectionOverviewPackageEntries(entries);
+  if (entries.has('/lib/resources/presentation/resource-view.js')) {
+    throw new Error('retired resource-view helper entered the package');
+  }
   if (entries.has('/renderer/notification-view.js') ||
       entries.has('/renderer/notification-drawer.js')) {
     throw new Error('retired notification globals entered the package');
@@ -624,7 +626,6 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
   }
   for (const [helper, source] of [
     ['login-flow', '../lib/browser/auth/login-flow.js'],
-    ['resource-view', '../lib/resources/presentation/resource-view.js'],
   ]) {
     if (!packagedIndex.includes(source)) {
       throw new Error(`renderer does not load its shared helper: ${helper}`);

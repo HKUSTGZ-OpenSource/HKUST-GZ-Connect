@@ -5,9 +5,6 @@
     "lib/browser/auth/login-flow.js": [
       "loginFlow"
     ],
-    "lib/resources/presentation/resource-view.js": [
-      "resourceView"
-    ],
     "renderer/add-website-dialog.js": [
       "addWebsiteDialog"
     ],
