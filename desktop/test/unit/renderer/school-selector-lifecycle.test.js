@@ -87,3 +87,21 @@ test('failed listener cleanup still erases school confirmation and closes creden
   f.document.removeEventListener=()=>{throw new Error('synthetic removal failure');};assert.throws(()=>f.feature.dispose(),/cleanup failed/u);
   assert.equal(f.elements.get('customGatewaySummary').textContent,'');assert.equal(f.elements.get('customGatewayOrigin').value,'');assert.equal(f.elements.get('lgBtn').disabled,true);
 });
+
+for (const includeCurrentCandidate of [true, false]) {
+  test(`a first Main context wins over an older initial list (${includeCurrentCandidate ? 'present' : 'absent'} current candidate)`, async()=>{
+    const pending=deferred(),f=fixture();f.api.listSchoolProfiles=()=>pending.promise;
+    f.feature.start();const activeId=`custom-${'a'.repeat(32)}`,active=view(activeId,{active:true,custom:true});
+    f.document.dispatchEvent(new CustomEvent('app-state-refreshed',{detail:{schoolProfile:active}}));
+    const old=[view('hkustgz',{active:true})];
+    if(includeCurrentCandidate)old.push(view(activeId,{custom:true}));
+    pending.resolve({ok:true,profiles:old,customGatewayEnabled:true});await tick();
+    assert.equal(f.feature.credentialProfileId(),activeId);
+    assert.equal(f.elements.get('schoolProfileSelect').value,activeId);
+    assert.ok(f.elements.get('brandSub').textContent.startsWith(active.schoolName));
+    assert.equal(f.calls.some(([kind])=>kind==='switch'),false);
+    f.elements.get('schoolProfileSelect').value='hkustgz';f.elements.get('schoolProfileSelect').listeners.get('change')();
+    assert.equal(f.feature.credentialProfileId(),null);assert.equal(f.elements.get('lgBtn').disabled,true);
+    f.feature.dispose();
+  });
+}

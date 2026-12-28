@@ -49,6 +49,7 @@ export function create({
   let listRevision = 0;
   let profiles = [];
   let active = null;
+  let activeContext = null;
   let confirmation = null;
   let expiryTimer = null;
   let busy = false;
@@ -175,6 +176,13 @@ export function create({
     if (profile?.active) applyActiveProfile(profile);
     updateCredentialGate();
   }
+  function preserveActiveContext(list) {
+    if (!activeContext || list.find((profile) => profile.active)?.profileId === activeContext.profileId) return list;
+    // A pending inventory can predate the first accepted Main state. Its active
+    // flag cannot replace that context or reopen credentials for the old school.
+    return [activeContext, ...list.filter((profile) => profile.profileId !== activeContext.profileId)
+      .map((profile) => Object.freeze({ ...profile, active: false }))].slice(0, 64);
+  }
   async function refresh(preferred = null, { preserveInteraction = false } = {}) {
     if (disposed) return false;
     const revision = ++listRevision;
@@ -197,6 +205,7 @@ export function create({
       renderProfiles(OTHER_PROFILE);
       return false;
     }
+    profiles = preserveActiveContext(profiles);
     const current = profiles.find((profile) => profile.active);
     if (current) applyActiveProfile(current);
     if (!preserveInteraction) {
@@ -394,6 +403,7 @@ export function create({
     const previousId = active?.profileId;
     const selected = elements.schoolProfileSelect.value;
     if (!applyActiveProfile(value)) return false;
+    activeContext = active;
     const activeChanged = previousId && previousId !== active.profileId;
     if (activeChanged) {
       listRevision += 1;
@@ -435,7 +445,7 @@ export function create({
     clean(() => { elements.schoolProfileSelect.replaceChildren(); elements.schoolProfileSelect.value = ''; });
     clean(() => { elements.customSchoolPanel.hidden = true; elements.schoolProfileError.textContent = ''; elements.schoolProfileStatus.textContent = ''; });
     for (const id of ['lgUser', 'lgPass', 'lgBtn']) clean(() => { elements[id].disabled = true; });
-    profiles = []; active = null; confirmation = null; deleteArmedProfileId = null; busy = false;
+    profiles = []; active = null; activeContext = null; confirmation = null; deleteArmedProfileId = null; busy = false;
     if (errors.length) throw new AggregateError(errors, 'school selector cleanup failed');
     return true;
   }
