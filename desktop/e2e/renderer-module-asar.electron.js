@@ -189,6 +189,22 @@ async function run() {
   assert.equal(integration.favoriteReopened,true,'retain the existing favorite retirement coverage');
   assert.equal(integration.rows,2); assert.equal(integration.installButtons,0);
   assert.match(integration.status,/已复制|copied/i); assert.match(integration.summary,/512/);
+  const contextChange = await window.webContents.executeJavaScript(`(async () => {
+    document.getElementById('addWebsite').click();
+    document.getElementById('createCategory').click();
+    const ids = ['addWebsiteDialog','groupDialog','officialFavoriteDialog'];
+    const opened = ids.map(id => document.getElementById(id).open);
+    await window.api.save({ username:'replacement-synthetic-account' });
+    await window.api.fixtureOpenSettings();
+    const closed = ids.map(id => !document.getElementById(id).open);
+    const account = document.getElementById('acct').textContent;
+    document.querySelector('.nav[data-page="browser"]').click();
+    document.querySelector('#appsList [data-favorite-entry]').click();
+    return { opened, closed, account, favoriteReopened:document.getElementById('officialFavoriteDialog').open };
+  })()`);
+  assert.deepEqual(contextChange, { opened:[true,true,true], closed:[true,true,true],
+    account:'replacement-synthetic-account', favoriteReopened:true },
+    'a valid full read adopts the new visible account and retires all previous-context dialogs');
   const retired = await window.webContents.executeJavaScript(`(async () => {
     document.getElementById('resourceSearch').value = 'HPC2';
     document.getElementById('resourceSearch').dispatchEvent(new Event('input'));
@@ -216,8 +232,27 @@ async function run() {
     document.getElementById('routingRuleHost').value = 'retired.example.edu';
     const resourceBefore = await window.api.testState();
     const favoriteBefore = (await window.api.fixtureRequestCounts()).favorites;
+    await window.api.testHoldWebsiteRequest('state');
+    const heldRead = window.api.fixtureOpenSettings();
+    await window.api.testHoldWebsiteRequest('settings');
+    const language = document.getElementById('language');
+    language.value = document.documentElement.lang === 'en' ? 'zh' : 'en';
+    language.dispatchEvent(new Event('change'));
+    const stateDeadline = Date.now() + 5000;
+    while ((await window.api.testPendingWebsiteRequests()).length !== 2 && Date.now() < stateDeadline) {
+      await new Promise(resolve => setTimeout(resolve,20));
+    }
+    const held = await window.api.testPendingWebsiteRequests();
+    if (held.length !== 2 || !held.includes('state') || !held.includes('settings')) throw new Error('control state requests did not enter their real owners');
+    const controlBefore = { language:document.documentElement.lang, account:document.getElementById('acct').textContent,
+      version:document.getElementById('ver').textContent, reads:(await window.api.fixtureRequestCounts()).state };
     window.dispatchEvent(new Event('pagehide'));
     window.dispatchEvent(new Event('pagehide'));
+    await window.api.testFinishWebsiteRequest(0);
+    await window.api.testFinishWebsiteRequest(0);
+    await heldRead;
+    const statusListeners = await window.api.fixtureEmitStatus({ locale:language.value, notice:'retired status' });
+    const telemetryListeners = await window.api.fixtureEmitTelemetry({ connected:true, rxBytes:123, txBytes:456 });
     document.dispatchEvent(new CustomEvent('app-state-refreshed',{detail:{loggedIn:true}}));
     document.dispatchEvent(new Event('app-locale-changed'));
     await new Promise(resolve=>setTimeout(resolve,20));
@@ -249,9 +284,14 @@ async function run() {
       resourceAfter.workspaceOpenCount === resourceBefore.workspaceOpenCount &&
       JSON.stringify(resourceAfter.lastOpenRequest) === JSON.stringify(resourceBefore.lastOpenRequest);
     const navigationRetired = document.querySelector('.nav.active')?.dataset.page === activePage && navigationState() === navigationBefore;
+    const controlStateRetired = document.documentElement.lang === controlBefore.language &&
+      document.getElementById('acct').textContent === controlBefore.account &&
+      document.getElementById('ver').textContent === controlBefore.version &&
+      (await window.api.fixtureRequestCounts()).state === controlBefore.reads;
     return { calendarEmpty: document.getElementById('scheduleBody').innerHTML === '',
       boardEmpty: ['campusResources','connectCardBoardHost'].every(id => document.getElementById(id).innerHTML === ''),
       retiredBoardSubscriptions, openSettingsListeners, navigationRetired, resourceActionsRetired,
+      controlStateRetired, statusListeners, telemetryListeners,
       usabilityRetired: document.querySelector('.nav.active')?.dataset.page === activePage,
       addWebsiteOpen: document.getElementById('addWebsiteDialog').open,
       addWebsiteDraft: document.getElementById('addWebsiteUrl').value + document.getElementById('addWebsiteName').value,
@@ -279,6 +319,7 @@ async function run() {
   })()`);
   assert.deepEqual(retired, { calendarEmpty:true, boardEmpty:true, retiredBoardSubscriptions:0, favoriteOpen:false, authOpen:false,
     usabilityRetired:true, openSettingsListeners:0, navigationRetired:true, resourceActionsRetired:true,
+    controlStateRetired:true, statusListeners:0, telemetryListeners:0,
     addWebsiteOpen:false, addWebsiteDraft:'',
     certificateOpen:false, certificateMetadata:'',
     routingOpen:false, routingDraft:'', routingMarkup:'', routingListeners:0,

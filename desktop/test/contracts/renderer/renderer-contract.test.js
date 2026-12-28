@@ -15,6 +15,8 @@ const css = fs.readFileSync(path.join(rendererDir, 'styles.css'), 'utf8')
   + fs.readFileSync(path.join(rendererDir, 'features/campus-data/view.css'), 'utf8')
   + fs.readFileSync(path.join(rendererDir, 'features/service-workspace/view.css'), 'utf8');
 const appJs = fs.readFileSync(path.join(rendererDir, 'app.js'), 'utf8');
+const controlStateJs = fs.readFileSync(path.join(rendererDir, 'features/control-state/index.mjs'), 'utf8');
+const controlStateViewJs = fs.readFileSync(path.join(rendererDir, 'features/control-state/view.mjs'), 'utf8');
 const resourceActionsJs = fs.readFileSync(path.join(rendererDir, 'features/resource-actions/index.mjs'), 'utf8');
 const shellNavigationJs = fs.readFileSync(path.join(rendererDir, 'features/shell-navigation/index.mjs'), 'utf8');
 const connectionOverviewJs = fs.readFileSync(
@@ -41,7 +43,7 @@ test('login fields keep native keyboard and password-manager semantics', () => {
   assert.doesNotMatch(html, /id="lgPass"[^>]*(?:disabled|readonly)/);
   assert.match(css, /\.inp\s*\{[^}]*-webkit-user-select:\s*text/);
   assert.equal(scriptIndex('../lib/browser/auth/login-flow.js'), -1);
-  assert.match(appJs, /accountFeature\?\.renderStatus\(s\)/);
+  assert.match(appJs, /accountFeature\?\.renderStatus\(snapshot\)/);
   assert.match(accountJs, /import \{ evaluateLoginProgress \} from '\.\/model\.mjs'/);
   assert.match(appJs, /controlBoard\.render/u);
   assert.match(appJs, /rendererFeatures\.mount\('resource-actions'/u);
@@ -118,26 +120,28 @@ test('Connection keeps student essentials visible and progressively discloses ne
 
 test('connection detail rendering belongs to the existing owner while App retains orchestration', () => {
   assert.match(appJs, /rendererFeatures\.mount\('connection-overview'/u);
-  assert.match(appJs, /connectionOverviewFeature\?\.renderStatus\(s, t\)/u);
-  assert.match(appJs, /connectionOverviewFeature\?\.renderTelemetry\(tele, t\)/u);
+  assert.match(appJs, /connectionOverviewFeature\?\.renderStatus\(snapshot, translate\)/u);
+  assert.match(appJs, /connectionOverviewFeature\?\.renderTelemetry\(telemetry, translate\)/u);
   assert.doesNotMatch(appJs, /\b(?:connectedAt|durTimer|fmtDur|startDur|stopDur|dnsModeLabel)\b/u,
     'duration state, ticker and DNS display formatting have one Renderer owner');
   assert.doesNotMatch(appJs, /\$\('(stDur|stDns|stPing|stConn|appList|appsCard|statGrid|latencyMetric|latencyHint)'\)/u,
     'connection detail DOM is projected by the existing feature');
-  assert.match(appJs, /if \(typeof s\.locale === 'string'\) applyLocale\(s\.locale\)/u,
-    'effective locale remains app-level orchestration');
+  assert.match(controlStateViewJs, /if \(typeof snapshot\.locale === 'string'\) applyLocale\(snapshot\.locale\)/u,
+    'the control-state owner applies the effective locale before status consumers');
+  assert.match(controlStateJs, /view\.applyLocale\(model\.localeForRead\(read, snapshot\)\)[\s\S]*resources\.publishState/u,
+    'full-state resource projection uses the accepted translator');
   assert.match(accountJs, /listen\(\$\('power'\), 'click'/u,
     'the connection command belongs to the account owner');
   assert.match(connectionOverviewJs, /power\.classList\.toggle\('on', state\.connected\)/u,
     'the control card status is projected by the connection owner');
   assert.match(appJs, /rendererFeatures\.mount\('notifications'/u,
     'notification content and drawer use one registered owner');
-  assert.match(appJs, /notificationsFeature\.renderStatus\(s\)/u);
+  assert.match(appJs, /notificationsFeature\?\.renderStatus\(snapshot\)/u);
   assert.doesNotMatch(appJs, /window\.(?:notificationView|notificationDrawer)/u);
-  assert.match(appJs, /accountFeature\?\.renderStatus\(s\)/u,
+  assert.match(appJs, /accountFeature\?\.renderStatus\(snapshot\)/u,
     'App routes status to the account owner');
   assert.match(shellNavigationJs, /document\.querySelectorAll\('\.nav'\)\.forEach/u,
-    'navigation remains in App');
+    'navigation stays in its registered shell owner');
 });
 
 test('Campus Workspace exposes plain-language actions without a nested surface shell', () => {
@@ -374,7 +378,8 @@ test('update feedback owns a stable download control and text-only status', () =
   assert.match(appJs, /rendererFeatures\.mount\('update-notices'/u);
   assert.match(shellNavigationJs, /if \(page === 'settings'\) checkUpdate\(\)/u);
   assert.match(appJs, /checkUpdate: \(\) => updateNoticesFeature\.runCheck\(false\)/u);
-  assert.match(appJs, /updateNoticesFeature\.renderResult\(s\.update\)/u);
+  assert.match(appJs, /onUpdate: result => updateNoticesFeature\.renderResult\(result\)/u);
+  assert.match(controlStateViewJs, /if \(snapshot\.update\) onUpdate\(snapshot\.update\)/u);
   assert.match(html, /id="updateHint"[^>]*role="status"[^>]*aria-live="polite"/u);
   assert.match(html, /<span id="updateMessage"><\/span>/u);
   assert.match(html, /<button id="updateDownload"[^>]*type="button"[^>]*hidden/u);

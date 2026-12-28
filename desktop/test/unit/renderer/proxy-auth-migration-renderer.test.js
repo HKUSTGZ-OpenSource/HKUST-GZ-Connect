@@ -29,7 +29,8 @@ function fixture(initialSettings, save, { elements = new Map(), isTowerBusy = ()
     document: { getElementById: (id) => elements.get(id) },
     translate: (key) => key,
     getSettings: () => settings,
-    setSettings: (next) => { settings = next; },
+    captureSettings: intent => intent, isSettingsCurrent: () => true,
+    publishSettings: (intent, result) => { settings = result.settings || { ...settings, ...intent }; return true; },
     isTowerBusy,
     flash: (...args) => flashes.push(args),
   });

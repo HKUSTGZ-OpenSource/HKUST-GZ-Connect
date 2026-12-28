@@ -62,6 +62,8 @@ function fixture(overrides = {}) {
     translate: key => key,
     getSettings: () => currentSettings,
     setSettings: value => { currentSettings = value; calls.push('settings'); },
+    captureSettings: intent => intent, isSettingsCurrent: () => true,
+    publishSettings: (intent, result) => { currentSettings = result.settings || { ...currentSettings, ...intent }; calls.push('settings'); return true; },
     refreshState: async () => { calls.push('refresh'); },
     getProxyAuth: () => proxyAuth,
     timers: {

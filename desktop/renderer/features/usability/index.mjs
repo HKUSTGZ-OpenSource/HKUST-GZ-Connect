@@ -1,8 +1,8 @@
 const PAGE_SHORTCUTS = Object.freeze({ 1: 'connect', 2: 'browser', 3: 'tower', 4: 'settings' });
 
-export function create({ document, platform = '', translate, openPage, clearResourceFilter,
+export function create({ document, platform = '', translate, openPage, isSearching, clearSearch, isOrganizing, cancelOrganize,
   openResourceManager, openCampusWorkspace, timers } = {}) {
-  if ([document?.getElementById, document?.querySelector, translate, openPage, clearResourceFilter,
+  if ([document?.getElementById, document?.querySelector, translate, openPage, isSearching, clearSearch, isOrganizing, cancelOrganize,
     openResourceManager, openCampusWorkspace, timers?.setTimeout, timers?.clearTimeout]
     .some(fn => typeof fn !== 'function')) {
     throw new TypeError('Usability controller capabilities are incomplete');
@@ -74,6 +74,12 @@ export function create({ document, platform = '', translate, openPage, clearReso
     } catch {
       if (live()) toast(translate('quick.browserOpenFailed'), 'error');
     }
+  }
+
+  function clearResourceFilter() {
+    if (!live()) return;
+    if (isSearching()) clearSearch();
+    else if (isOrganizing()) cancelOrganize();
   }
 
   function onKeyDown(event) {

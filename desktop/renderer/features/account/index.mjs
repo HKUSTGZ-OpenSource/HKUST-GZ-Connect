@@ -161,6 +161,10 @@ export function create({
       if (!disposed && powerRequest === request) toast(error?.message || t('login.connectFailed'), 'error');
     } finally { if (powerRequest === request) powerRequest = null; }
   }
+  function reconnect() {
+    if (!started || disposed || getConnectionState().connected) return;
+    return toggleConnection();
+  }
   function start() {
     if (started || disposed) return false;
     started = true;
@@ -190,5 +194,5 @@ export function create({
     if (errors.length) throw new AggregateError(errors, 'account feature cleanup failed');
     return true;
   }
-  return Object.freeze({ start, dispose, renderStatus });
+  return Object.freeze({ start, dispose, renderStatus, reconnect });
 }

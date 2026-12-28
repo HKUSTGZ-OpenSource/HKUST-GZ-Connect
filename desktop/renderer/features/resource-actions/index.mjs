@@ -81,6 +81,15 @@ export function create({ document, api, translate, escapeHtml, renderBoard, rend
     serviceDesk = snapshot.serviceDesk || null;
     published = true; publicationRevision++; render();
   }
+  function publishState(snapshot, request, current) {
+    if (!active() || !request || typeof current !== 'function' || !current() || !snapshot ||
+        !Array.isArray(snapshot.campusResources) || !Array.isArray(snapshot.resourceGroups)) return false;
+    if ((request.context === token && (request.publication === publicationRevision || !matchesContext(snapshot))) ||
+        (!published && matchesContext(snapshot))) {
+      publishSnapshot(snapshot); return active() && current();
+    }
+    return publishRead(snapshot, request, current);
+  }
   function setResources(value) {
     if (!active() || !Array.isArray(value)) return;
     resources = value; publicationRevision++; render();
@@ -208,7 +217,7 @@ export function create({ document, api, translate, escapeHtml, renderBoard, rend
     if (errors.length) throw new AggregateError(errors, 'resource action cleanup failed');
     return true;
   }
-  return Object.freeze({ start, dispose, context, capturePublication, publishResult, publishRead, updateContext, publishSnapshot, render,
+  return Object.freeze({ start, dispose, context, capturePublication, publishResult, publishRead, updateContext, publishSnapshot, publishState, render,
     getResources: () => resources, getGroups: () => groups, getServiceDesk: () => portalServiceDesk || serviceDesk,
     setResources, setGroups, publishCatalog, openCampus, openDeepLink, focusFavorite });
 }

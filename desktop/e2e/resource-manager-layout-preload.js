@@ -282,7 +282,12 @@ contextBridge.exposeInMainWorld('api', {
     return { ok: true, pins: certificatePins.map(pin => ({ ...pin })) };
   },
   fixtureRequestCounts: () => ({ ...counts }),
-  getState: async () => { counts.state++; return state; },
+  getState: async () => {
+    counts.state++;
+    const snapshot = JSON.parse(JSON.stringify(state));
+    await websiteRequest('state');
+    return snapshot;
+  },
   getLoginAccount: async () => null,
   getNetworkEnvironment: async () => { counts.network++; return state.networkEnvironment; },
   getCampusData: async () => { counts.campus++; return campusDataSnapshot(); },
@@ -293,6 +298,8 @@ contextBridge.exposeInMainWorld('api', {
       counts.loginSaves++;
       return await websiteRequest('sign-in') || { ok: true };
     }
+    const failure = await websiteRequest('settings');
+    if (failure) return failure;
     state.settings = { ...state.settings, ...(patch || {}) };
     if (Object.hasOwn(patch || {}, 'language')) {
       state.locale = ['zh','en'].includes(patch.language) ? patch.language : fixtureLocale;
@@ -541,7 +548,7 @@ contextBridge.exposeInMainWorld('api', {
   cancelCustomGateway: async () => false,
   deleteSchoolProfile: async () => ({ ok: false, error: 'not available in fixture' }),
   switchSchoolProfile: async () => ({ ok: false, error: 'not available in fixture' }),
-  onStatus: (callback) => { statusListeners.add(callback); },
+  onStatus: (callback) => { statusListeners.add(callback); return () => statusListeners.delete(callback); },
   fixtureLocaleEvents: () => localeEvents,
   fixtureEmitStatus: (patch) => {
     Object.assign(state, patch);
@@ -552,6 +559,7 @@ contextBridge.exposeInMainWorld('api', {
   onNetworkEnvironment: listener => { environmentListeners.add(listener); return () => environmentListeners.delete(listener); },
   fixtureEmitTelemetry: snapshot => {
     for (const callback of telemetryListeners) callback(snapshot);
+    return telemetryListeners.size;
   },
   fixtureEmitEnvironment: () => {
     for (const callback of environmentListeners) callback(state.networkEnvironment);

@@ -1,9 +1,9 @@
-function create({ document: doc, api, translate, getSettings, setSettings, refreshState,
+function create({ document: doc, api, translate, getSettings, captureSettings, isSettingsCurrent, publishSettings, refreshState,
   getProxyAuth, timers } = {}) {
   if (!doc || typeof doc.getElementById !== 'function' ||
       typeof doc.querySelectorAll !== 'function' ||
       typeof api?.save !== 'function' || typeof api?.copy !== 'function' ||
-      [translate, getSettings, setSettings, refreshState, getProxyAuth,
+      [translate, getSettings, captureSettings, isSettingsCurrent, publishSettings, refreshState, getProxyAuth,
         timers?.setTimeout, timers?.clearTimeout].some(value => typeof value !== 'function')) {
     throw new TypeError('Control Tower dependencies are incomplete');
   }
@@ -21,7 +21,7 @@ function create({ document: doc, api, translate, getSettings, setSettings, refre
   let started = false;
   let disposed = false;
   let dirty = false;
-  let saving = false;
+  let saving = false, operation = null, contextRevision = 0;
   let flashTimer = null;
   const copyTimers = new Set();
   const unlisten = [];
@@ -41,7 +41,7 @@ function create({ document: doc, api, translate, getSettings, setSettings, refre
   function render(settings = {}, { preserve = false } = {}) {
     if (disposed) return false;
     $('socksEndpoint').textContent = '127.0.0.1:' + (Number(settings.port) || 1080);
-    if (!preserve || !dirty) {
+    if (!saving && (!preserve || !dirty)) {
       $('towerPort').value = settings.port || 1080;
       $('strictProxyAuth').checked = settings.strictProxyAuth === true;
       $('autoReconnect').checked = settings.autoReconnect !== false;
@@ -86,43 +86,51 @@ function create({ document: doc, api, translate, getSettings, setSettings, refre
       return { ok: false };
     }
 
+    const patch = {
+      port,
+      strictProxyAuth: $('strictProxyAuth').checked,
+      autoReconnect: $('autoReconnect').checked,
+      maxAttempts,
+      startAtLogin: $('startAtLogin').checked,
+      autoConnect: $('autoConnect').checked,
+    };
+    const request = { ticket:captureSettings({ ...patch, proxyAuthMigrationPending:false }) };
+    if (!request.ticket) return { ok:false, stale:true };
+    operation = request;
+    const current = () => !disposed && operation === request && isSettingsCurrent(request.ticket);
     saving = true;
     $('towerSave').disabled = true;
     $('strictProxyAuth').disabled = true;
     try {
-      const result = await api.save({
-        port,
-        strictProxyAuth: $('strictProxyAuth').checked,
-        autoReconnect: $('autoReconnect').checked,
-        maxAttempts,
-        startAtLogin: $('startAtLogin').checked,
-        autoConnect: $('autoConnect').checked,
-      });
-      if (disposed) return { ok: false, stale: true };
+      const result = await api.save(patch);
+      if (!current()) return { ok: false, stale: true };
       if (!result?.ok) {
         flash(result?.error || translate('tower.saveFailed'), true);
         return result || { ok: false };
       }
-      setSettings(result.settings || getSettings());
+      if (!publishSettings(request.ticket, result)) return { ok:false, stale:true };
       setDirty(false);
-      await refreshState();
-      return disposed ? { ok: false, stale: true } : result;
+      await refreshState({ isCurrent:current });
+      return current() ? result : { ok: false, stale: true };
     } catch (error) {
-      if (!disposed) flash(error?.message || translate('tower.saveFailed'), true);
+      if (current()) flash(error?.message || translate('tower.saveFailed'), true);
       return { ok: false };
     } finally {
-      saving = false;
-      if (!disposed) {
-        $('towerSave').disabled = false;
-        $('strictProxyAuth').disabled = false;
-        getProxyAuth()?.render();
+      if (operation === request) {
+        operation = null; saving = false;
+        if (!disposed) {
+          $('towerSave').disabled = false;
+          $('strictProxyAuth').disabled = false;
+          getProxyAuth()?.render();
+        }
       }
     }
   }
 
   async function apply() {
+    const revision = contextRevision;
     const result = await save();
-    if (disposed || !result?.ok) return result;
+    if (disposed || contextRevision !== revision || !result?.ok) return result;
     const reconnectWarning = result.outcome === 'saved_reconnect_failed'
       ? `${translate('tower.saved')} · ${result.warning || ''}`.replace(/\s*·\s*$/u, '')
       : null;
@@ -134,22 +142,23 @@ function create({ document: doc, api, translate, getSettings, setSettings, refre
 
   async function copySocks(button) {
     if (disposed) return;
+    const revision = contextRevision;
     try {
       if (button.dataset.copy !== 'socks') throw new Error(translate('tower.copyFailed'));
       const text = '127.0.0.1:' + (Number(getSettings().port) || 1080);
       await api.copy(text);
-      if (disposed) return;
+      if (disposed || revision !== contextRevision) return;
       button.textContent = translate('tower.copied');
       button.classList.add('done');
       const timer = timers.setTimeout(() => {
         copyTimers.delete(timer);
-        if (disposed) return;
+        if (disposed || revision !== contextRevision) return;
         button.textContent = translate('tower.copy');
         button.classList.remove('done');
       }, 1200);
       copyTimers.add(timer);
     } catch (error) {
-      flash(error?.message || translate('tower.copyFailed'), true);
+      if (!disposed && revision === contextRevision) flash(error?.message || translate('tower.copyFailed'), true);
     }
   }
 
@@ -165,9 +174,25 @@ function create({ document: doc, api, translate, getSettings, setSettings, refre
     return true;
   }
 
+  function resetContext() {
+    if (disposed) return false;
+    contextRevision++; operation = null; saving = false; dirty = false;
+    const errors = [], attempt = callback => { try { callback(); } catch (error) { errors.push(error); } };
+    if (flashTimer !== null) attempt(() => timers.clearTimeout(flashTimer));
+    flashTimer = null;
+    for (const timer of copyTimers) attempt(() => timers.clearTimeout(timer));
+    copyTimers.clear();
+    $('towerSave').disabled = false; $('strictProxyAuth').disabled = false;
+    $('towerSaved').textContent = ''; $('towerSaved').classList.remove('error'); $('towerActions').hidden = true;
+    for (const button of copyButtons) { button.textContent = translate('tower.copy'); button.classList.remove('done'); }
+    render(getSettings());
+    if (errors.length) throw new AggregateError(errors, 'Control Tower context cleanup failed');
+    return true;
+  }
+
   function dispose() {
     if (disposed) return false;
-    disposed = true;
+    disposed = true; contextRevision++; operation = null; saving = false;
     started = false;
     const errors = [];
     const attempt = operation => { try { operation(); } catch (error) { errors.push(error); } };
@@ -181,7 +206,7 @@ function create({ document: doc, api, translate, getSettings, setSettings, refre
   }
 
   return Object.freeze({ apply, dispose, flash, isDirty: () => dirty,
-    isSaving: () => saving, render, start });
+    isSaving: () => saving, render, resetContext, start });
 }
 
 export { create };

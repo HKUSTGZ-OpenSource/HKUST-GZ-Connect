@@ -4,20 +4,36 @@ import { createRendererFeatures } from './features/feature-host/index.mjs';
 const rendererFeatures = createRendererFeatures({ target: window });
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-// Active UI language. Chinese until get-state reports the real system locale.
-let t = i18n.createT('zh', window.navigator?.platform || '');
-let appliedLocale = null;
-let st = {
-  connected: false,
-  connecting: false,
-  clientIp: null,
-  dnsMode: 'unknown',
-  lastError: null,
-};
-let settings = {};
 let usabilityFeature = null, serviceWorkspace = null, groupDialogFeature = null, favoriteDialogFeature = null, campusDataFeature = null;
 let proxyAuthFeature = null, browserNewTabSettings = null, addWebsiteFeature = null, connectionOverviewFeature = null;
-let controlTowerFeature = null, accountFeature = null;
+let controlTowerFeature = null, accountFeature = null, resourceActions = null, notificationsFeature = null;
+const controlState = rendererFeatures.mount('control-state', {
+  document, target: window, platform: window.navigator?.platform || '',
+  api: {
+    getState: () => window.api.getState(), save: patch => window.api.save(patch), openLog: () => window.api.openLog(),
+    onStatus: callback => window.api.onStatus(callback), onTelemetry: callback => window.api.onTelemetry(callback),
+  },
+  resources: {
+    capturePublication: () => resourceActions.capturePublication(),
+    publishState: (...args) => resourceActions.publishState(...args),
+    updateContext: snapshot => resourceActions?.updateContext(snapshot),
+  },
+  statusConsumers: [snapshot => usabilityFeature?.updateConnection(snapshot),
+    (snapshot, translate) => connectionOverviewFeature?.renderStatus(snapshot, translate),
+    snapshot => notificationsFeature?.renderStatus(snapshot), snapshot => accountFeature?.renderStatus(snapshot)],
+  telemetryConsumers: [(telemetry, translate) => connectionOverviewFeature?.renderTelemetry(telemetry, translate)],
+  settingsConsumers: [(settings, options) => controlTowerFeature?.render(settings, options),
+    settings => browserNewTabSettings?.render(settings)],
+  retireSettings: [() => proxyAuthFeature?.resetContext(), () => controlTowerFeature?.resetContext(),
+    () => browserNewTabSettings?.resetContext()],
+  dispatchLocale: () => document.dispatchEvent(new window.Event('app-locale-changed')),
+  dispatchState: detail => document.dispatchEvent(new window.CustomEvent('app-state-refreshed', { detail })),
+  onUpdate: result => updateNoticesFeature.renderResult(result),
+  refreshEnvironment: loggedIn => connectionOverviewFeature?.refreshEnvironment(loggedIn),
+  reportError: message => usabilityFeature?.toast(message, 'error'),
+});
+const t = controlState.translate;
+const refreshState = controlState.refreshState, show = controlState.showView;
 const controlBoard = rendererFeatures.mount('card-board', {
   window, document,
   layout: {
@@ -30,7 +46,7 @@ const controlBoard = rendererFeatures.mount('card-board', {
   onRenameCard: ({ card }) => { if (card?.id) groupDialogFeature.open({ id: card.id, name: card.name }); },
   toast: (message, tone) => usabilityFeature?.toast(message, tone),
 });
-const resourceActions = rendererFeatures.mount('resource-actions', {
+resourceActions = rendererFeatures.mount('resource-actions', {
   document, translate: (key, vars) => t(key, vars), escapeHtml: esc,
   api: {
     openResource: id => window.api.openResource(id),
@@ -53,13 +69,13 @@ const updateNoticesFeature = rendererFeatures.mount('update-notices', {
   checkUpdate: (manual) => window.api.checkUpdate(manual),
   openExternal: (url) => window.api.openExternal(url),
 });
-const notificationsFeature = rendererFeatures.mount('notifications', {
+notificationsFeature = rendererFeatures.mount('notifications', {
   document,
   background: document.querySelectorAll('#dash > .sidebar, #dash > .content'),
   translate: (key, vars) => t(key, vars),
   getLogs: () => window.api.getLogs(),
   openPage: setPage,
-  reconnect: () => (!st.connected && !st.connecting ? window.api.connect() : null),
+  reconnect: () => accountFeature?.reconnect(),
   matchMedia: (query) => window.matchMedia(query),
   timers: {
     setTimeout: (callback, delay) => window.setTimeout(callback, delay),
@@ -88,96 +104,21 @@ const shellNavigation = rendererFeatures.mount('shell-navigation', {
   document, target: window, translate: (key, vars) => t(key, vars),
   onOpenSettings: callback => window.api.onOpenSettings?.(callback),
   showDashboard: () => show('dash'), refreshState,
-  renderResources, ensureCampusData: () => campusDataFeature?.ensureLoaded(),
+  renderResources: () => resourceActions.render(), ensureCampusData: () => campusDataFeature?.ensureLoaded(),
   checkUpdate: () => updateNoticesFeature.runCheck(false),
-  refreshEnvironment: () => connectionOverviewFeature?.refreshEnvironment(st.loggedIn === true),
+  refreshEnvironment: () => connectionOverviewFeature?.refreshEnvironment(controlState.getConnectionState().loggedIn === true),
 });
 
-function show(view) { $('login').hidden = view !== 'login'; $('dash').hidden = view !== 'dash'; }
-
-function applyLocale(rawLocale) {
-  const locale = i18n.resolveLocale(rawLocale);
-  if (locale === appliedLocale) return;
-  t = i18n.createT(locale, window.navigator?.platform || '');
-  document.documentElement.lang = locale === 'zh' ? 'zh-CN' : 'en';
-  i18n.applyStatic(t, document);
-  appliedLocale = locale;
-  document.dispatchEvent(new Event('app-locale-changed'));
-}
 function setPage(page) { return shellNavigation.openPage(page); }
+const openCampus = resourceActions.openCampus, openDeepLink = resourceActions.openDeepLink;
 
-function renderConnect(s) {
-  // Status pushes carry the effective locale so a language switch re-renders
-  // live; locally constructed state has no locale and keeps the current one.
-  if (typeof s.locale === 'string') applyLocale(s.locale);
-  resourceActions.updateContext(s);
-  st = { ...st, ...s };
-  usabilityFeature?.updateConnection(s);
-  connectionOverviewFeature?.renderStatus(s, t);
-  $('settingsNotice').hidden = !s.notice;
-  $('settingsNotice').textContent = s.notice || '';
-  notificationsFeature.renderStatus(s);
-  accountFeature?.renderStatus(s);
-}
-
-function renderTelemetry(tele) {
-  connectionOverviewFeature?.renderTelemetry(tele, t);
-}
-
-function renderResources() { resourceActions.render(); }
-function openCampus(selected) { return resourceActions.openCampus(selected); }
-function openDeepLink(resourceId, fallbackUrl) { return resourceActions.openDeepLink(resourceId, fallbackUrl); }
-
-async function refreshState({ preserveTower = false, isCurrent = () => true } = {}) {
-  const s = await window.api.getState();
-  if (!isCurrent(s)) return;
-  applyLocale(s.locale);
-  document.dispatchEvent(new CustomEvent('app-state-refreshed', { detail: { schoolProfile: s.schoolProfile, loggedIn: s.loggedIn } }));
-  settings = s.settings || {};
-  resourceActions.publishSnapshot(s);
-  renderConnect(s);
-  controlTowerFeature?.render(settings, { preserve: preserveTower });
-  $('acct').textContent = settings.username || '—';
-  $('ver').textContent = s.version ? `v${s.version}` : '—';
-  if (s.update) updateNoticesFeature.renderResult(s.update);
-  $('closeAction').value = ['ask', 'minimize', 'quit'].includes(settings.closeAction) ? settings.closeAction : 'ask';
-  $('language').value = ['auto', 'zh', 'en'].includes(settings.language) ? settings.language : 'auto';
-  browserNewTabSettings?.render(settings);
-  if (document.querySelector('.page.active')?.dataset.page === 'connect') connectionOverviewFeature?.refreshEnvironment(s.loggedIn === true);
-  return s;
-}
-
-$('closeAction').addEventListener('change', async () => {
-  await window.api.save({ closeAction: $('closeAction').value });
-  settings.closeAction = $('closeAction').value;
-});
-$('language').addEventListener('change', async () => {
-  await window.api.save({ language: $('language').value });
-  settings.language = $('language').value;
-  // get-state returns the effective locale, so this repaints in the new
-  // language even for 'auto'; main also pushes it via the status channel.
-  await refreshState();
-});
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) refreshState({ preserveTower: true }).then(() => connectionOverviewFeature?.refreshEnvironment(st.loggedIn === true));
-});
-
-
-$('openLog2').addEventListener('click', () => window.api.openLog());
-
-// settings
-$('openLogLink').addEventListener('click', (e) => { e.preventDefault(); window.api.openLog(); });
-window.api.onStatus((s) => {
-  renderConnect(s);
-  if (s.update) updateNoticesFeature.renderResult(s.update);
-});
-window.api.onTelemetry(renderTelemetry);
 proxyAuthFeature = rendererFeatures.mount('proxy-auth-migration', {
   api: { save: (patch) => window.api.save(patch) },
   document,
   translate: (key, vars) => t(key, vars),
-  getSettings: () => settings,
-  setSettings: (next) => { settings = next; },
+  getSettings: controlState.getSettings,
+  captureSettings: controlState.captureSettings, isSettingsCurrent: controlState.isSettingsCurrent,
+  publishSettings: controlState.publishSettings,
   isTowerBusy: () => controlTowerFeature?.isSaving() === true,
   flash: (message, isError) => controlTowerFeature?.flash(message, isError),
 });
@@ -185,9 +126,10 @@ controlTowerFeature = rendererFeatures.mount('control-tower', {
   document,
   api: window.api,
   translate: (key, vars) => t(key, vars),
-  getSettings: () => settings,
-  setSettings: (next) => { settings = next; },
-  refreshState: () => refreshState(),
+  getSettings: controlState.getSettings,
+  captureSettings: controlState.captureSettings, isSettingsCurrent: controlState.isSettingsCurrent,
+  publishSettings: controlState.publishSettings,
+  refreshState,
   getProxyAuth: () => proxyAuthFeature,
   timers: {
     setTimeout: (callback, delay) => window.setTimeout(callback, delay),
@@ -225,7 +167,9 @@ rendererFeatures.mount('browser-data-settings', {
 });
 browserNewTabSettings = rendererFeatures.mount('browser-new-tab-settings', {
   api: window.api, document, translate: (key) => t(key),
-  getSettings: () => settings, setSettings: (next) => { settings = next; },
+  getSettings: controlState.getSettings,
+  captureSettings: controlState.captureSettings, isSettingsCurrent: controlState.isSettingsCurrent,
+  publishSettings: controlState.publishSettings,
 });
 addWebsiteFeature = rendererFeatures.mount('add-website-dialog', {
   api: {
@@ -301,10 +245,9 @@ usabilityFeature = rendererFeatures.mount('usability', { document, platform: win
   translate: (key) => t(key), openPage: setPage, timers: {
     setTimeout: (callback, delay) => window.setTimeout(callback, delay),
     clearTimeout: (handle) => window.clearTimeout(handle),
-  }, clearResourceFilter: () => {
-  if (serviceWorkspace?.isSearching()) serviceWorkspace.clearSearch();
-  else if (controlBoard.isEditing()) controlBoard.cancelEdit();
-}, openResourceManager: () => { setPage('browser'); serviceWorkspace?.setTab('personal', { focus: false }); controlBoard.toggleEdit(); }, openCampusWorkspace: () => window.api.openCampusBrowser() });
+  }, isSearching: () => serviceWorkspace?.isSearching(), clearSearch: () => serviceWorkspace?.clearSearch(),
+  isOrganizing: () => controlBoard.isEditing(), cancelOrganize: () => controlBoard.cancelEdit(),
+  openResourceManager: () => { setPage('browser'); serviceWorkspace?.setTab('personal', { focus: false }); controlBoard.toggleEdit(); }, openCampusWorkspace: () => window.api.openCampusBrowser() });
 accountFeature = rendererFeatures.mount('account', {
   document, translate: (key, vars) => t(key, vars),
   api: {
@@ -313,7 +256,7 @@ accountFeature = rendererFeatures.mount('account', {
     logout: () => window.api.logout(), getLoginAccount: () => window.api.getLoginAccount(),
   },
   getCredentialProfileId: () => schoolSelectorFeature.credentialProfileId(),
-  getConnectionState: () => st, refreshState, showView: show, openPage: setPage,
+  getConnectionState: controlState.getConnectionState, refreshState, showView: show, openPage: setPage,
   toast: (message, kind) => usabilityFeature?.toast(message, kind),
   flash: (message, error) => controlTowerFeature?.flash(message, error),
 });

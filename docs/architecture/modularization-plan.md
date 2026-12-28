@@ -59,6 +59,13 @@ Primary concurrency hot spots:
 
 ## Wave M1 — Renderer dependency authority
 
+The following PR descriptions are historical extraction receipts. The
+[2026-12-28 final ownership candidate](../engineering/renderer-m1-convergence-2026-12-28.md)
+removes the remaining classic graph and transfers control state, settings publication, shell
+navigation and resource actions to registered owners. Zero legacy exceptions and a short
+bootstrap do not close M1 on their own: exact-commit source checks, independent review, and
+the unchanged real-platform layout/keyboard/package gates must still establish the outcome.
+
 [Connection overview ownership](renderer-connection-overview-owner.md) migrates the
 existing metrics/underlay presentation into the native host with terminal listener,
 timer and asynchronous-result cleanup. It removes one legacy global/script exception

@@ -39,7 +39,8 @@ function fixture({ platform = 'MacIntel', openWorkspace = async () => ({ok:true}
   const options = { document, platform, timers:timing,
     translate:key=>`${locale}:${key}`,
     openPage(page) { pages.push(page); active = page; return nav[page]; },
-    clearResourceFilter() { clearedSearch++; },
+    isSearching: () => true, clearSearch() { clearedSearch++; },
+    isOrganizing: () => false, cancelOrganize() {},
     openResourceManager() { managed++; }, openCampusWorkspace:openWorkspace };
   return { options, document, nodes, nav, timers, cleared, pages, focused,
     state:()=>({clearedSearch,managed}), setModal:value=>{modal=value;}, setLocale:value=>{locale=value;},
@@ -166,4 +167,18 @@ test('the registered usability owner retires on pagehide and partial startup can
   assert.throws(()=>failedHost.mount('usability',partial.options),/synthetic attach failure/u);
   assert.equal(partial.nodes.findCampusService.count('click'),0);
   assert.equal(partial.document.count('keydown'),0);
+});
+
+test('Escape clears the current search before leaving card organization and respects modal retirement', () => {
+  const f=fixture(),effects=[];let searching=true,organizing=true;
+  Object.assign(f.options,{isSearching:()=>searching,isOrganizing:()=>organizing,
+    clearSearch:()=>{effects.push('search');searching=false;},
+    cancelOrganize:()=>{effects.push('organize');organizing=false;}});
+  const owner=create(f.options);owner.start();f.key('2',{metaKey:true});
+  f.key('Escape');assert.deepEqual(effects,['search']);assert.equal(organizing,true);
+  f.setModal(true);f.key('Escape');assert.deepEqual(effects,['search']);
+  f.setModal(false);f.key('Escape');assert.deepEqual(effects,['search','organize']);
+  f.key('Escape');assert.deepEqual(effects,['search','organize']);
+  searching=true;organizing=true;owner.dispose();f.key('Escape');
+  assert.deepEqual(effects,['search','organize']);
 });
