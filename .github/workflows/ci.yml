@@ -183,8 +183,8 @@ jobs:
 
   desktop-electron:
     timeout-minutes: 15
-    # Match the release Electron host. The separate macOS package job still tests Intel.
-    runs-on: macos-15
+    # Keep ordinary checks on Intel; release installer acceptance stays on Apple Silicon.
+    runs-on: macos-15-intel
     defaults:
       run:
         working-directory: desktop
