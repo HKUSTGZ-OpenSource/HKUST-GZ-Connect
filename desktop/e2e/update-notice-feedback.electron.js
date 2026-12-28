@@ -94,7 +94,7 @@ async function exercise({ evaluate, press, locale, detailed = false }) {
       if (predicate(state)) return state;
       await new Promise(resolve => setTimeout(resolve, 20));
     }
-    throw new Error('Update feedback did not settle');
+    throw new Error('Update feedback did not settle: ' + JSON.stringify(await snapshot()));
   };
   const activate = async key => {
     await evaluate(() => {
@@ -214,7 +214,8 @@ async function main() {
   fs.mkdirSync(path.join(root, 'assets'));
   fs.copyFileSync(path.join(__dirname, '..', 'assets', 'logo.svg'), path.join(root, 'assets', 'logo.svg'));
   let window;
-  const deadline = setTimeout(() => { console.error('Update feedback fixture deadline'); app.exit(1); }, 30000);
+  let stage = 'Electron ready';
+  const deadline = setTimeout(() => { console.error('Update feedback fixture deadline: ' + stage); app.exit(1); }, 30000);
   try {
     await app.whenReady();
     window = new BrowserWindow({ width: 1024, height: 576, show: true, webPreferences: {
@@ -228,7 +229,11 @@ async function main() {
     const evaluate = (fn, value) => window.webContents.executeJavaScript('(' + fn.toString() + ')(' + JSON.stringify(value) + ')');
     const press = async key => {
       const keyCode = key === 'Enter' ? 'Return' : key;
+      window.focus(); window.webContents.focus();
       window.webContents.sendInputEvent({ type: 'keyDown', keyCode });
+      if (keyCode === 'Return' || keyCode === 'Space') {
+        window.webContents.sendInputEvent({ type: 'char', keyCode: keyCode === 'Return' ? '\r' : ' ' });
+      }
       window.webContents.sendInputEvent({ type: 'keyUp', keyCode });
       await new Promise(resolve => setTimeout(resolve, 20));
     };
@@ -239,14 +244,20 @@ async function main() {
       { width: 1024, height: 768, zoom: 2, locale: 'en', reduced: true },
       { width: 1440, height: 900, zoom: 1, locale: 'zh', reduced: false },
     ]) {
+      stage = `${spec.locale}/${spec.width}/${spec.zoom}: load renderer`;
       window.setContentSize(spec.width, spec.height);
       window.webContents.setZoomFactor(spec.zoom);
+      // CDP commands can wait for the first navigation; load the inert fixture
+      // before configuring media and starting the feature under test.
+      await window.loadFile(html);
+      stage = `${spec.locale}/${spec.width}/${spec.zoom}: emulated media`;
       await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', {
         features: [{ name: 'prefers-reduced-motion', value: spec.reduced ? 'reduce' : 'no-preference' }],
       });
-      await window.loadFile(html);
       window.show(); window.focus(); window.webContents.focus();
+      stage = `${spec.locale}/${spec.width}/${spec.zoom}: install fixture`;
       await evaluate(installFixture, spec);
+      stage = `${spec.locale}/${spec.width}/${spec.zoom}: exercise`;
       const result = await exercise({ evaluate, press, ...spec });
       assert.ok(Math.abs(result.loading.width - spec.width / spec.zoom) <= 1, 'requested zoom is active');
       assert.equal(result.loading.reducedMotion, spec.reduced);
@@ -262,4 +273,10 @@ async function main() {
 }
 
 module.exports = { installFixture, exercise };
-if (require.main === module) main().catch(error => { console.error(error); require('electron').app.exit(1); });
+// Electron's main-process loader does not always populate require.main. Keep
+// ordinary Node imports side-effect free for the offline browser runner.
+const isElectronEntry = process.type === 'browser' && Boolean(process.versions.electron) &&
+  path.resolve(process.argv[1] || '') === __filename;
+if (require.main === module || isElectronEntry) {
+  main().catch(error => { console.error(error); require('electron').app.exit(1); });
+}
