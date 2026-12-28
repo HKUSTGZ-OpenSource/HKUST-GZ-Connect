@@ -41,4 +41,3 @@ export function normalizedBookmarks(value) {
   }
   return result;
 }
-
