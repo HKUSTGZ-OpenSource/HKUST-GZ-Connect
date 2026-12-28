@@ -55,8 +55,9 @@ export function createSnapshotState({ active }) {
     if (Object.keys(observed).some(key => !Object.hasOwn(ticket.observed, key) &&
         contextRevisions[key] !== (ticket.contextRevisions[key] || 0) + 1)) return false;
     if (snapshot === undefined) return true;
-    if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot) ||
-        !snapshot.settings || typeof snapshot.settings !== 'object' || Array.isArray(snapshot.settings)) return false;
+    if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) return false;
+    const mainFallback = snapshot.settings === null && snapshot.loggedIn === false;
+    if (!mainFallback && (!snapshot.settings || typeof snapshot.settings !== 'object' || Array.isArray(snapshot.settings))) return false;
     const incoming = contextFields(snapshot, true);
     // A first read can establish an unknown context. Fields established by a
     // newer status must match that read; they cannot be relabeled as its own.
@@ -68,7 +69,7 @@ export function createSnapshotState({ active }) {
     if (!readCurrent(ticket, snapshot)) return null;
     const sameContext = Object.entries(observed).every(([key, value]) => contextFields(snapshot, true)[key] === value);
     const changed = adoptContext(snapshot, true);
-    const nextSettings = { ...snapshot.settings };
+    const nextSettings = { ...(snapshot.settings ?? {}) };
     for (const [key, write] of localSettings) if (write.revision > ticket.settingsRevision) nextSettings[key] = write.value;
     settings = nextSettings;
     const newerStatus = {};
