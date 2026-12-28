@@ -16,7 +16,7 @@ const { MyPortalDataRuntime, hkustMyPortalSources, pacDataUrl } = require('./lib
 const { CampusBrowserManager, officialPortalHomeUrl } = require('./lib/browser/session/campus-browser-manager');
 const { createPreReadySchoolProfileController, createSharedPortalCredentialProvider } = require('./lib/profiles/runtime/school-profile-controller');
 const {
-  createTrustedControlRegistrar,
+  createTrustedControlRegistrar, createCardBoardRegistrar,
   createControlStateSnapshot, createCustomProfileDeletionRuntime,
   createExternalIntegrationRuntime,
   createIntegrationTargetSelector,
@@ -469,7 +469,7 @@ updateNotifications = new UpdateNotificationRuntime({
 
 // ---------- IPC ----------
 const CONTROL_RENDERER_FILE = path.join(__dirname, 'renderer', 'index.html'), CAMPUS_WORKSPACE_RENDERER_FILE = path.join(__dirname, 'renderer', 'campus-workspace.html');
-const cardBoard = require('./lib/app/card-board-main-runtime').createCardBoardMainRuntime({ favoritesFile: RESOURCE_FAVORITES, platform: process.platform, ipcMain, allowedFiles: [CONTROL_RENDERER_FILE, CAMPUS_WORKSPACE_RENDERER_FILE], getResources: safeCampusResourceLibrary, getGroups: () => resourceLibraryRuntime.listGroups(), runTransaction: runActiveContextTransaction, onChanged: (document) => { desktopShell?.send('card-board-layout-changed', document); campusBrowserManager?.browser?.refreshCardBoardLayout(document); } });
+const cardBoard = require('./lib/app/card-board-main-runtime').createCardBoardMainRuntime({ favoritesFile: RESOURCE_FAVORITES, platform: process.platform, register: createCardBoardRegistrar({ ipcMain, allowedFiles: [CONTROL_RENDERER_FILE, CAMPUS_WORKSPACE_RENDERER_FILE] }), getResources: safeCampusResourceLibrary, getGroups: () => resourceLibraryRuntime.listGroups(), runTransaction: runActiveContextTransaction, onChanged: (document) => { desktopShell?.send('card-board-layout-changed', document); campusBrowserManager?.browser?.refreshCardBoardLayout(document); } });
 const trustedHandle = createTrustedControlRegistrar({
   ipcMain,
   getWebContents: () => desktopShell?.webContents || null,

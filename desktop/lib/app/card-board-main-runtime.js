@@ -2,7 +2,6 @@
 
 const path = require('node:path');
 const { CardBoardRuntime, CardBoardStore } = require('../card-board/runtime/card-board-runtime');
-const { assertTrustedIpcSender } = require('../ipc/ipc-guard');
 
 const OFFICIAL_CATEGORY_ORDER = Object.freeze([
   'gateway', 'courses', 'research', 'labs', 'student-finance', 'expenses',
@@ -15,8 +14,7 @@ const CONNECT_WIDGET_IDS = Object.freeze([
 function createCardBoardMainRuntime({
   favoritesFile,
   platform,
-  ipcMain,
-  allowedFiles,
+  register,
   getResources,
   getGroups,
   runTransaction,
@@ -24,9 +22,7 @@ function createCardBoardMainRuntime({
 } = {}) {
   if (typeof favoritesFile !== 'string' || !path.isAbsolute(favoritesFile) ||
       !['darwin', 'linux', 'win32'].includes(platform) ||
-      !ipcMain || typeof ipcMain.handle !== 'function' ||
-      !Array.isArray(allowedFiles) || !allowedFiles.length ||
-      [getResources, getGroups, runTransaction, onChanged].some((value) => typeof value !== 'function')) {
+      [register, getResources, getGroups, runTransaction, onChanged].some((value) => typeof value !== 'function')) {
     throw new TypeError('card board Main runtime dependencies are incomplete');
   }
   const store = new CardBoardStore({
@@ -70,12 +66,7 @@ function createCardBoardMainRuntime({
   });
 
   return Object.freeze({
-    register(channel, handler) {
-      ipcMain.handle(channel, (event, ...args) => {
-        assertTrustedIpcSender(event, { allowedFiles });
-        return handler(event, ...args);
-      });
-    },
+    register,
     getLayout: () => runtime.snapshot(authority()),
     commitLayout: (request) => mutate(request, false),
     resetLayout: (request) => mutate(request, true),

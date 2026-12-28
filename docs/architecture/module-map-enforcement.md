@@ -1,6 +1,6 @@
 # Module map coverage contract
 
-- Status: Path-coverage contract plus static-JS edge ratchet for M5; full dependency enforcement remains incomplete
+- Status: Path coverage and zero-exception static-JS boundary for M5; dynamic/Rust enforcement remains incomplete
 - Owner: architecture and repository maintainers
 - Last verified: 2026-12-28 (Android ownership and M5 domain boundaries)
 - Applies to: `module-map.yml` schema 2, `desktop/scripts/module-map-coverage.js`,
@@ -239,6 +239,28 @@ expectations. An export-surface negative test requires the class-only API. No fi
 runtime import or Main budget is added. Entry removal and private-log rejection retire the single
 Diagnostics exception, reducing inventory and cap from 2 to 1.
 
+## App and IPC registration
+
+Card Board's trusted registration belongs to the existing IPC feature owner. Main creates its
+three-channel registrar through the public Control IPC suite and injects that function into App
+composition. The same `assertTrustedIpcSender` still checks the exact Control and Campus Workspace
+renderer files before any handler runs. The registrar captures a copy of that file authority and
+accepts only `get-card-board-layout`, `commit-card-board-layout` and `reset-card-board-layout`.
+It adds no Preload method, generic Renderer bridge or App-to-IPC dependency direction.
+
+App requires the injected registrar and retains resource authority, store construction and
+transaction composition. It no longer imports the private IPC guard or implements registration.
+Tests cover both trusted windows, remote/wrong-file/missing senders, handler non-invocation after
+rejection, unexpected channels, captured authority and missing registration injection. Layout
+revision and request validation remain in the existing IPC handlers.
+
+The final static-JS exception retires. Both the exact exception list and its hard cap are zero;
+every currently resolved production edge is allowed and uses a public target entrypoint. The
+negative graph still rejects App importing either the public Control suite or the private guard,
+and a nonempty grandfathered exception list is invalid. Main retains 660 lines, 20 direct / 35
+effective / 169 transitive dependencies with no raised budget. Dynamic JavaScript and Rust must
+still be closed before `dependencyEnforcement` can change from `inventory-only`.
+
 ## Main zero-exception contract
 
 Main direct imports have a separate zero-private/undeclared-exception rule. The architecture
@@ -304,7 +326,7 @@ dependency enforcement on.
 
 `dependencyEnforcement: inventory-only` is an explicit schema field. The path-coverage checker
 validates referenced module IDs, while the separate architecture ratchet rejects new resolved
-static-JS violations and records 1 legacy exception. The Browser route-command change retired
+static-JS violations with an empty legacy list and a zero exception cap. The Browser route-command change retired
 one private rule-store edge through the Session entrypoint, reducing the cap from 90 to 89.
 Moving two Persistence consumers off a private profile schema reduced it to 87; the Platform
 public-operation change above retires another 26 without adding a public path or allowed direction.
@@ -319,6 +341,7 @@ active-context storage implementation files.
 The existing Integration Center entrypoint retires two private schema/context imports.
 The bounded Browser resource-editing entrypoint retires its sole remaining private edge.
 The class-only diagnostic enumeration service retires one further private edge.
+IPC-owned Card Board registration retires the final App exception; no grandfathered edges remain.
 The checker does not resolve computed `require()`/`import()` targets or Rust visibility and cannot
 prove full cross-module enforcement.
 Do not change the field to claim otherwise. The existing Renderer feature checks cover their

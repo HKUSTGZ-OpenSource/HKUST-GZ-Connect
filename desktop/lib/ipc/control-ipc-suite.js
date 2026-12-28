@@ -5,6 +5,7 @@ const { registerCoreControlIpc } = require('./core-control-ipc');
 const { registerSettingsCredentialIpc } = require('./settings-credential-ipc');
 const { createControlStateSnapshot } = require('./control-state-snapshot');
 const { registerTrustedIpcHandlers } = require('./ipc-handlers');
+const { createCardBoardRegistrar } = require('./card-board-ipc');
 const { CustomProfileDeletionRuntime } = require('../profiles/runtime/school-profile-controller');
 const {
   createSchoolProfileOnboardingRuntime,
@@ -25,6 +26,7 @@ function createTrustedControlRegistrar({ ipcMain, getWebContents, allowedFiles }
 }
 
 module.exports = {
+  createCardBoardRegistrar,
   createTrustedControlRegistrar,
   createCustomProfileDeletionRuntime: (options) => new CustomProfileDeletionRuntime(options),
   createControlStateSnapshot,

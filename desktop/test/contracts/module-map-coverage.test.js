@@ -509,6 +509,24 @@ test('Connection uses the public diagnostic enumerator while private log storage
     .filter(edge => edge.includes(' -> desktop/lib/diagnostics/')), []);
 });
 
+test('all production static edges have zero exceptions and App still cannot import IPC', () => {
+  const root = path.resolve(__dirname, '../../..'), desktop = path.join(root, 'desktop');
+  const source = fs.readFileSync(path.join(root, 'docs/architecture/module-map.yml'), 'utf8');
+  const graph = buildDependencyGraph(filesInScope(collectJavaScriptFiles(desktop), desktop, JAVASCRIPT_SCOPE.PRODUCTION));
+  const imports = [...graph].flatMap(([from, targets]) => targets.map(to =>
+    [from, to].map(file => path.relative(root, file).split(path.sep).join('/'))));
+  assert.deepEqual(moduleImportViolations(source, imports), { errors: [], violations: [] });
+  const app = 'desktop/lib/app/card-board-main-runtime.js';
+  const publicIpc = 'desktop/lib/ipc/control-ipc-suite.js';
+  const privateIpc = 'desktop/lib/ipc/ipc-guard.js';
+  assert.deepEqual(moduleImportViolations(source, [[app, publicIpc], [app, privateIpc]]).violations, [
+    `${app} -> ${publicIpc} [undeclared-dependency]`,
+    `${app} -> ${privateIpc} [undeclared-dependency+private-entrypoint]`,
+  ]);
+  const debt = JSON.parse(fs.readFileSync(path.join(desktop, 'scripts/module-edge-debt.json'), 'utf8'));
+  assert.deepEqual(debt.exceptions, []);
+});
+
 test('shared schema owners expose data contracts without granting runtime access', () => {
   const root = path.resolve(__dirname, '../../..'), desktop = path.join(root, 'desktop');
   const source = fs.readFileSync(path.join(root, 'docs/architecture/module-map.yml'), 'utf8');
@@ -644,7 +662,7 @@ test('the actual shared i18n file is public for its three existing consumers, no
   assert.equal(moduleImportViolations(JSON.stringify(map), imports).violations.length, 3,
     'removing the declaration must reveal all old edges rather than silently exempting them');
   const debt = JSON.parse(fs.readFileSync(path.join(root, 'desktop/scripts/module-edge-debt.json'), 'utf8'));
-  assert.equal(debt.exceptions.length, 1);
+  assert.equal(debt.exceptions.length, 0);
   assert.equal(debt.exceptions.includes('desktop/lib/browser/session/campus-browser.js -> desktop/lib/routing/rules/routing-rule-store.js [private-entrypoint]'), false);
   assert.ok(debt.exceptions.every(edge => !edge.includes('platform/i18n/i18n.js')));
 });
@@ -658,14 +676,15 @@ test('static relative template specifiers cannot bypass the import graph', () =>
   ].join('\n')), ['../b/private.js', '../b/index.js', '../b/$special.js']);
 });
 
-test('exact static-edge debt rejects new bypasses and stale exceptions', () => {
+test('zero static-edge debt rejects every bypass and cannot grandfather a legacy exception', () => {
   const old = 'desktop/lib/a/private.js -> desktop/lib/b/private.js [private-entrypoint]';
   const next = 'desktop/lib/a/index.js -> desktop/lib/b/private.js [private-entrypoint]';
-  const debt = { schemaVersion: 1, baseSha: 'a'.repeat(40), exceptions: [old] };
-  assert.deepEqual(moduleEdgeDebtErrors([old], debt), []);
-  assert.deepEqual(moduleEdgeDebtErrors([old, next], debt), [`new module edge bypass: ${next}`]);
-  assert.deepEqual(moduleEdgeDebtErrors([], debt), [`stale module edge debt: ${old}`]);
-  for (const invalid of [null, { ...debt, exceptions: [old, old] },
+  const debt = { schemaVersion: 1, baseSha: 'a'.repeat(40), exceptions: [] };
+  assert.deepEqual(moduleEdgeDebtErrors([], debt), []);
+  assert.deepEqual(moduleEdgeDebtErrors([old], debt), [`new module edge bypass: ${old}`]);
+  assert.deepEqual(moduleEdgeDebtErrors([old, next], debt),
+    [old, next].map(edge => `new module edge bypass: ${edge}`).sort());
+  for (const invalid of [null, { ...debt, exceptions: [old] }, { ...debt, exceptions: [old, old] },
     { ...debt, extra: true }, { ...debt, baseSha: 'short' },
     { ...debt, exceptions: Array.from({ length: 91 }, (_, index) =>
       `desktop/lib/a/${index}.js -> desktop/lib/b/private.js [private-entrypoint]`).sort() }]) {
