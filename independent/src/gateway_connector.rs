@@ -807,7 +807,9 @@ mod tests {
         assert!(connector.peer_allowed(public("8.8.8.8")));
         assert!(!connector.peer_allowed(public("9.9.9.9")));
         connector
-            .apply_to_reqwest_builder(Client::builder())
+            .apply_to_reqwest_builder(Client::builder().use_preconfigured_tls(
+                crate::gateway_tls::client_config(connector.origin(), None).unwrap(),
+            ))
             .build()
             .unwrap();
         let rejected = connector
@@ -835,7 +837,9 @@ mod tests {
             Some("192.0.2.10".parse().unwrap())
         );
         connector
-            .apply_to_reqwest_builder(Client::builder())
+            .apply_to_reqwest_builder(Client::builder().use_preconfigured_tls(
+                crate::gateway_tls::client_config(connector.origin(), None).unwrap(),
+            ))
             .build()
             .unwrap();
         for (interface, address) in [

@@ -1,9 +1,12 @@
 pub use crate::gateway_http::endpoint_url;
+use crate::gateway_tls::client_config_builder;
 use crate::xml::{MAX_XML_BYTES, child_text, direct_child, parse_xml};
 use crate::{Error, Result};
 use reqwest::blocking::{Client, Response};
 use reqwest::header::{ACCEPT, CONTENT_LENGTH, USER_AGENT};
 use reqwest::redirect::Policy;
+use rustls::pki_types::{CertificateDer, pem::PemObject};
+use rustls::{ClientConfig, RootCertStore};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -322,18 +325,34 @@ pub fn parse_modules(data: &[u8]) -> Result<Value> {
     }
 }
 
+fn client_tls_config(ca_pem: Option<&[u8]>) -> Result<ClientConfig> {
+    let mut roots = RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    if let Some(pem) = ca_pem {
+        // A preconfigured rustls client does not consume reqwest's extra roots.
+        // Preserve the existing PEM-bundle semantics in the explicit config.
+        for certificate in CertificateDer::pem_slice_iter(pem) {
+            let certificate =
+                certificate.map_err(|_| Error("invalid CA certificate encoding".into()))?;
+            roots
+                .add(certificate)
+                .map_err(|_| Error("invalid CA certificate".into()))?;
+        }
+    }
+    Ok(client_config_builder()?
+        .with_root_certificates(roots)
+        .with_no_client_auth())
+}
+
 fn client(timeout_seconds: u64, ca_file: Option<&str>) -> Result<Client> {
-    let mut builder = Client::builder()
+    let ca_pem = ca_file
+        .filter(|value| !value.is_empty())
+        .map(fs::read)
+        .transpose()?;
+    Client::builder()
         .timeout(Duration::from_secs(timeout_seconds))
         .redirect(Policy::none())
-        .https_only(true);
-    if let Some(path) = ca_file.filter(|value| !value.is_empty()) {
-        let pem = fs::read(path)?;
-        let certificate = reqwest::Certificate::from_pem(&pem)
-            .map_err(|error| Error(format!("{path}: invalid CA certificate: {error}")))?;
-        builder = builder.add_root_certificate(certificate);
-    }
-    builder
+        .https_only(true)
+        .use_preconfigured_tls(client_tls_config(ca_pem.as_deref())?)
         .build()
         .map_err(|error| Error(format!("cannot build HTTPS client: {error}")))
 }
@@ -714,6 +733,76 @@ mod tests {
     const DISCOVERY: &[u8] = include_bytes!("../tests/fixtures/login_auth.xml");
     const PACKAGES: &[u8] = include_bytes!("../tests/fixtures/ec_pkg.xml");
     const MODULES: &[u8] = include_bytes!("../tests/fixtures/windows_modules.xml");
+
+    #[test]
+    fn explicit_client_retains_custom_ca_bundle_for_https() {
+        use base64::{Engine, engine::general_purpose::STANDARD};
+        use rustls::pki_types::PrivatePkcs8KeyDer;
+        use rustls::{ServerConfig, ServerConnection, StreamOwned};
+        use std::net::TcpListener;
+        use std::sync::Arc;
+
+        let unrelated =
+            rcgen::generate_simple_self_signed(vec!["other.example.test".into()]).unwrap();
+        let identity = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()]).unwrap();
+        let pem = |certificate: &[u8]| {
+            format!(
+                "-----BEGIN CERTIFICATE-----\n{}\n-----END CERTIFICATE-----\n",
+                STANDARD.encode(certificate)
+            )
+        };
+        let bundle = format!("{}{}", pem(unrelated.cert.der()), pem(identity.cert.der()));
+        let client = Client::builder()
+            .no_proxy()
+            .timeout(Duration::from_secs(3))
+            .use_preconfigured_tls(client_tls_config(Some(bundle.as_bytes())).unwrap())
+            .build()
+            .unwrap();
+        let server = ServerConfig::builder_with_provider(crate::gateway_tls::crypto_provider())
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(
+                vec![identity.cert.der().clone()],
+                PrivatePkcs8KeyDer::from(identity.signing_key.serialize_der()).into(),
+            )
+            .unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let serving = std::thread::spawn(move || {
+            let (socket, _) = listener.accept().unwrap();
+            socket
+                .set_read_timeout(Some(Duration::from_secs(3)))
+                .unwrap();
+            socket
+                .set_write_timeout(Some(Duration::from_secs(3)))
+                .unwrap();
+            let mut stream =
+                StreamOwned::new(ServerConnection::new(Arc::new(server)).unwrap(), socket);
+            let mut request = [0_u8; 4096];
+            assert!(stream.read(&mut request).unwrap() > 0);
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+                .unwrap();
+            stream.flush().unwrap();
+        });
+        assert_eq!(
+            client
+                .get(format!("https://{address}/"))
+                .send()
+                .unwrap()
+                .text()
+                .unwrap(),
+            "ok"
+        );
+        serving.join().unwrap();
+        assert!(
+            client_tls_config(Some(
+                b"-----BEGIN CERTIFICATE-----\ninvalid\n-----END CERTIFICATE-----\n"
+            ))
+            .is_err()
+        );
+    }
 
     fn base_snapshot() -> Value {
         json!({

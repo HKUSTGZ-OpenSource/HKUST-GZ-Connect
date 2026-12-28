@@ -9,6 +9,7 @@ on:
   workflow_dispatch: {}
   pull_request:
     paths:
+      - .cargo/**
       - android/**
       - independent/**
       - desktop/assets/profiles/manifest.json
@@ -24,6 +25,7 @@ on:
   push:
     branches: [main]
     paths:
+      - .cargo/**
       - android/**
       - independent/**
       - desktop/assets/profiles/manifest.json

@@ -163,11 +163,7 @@ pub fn probe_public_gateway_with_trust(
             .cookie_store(false)
             .timeout(timeout),
     );
-    let builder = if trust.is_some() {
-        builder.use_preconfigured_tls(client_config(connector.origin(), trust)?)
-    } else {
-        builder
-    };
+    let builder = builder.use_preconfigured_tls(client_config(connector.origin(), trust)?);
     let client = builder
         .build()
         .map_err(|_| probe_error("public Gateway probe client could not be created"))?;

@@ -95,6 +95,18 @@ function assertPackagedNetworkGuide(resources) {
   }
 }
 
+function assertPackagedThirdPartyNotices(resources) {
+  const name = 'THIRD_PARTY_NOTICES.txt';
+  const file = path.join(resources, name);
+  const message = 'packaged TLS provider notices must be an ordinary file matching the source';
+  let stat;
+  try { stat = fs.lstatSync(file); } catch { throw new Error(message); }
+  if (!stat.isFile() || !stat.size || stat.size > 128 * 1024 ||
+      !fs.readFileSync(file).equals(fs.readFileSync(path.join(__dirname, '..', '..', 'independent', name)))) {
+    throw new Error(message);
+  }
+}
+
 function assertPackagedSchoolProfiles(archive, externalEngineDirectory) {
   const manifestData = extractBoundedArchiveFile(
     archive,
@@ -459,6 +471,7 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
 
   const resources = resolveResourcesDirectory(resourcesArgument);
   assertPackagedNetworkGuide(resources);
+  assertPackagedThirdPartyNotices(resources);
   const archive = path.join(resources, 'app.asar');
   if (!fs.existsSync(archive)) throw new Error(`missing packaged application: ${archive}`);
 
@@ -737,6 +750,7 @@ module.exports = {
   assertExactNativeResources,
   assertNoTestOnlyEngineMarker,
   assertPackagedNetworkGuide,
+  assertPackagedThirdPartyNotices,
   assertPackagedSchoolProfile,
   assertPackagedSchoolProfiles,
   assertNoTestOnlyNativeResources,

@@ -5,7 +5,7 @@ import shutil
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-from package_contract import ANDROID, APP, ABIS, BUILD, CATALOG, CREST, PLATFORM, SDK, run, version
+from package_contract import ANDROID, APP, ABIS, BUILD, CATALOG, CREST, NOTICES, PLATFORM, SDK, run, version
 import network_guide
 from verify import verify
 
@@ -14,7 +14,8 @@ def resources(stage, output, code):
     name, _ = version()
     icon = stage / "res/mipmap-nodpi/ic_launcher.png"
     asset = stage / "assets/builtin-resources.json"
-    for source, dest in [(CREST, icon), (CATALOG, asset)]:
+    for source, dest in [(CREST, icon), (CATALOG, asset),
+                         (NOTICES, asset.parent / NOTICES.name)]:
         dest.parent.mkdir(parents=True)
         shutil.copyfile(source, dest)
     (asset.parent / network_guide.NAME).write_bytes(network_guide.document())

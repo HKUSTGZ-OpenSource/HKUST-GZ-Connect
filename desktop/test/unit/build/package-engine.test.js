@@ -392,6 +392,30 @@ test('the network guide is a physical resource, byte-identical to its source on 
   }
 });
 
+test('TLS provider notices are mandatory, exact physical resources on every target', t => {
+  const { assertPackagedThirdPartyNotices } = require('../../../build/verify-package');
+  const manifest = require('../../../package.json');
+  const name = 'THIRD_PARTY_NOTICES.txt';
+  const source = fs.readFileSync(path.resolve(__dirname, '../../../../independent', name));
+  assert(manifest.build.extraResources.some(spec =>
+    spec.from === `../independent/${name}` && spec.to === name));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tls-notices-package-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const relative of ['Campus.app/Contents/Resources', 'win-unpacked/resources', 'linux-unpacked/resources']) {
+    const resources = path.join(root, relative);
+    fs.mkdirSync(resources, { recursive: true });
+    const file = path.join(resources, name);
+    assert.throws(() => assertPackagedThirdPartyNotices(resources), /TLS provider notices/u);
+    fs.writeFileSync(file, source);
+    assert.doesNotThrow(() => assertPackagedThirdPartyNotices(resources));
+    fs.appendFileSync(file, '\nchanged');
+    assert.throws(() => assertPackagedThirdPartyNotices(resources), /TLS provider notices/u);
+    fs.unlinkSync(file);
+    fs.mkdirSync(file);
+    assert.throws(() => assertPackagedThirdPartyNotices(resources), /TLS provider notices/u);
+  }
+});
+
 test('Windows uninstall rejects a missing or invalid uninstaller and leftover app files', t => {
   const { assertWindowsUninstall } = require('../../../build/verify-package');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'windows uninstall '));

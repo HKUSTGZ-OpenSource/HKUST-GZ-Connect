@@ -1,6 +1,6 @@
 use crate::gateway_auth::{AUTHENTICATED_SESSION_ID_LEN, AuthenticatedSessionId};
 use crate::gateway_connector::GatewayConnectorGeneration;
-use crate::gateway_tls::{GatewayTlsTrust, client_config};
+use crate::gateway_tls::{GatewayTlsTrust, client_config, crypto_provider};
 use crate::special_tls11::SpecialTls11Stream;
 use crate::{Error, ErrorKind, Result};
 use rand::Rng;
@@ -503,7 +503,7 @@ pub(crate) fn verify_special_certificates(
     let roots = Arc::new(RootCertStore::from_iter(
         webpki_roots::TLS_SERVER_ROOTS.iter().cloned(),
     ));
-    let verifier = WebPkiServerVerifier::builder(roots)
+    let verifier = WebPkiServerVerifier::builder_with_provider(roots, crypto_provider())
         .build()
         .map_err(|_| Error("cannot create special TLS certificate verifier".into()))?;
     let server_name = ServerName::try_from(host.to_owned())

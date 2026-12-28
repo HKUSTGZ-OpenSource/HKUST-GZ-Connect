@@ -128,11 +128,7 @@ impl GatewaySession {
         } else {
             builder.no_proxy()
         };
-        let builder = if trust.is_some() {
-            builder.use_preconfigured_tls(client_config(&base_url, trust)?)
-        } else {
-            builder
-        };
+        let builder = builder.use_preconfigured_tls(client_config(&base_url, trust)?);
         let client = builder
             // Gateway control traffic must not inherit HTTP(S)_PROXY from the
             // parent shell or a desktop proxy application. The Modern data

@@ -86,6 +86,10 @@
     ],
     "extraResources": [
       {
+        "from": "../independent/THIRD_PARTY_NOTICES.txt",
+        "to": "THIRD_PARTY_NOTICES.txt"
+      },
+      {
         "from": "network-integration.md",
         "to": "network-integration.md"
       },

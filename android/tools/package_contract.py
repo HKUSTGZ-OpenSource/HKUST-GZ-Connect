@@ -15,6 +15,7 @@ PLATFORM = SDK / "platforms/android-36/android.jar"
 ABIS = {"arm64-v8a": 183, "x86_64": 62}
 CREST = ROOT / "desktop/assets/hkust-gz-favicon.png"
 CATALOG = ROOT / "desktop/assets/profiles/hkustgz/builtin-resources.json"
+NOTICES = ROOT / "independent/THIRD_PARTY_NOTICES.txt"
 PACKAGE = "org.hkustgz.connect"
 
 

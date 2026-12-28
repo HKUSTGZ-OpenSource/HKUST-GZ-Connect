@@ -20,6 +20,7 @@ desktop/assets/profiles/manifest.json text eol=lf
 desktop/assets/profiles/**/*.json text eol=lf
 desktop/assets/logo.svg text eol=lf
 independent/config/*.json text eol=lf
+independent/THIRD_PARTY_NOTICES.txt text eol=lf
 
 *.png binary
 *.ico binary
