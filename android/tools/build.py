@@ -16,7 +16,7 @@ def resources(stage, output, code):
     asset = stage / "assets/builtin-resources.json"
     for source, dest in [(CREST, icon), (CATALOG, asset),
                          (NOTICES, asset.parent / NOTICES.name)]:
-        dest.parent.mkdir(parents=True)
+        dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, dest)
     (asset.parent / network_guide.NAME).write_bytes(network_guide.document())
     for folder, target in [(APP / "res", "app.zip"), (stage / "res", "logo.zip")]:
