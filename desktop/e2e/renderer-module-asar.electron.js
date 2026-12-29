@@ -41,6 +41,8 @@ async function run() {
     entry.replaceAll('\\', '/') === '/renderer/proxy-auth-migration.js'), false);
   assert.equal(asar.listPackage(archive).some(entry =>
     entry.replaceAll('\\', '/') === '/renderer/add-website-dialog.js'), false);
+  assert.equal(asar.listPackage(archive).some(entry =>
+    entry.replaceAll('\\', '/') === '/renderer/certificate-manager.js'), false);
   await app.whenReady();
   for (const locale of ['zh','en']) {
   process.env.HKUSTGZ_E2E_LOCALE = locale;
@@ -89,6 +91,7 @@ async function run() {
       legacyUsability: Object.hasOwn(window, 'usabilityController'), usabilityActive,
       legacyProxyAuth: Object.hasOwn(window, 'proxyAuthMigration'),
       legacyAddWebsite: Object.hasOwn(window, 'addWebsiteDialog'),
+      legacyCertificate: Object.hasOwn(window, 'certificateManager'),
       authOpen, inputCleared, authClosed, responseCount:submitted.responseCount,
       initialAuthOpen, initialAuthDescription, initialIntegrationRows,
       favoriteChooser: chooser.open,
@@ -100,6 +103,7 @@ async function run() {
     legacyUsability: false, usabilityActive: true,
     legacyProxyAuth: false,
     legacyAddWebsite: false,
+    legacyCertificate: false,
     authOpen:true, inputCleared:true, authClosed:true, responseCount:1,
     initialAuthOpen:true, initialIntegrationRows:2, initialAuthDescription:locale === 'zh'
       ? '网关要求一次性验证码。请输入当前验证响应。'
@@ -169,6 +173,12 @@ async function run() {
     document.getElementById('addWebsite').click();
     document.getElementById('addWebsiteUrl').value = 'https://retired.example.edu/';
     document.getElementById('addWebsiteName').value = 'Retired draft';
+    document.getElementById('manageCertificatePins').click();
+    const certificateDeadline = Date.now() + 5000;
+    while (!document.querySelector('#certificatePinList .certificate-pin-item') && Date.now() < certificateDeadline) {
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    if (!document.querySelector('#certificatePinList .certificate-pin-item')) throw new Error('certificate owner did not load from ASAR');
     await window.api.testEmitAuthChallenge({kind:'otp',maskedDestination:'s***@example.test',
       expiresAtUnixMs:Date.now()+30000,resendAfterUnixMs:null,resendAvailable:true});
     document.getElementById('authChallengeResponse').value = 'synthetic-response';
@@ -185,6 +195,8 @@ async function run() {
       usabilityRetired: document.querySelector('.nav.active')?.dataset.page === activePage,
       addWebsiteOpen: document.getElementById('addWebsiteDialog').open,
       addWebsiteDraft: document.getElementById('addWebsiteUrl').value + document.getElementById('addWebsiteName').value,
+      certificateOpen: document.getElementById('certificatePinsDialog').open,
+      certificateMetadata: document.getElementById('certificatePinList').innerHTML,
       favoriteOpen: document.getElementById('officialFavoriteDialog').open,
       authOpen:document.getElementById('authChallengeDialog').open,
       authEmpty:document.getElementById('authChallengeResponse').value === '',
@@ -197,6 +209,7 @@ async function run() {
   assert.deepEqual(retired, { calendarEmpty:true, favoriteOpen:false, authOpen:false,
     usabilityRetired:true,
     addWebsiteOpen:false, addWebsiteDraft:'',
+    certificateOpen:false, certificateMetadata:'',
     authEmpty:true, authDisabled:true, authListeners:0, legacyAuth:false,
     integrationOpen:false,integrationRows:0,integrationPreview:'' },
     'the registered owners retire their DOM and dialog on pagehide');

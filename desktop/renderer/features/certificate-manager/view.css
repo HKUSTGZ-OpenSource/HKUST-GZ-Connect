@@ -1,0 +1,11 @@
+.certificate-manager-body { gap: 8px; }
+.certificate-manager-body .certificate-fingerprint {
+  display: block;
+  color: #40506a;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 9.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}

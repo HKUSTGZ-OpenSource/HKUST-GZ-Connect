@@ -390,7 +390,14 @@ controlTowerFeature = rendererFeatures.mount('control-tower', {
 window.routingManager.start({
   openTower: () => { show('dash'); setPage('tower'); },
 });
-window.certificateManager.start();
+rendererFeatures.mount('certificate-manager', {
+  api: {
+    listCertificatePins: () => window.api.listCertificatePins(),
+    deleteCertificatePin: (identity) => window.api.deleteCertificatePin(identity),
+  }, document, translate: (key, vars) => t(key, vars),
+  setTimeoutFn: (callback, delay) => window.setTimeout(callback, delay),
+  clearTimeoutFn: (timer) => window.clearTimeout(timer),
+});
 rendererFeatures.mount('browser-data-settings', {
   api: window.api, document, translate: (key) => t(key),
   onClearState: pending => campusDataFeature?.clearDisplay(pending),

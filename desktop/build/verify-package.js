@@ -542,7 +542,6 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
     '/renderer/features/integration-center/lifecycle.mjs',
     '/renderer/features/integration-center/lifetime.mjs',
     '/renderer/routing-manager.js',
-    '/renderer/certificate-manager.js',
     '/renderer/features/category-dialog/index.mjs',
     '/renderer/features/usability/index.mjs',
     '/renderer/features/usability/view.css',
@@ -550,6 +549,8 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
     '/renderer/features/proxy-auth-migration/view.css',
     '/renderer/features/add-website-dialog/index.mjs',
     '/renderer/features/add-website-dialog/view.css',
+    '/renderer/features/certificate-manager/index.mjs',
+    '/renderer/features/certificate-manager/view.css',
     '/renderer/campus-service-workspace.js',
     '/renderer/features/browser-data-settings/index.mjs',
     '/renderer/i18n.js',
@@ -585,6 +586,9 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
   }
   if (entries.has('/renderer/add-website-dialog.js')) {
     throw new Error('retired add website dialog global entered the package');
+  }
+  if (entries.has('/renderer/certificate-manager.js')) {
+    throw new Error('retired certificate manager global entered the package');
   }
   if (entries.has('/renderer/notification-view.js') ||
       entries.has('/renderer/notification-drawer.js')) {
@@ -646,7 +650,7 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
     }
   }
   for (const feature of [
-    'routing-manager', 'certificate-manager',
+    'routing-manager',
     'campus-category-stacks', 'campus-service-workspace',
   ]) {
     const featureScript = packagedIndex.indexOf(`src="${feature}.js"`);
