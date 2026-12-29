@@ -174,25 +174,130 @@ test('ordinary CI gates popup MFA, exact-tree secrets and real Windows DACLs', (
   );
 });
 
+const originalElectronCommands = [
+  "npm ci",
+  "npm run test:main-integration",
+  "npm run test:main-custom-profile",
+  "npm run test:main-school-onboarding",
+  "npm run test:main-profile-switch",
+  "npm run test:control-renderer-recovery",
+  "npm run test:main-engine-lifecycle",
+  "npm run test:main-network-startup",
+  "npm run test:upgrade-compatibility",
+  "npm run test:profile-asar",
+  "./node_modules/.bin/electron e2e/campus-browser-toolbar.electron.js",
+  "npm run test:campus-mfa-safety",
+  "npm run test:campus-popup-mfa-safety",
+  "npm run test:strict-proxy-auth",
+  "npm run test:renderer-layout",
+  "npm run test:browser-performance",
+  "npm run test:routing-restart",
+  "npm run test:idle-performance"
+];
+
+function assertSharedMacElectronAcceptance(document) {
+  function rejectAllowFailure(value) {
+    if (!value || typeof value !== 'object') return;
+    for (const [key, child] of Object.entries(value)) {
+      assert.notEqual(key, 'continue-on-error', 'CI acceptance must not ignore a failure');
+      rejectAllowFailure(child);
+    }
+  }
+  function canonical(value) {
+    if (Array.isArray(value)) return value.map(canonical);
+    if (!value || typeof value !== 'object') return value;
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]));
+  }
+  rejectAllowFailure(document);
+  const packageJob = document.jobs['package-verifier-platform'];
+  assert.equal(packageJob['runs-on'], '${{ matrix.os }}');
+  assert.equal(packageJob['timeout-minutes'], 35);
+  assert.equal(packageJob.if, undefined);
+  assert.deepEqual(packageJob.defaults, { run: { 'working-directory': 'desktop' } });
+  assert.deepEqual(packageJob.strategy, {
+    'fail-fast': false,
+    matrix: { include: [
+      { os: 'macos-15-intel', platform: 'mac' },
+      { os: 'windows-latest', platform: 'windows' },
+      { os: 'ubuntu-latest', platform: 'linux' },
+    ] },
+  });
+  const matches = packageJob.steps.filter(step => step.name === 'Exercise all original Electron gates on macOS');
+  assert.equal(matches.length, 1, 'exactly one Mac-only native acceptance step');
+  const native = matches[0];
+  assert.deepEqual(native, {
+    name: 'Exercise all original Electron gates on macOS',
+    if: "matrix.platform == 'mac'",
+    'timeout-minutes': 15,
+    shell: 'bash',
+    run: originalElectronCommands.join('\n') + '\n',
+  });
+  const installIndex = packageJob.steps.findIndex(step => step.name === 'Install packaging dependencies');
+  assert.ok(installIndex >= 0);
+  assert.equal(packageJob.steps.indexOf(native), installIndex + 1,
+    'native fixtures run after installation and before any existing build/stage step');
+  const withoutNative = { ...packageJob, steps: packageJob.steps.filter(step => step !== native) };
+  assert.equal(require('node:crypto').createHash('sha256')
+    .update(JSON.stringify(canonical(withoutNative))).digest('hex'), 'fbfc8e5a16af86e0f9f8a81e022ec2238d6f2a18a6b9ad8d5b8a72d435486194',
+  'all original package job fields, matrix entries and step objects remain unchanged');
+  assert.deepEqual(document.jobs['desktop-electron'], {
+    if: 'always()',
+    needs: 'package-verifier-platform',
+    'timeout-minutes': 5,
+    'runs-on': 'ubuntu-latest',
+    steps: [{
+      name: 'Require real Electron acceptance on the macOS package runner',
+      env: { MATRIX_RESULT: '${{ needs.package-verifier-platform.result }}' },
+      run: 'test "$MATRIX_RESULT" = success',
+    }],
+  });
+}
+
 test('ordinary CI exposes a stable three-platform package-verifier gate', () => {
   assert.match(ciWorkflow, /package-verifier-platform:[\s\S]*os: macos-15-intel\s+platform: mac/u);
-  const electron = yaml.load(ciWorkflow).jobs['desktop-electron'];
-  assert.equal(electron['runs-on'], 'macos-15');
-  assert.equal(electron['timeout-minutes'], 15);
-  assert.equal(electron.if, undefined);
-  assert.equal(electron['continue-on-error'], undefined);
-  for (const command of ['npm run test:main-network-startup', 'npm run test:browser-performance']) {
-    const steps = electron.steps.filter(step => step.run === command);
-    assert.equal(steps.length, 1);
-    assert.equal(steps[0].if, undefined);
-    assert.equal(steps[0]['continue-on-error'], undefined);
-  }
+  assertSharedMacElectronAcceptance(yaml.load(ciWorkflow));
   assert.match(ciWorkflow, /package-verifier-platform:[\s\S]*windows-latest/u);
   assert.match(ciWorkflow, /package-verifier-platform:[\s\S]*ubuntu-latest/u);
   assert.match(
     ciWorkflow,
     /package-verifier:[\s\S]*needs: package-verifier-platform[\s\S]*MATRIX_RESULT/u,
   );
+});
+
+test('ordinary CI shares one Mac allocation while preserving every Electron command', () => {
+  assertSharedMacElectronAcceptance(yaml.load(ciWorkflow));
+});
+
+test('ordinary CI rejects incomplete or bypassable shared Mac native acceptance', () => {
+  const document = yaml.load(ciWorkflow);
+  assertSharedMacElectronAcceptance(document);
+  const packageJob = value => value.jobs['package-verifier-platform'];
+  const native = value => packageJob(value).steps.find(step => step.name === 'Exercise all original Electron gates on macOS');
+  const variants = [
+    ['missing native step', value => { packageJob(value).steps = packageJob(value).steps.filter(step => step !== native(value)); }],
+    ['duplicate native step', value => { packageJob(value).steps.push(structuredClone(native(value))); }],
+    ['conditional command', value => { native(value).run = native(value).run.replace('npm run test:main-school-onboarding', 'if false; then npm run test:main-school-onboarding; fi'); }],
+    ['ignored command failure', value => { native(value).run = native(value).run.replace('npm run test:main-school-onboarding', 'npm run test:main-school-onboarding || true'); }],
+    ['background command', value => { native(value).run = native(value).run.replace('npm run test:main-school-onboarding', 'npm run test:main-school-onboarding &'); }],
+    ['missing command', value => { native(value).run = native(value).run.replace('npm run test:main-school-onboarding\n', ''); }],
+    ['late build contamination', value => { const step = native(value); packageJob(value).steps = packageJob(value).steps.filter(item => item !== step); packageJob(value).steps.push(step); }],
+    ['native step skip', value => { native(value).if = 'false'; }],
+    ['native allow-failure', value => { native(value)['continue-on-error'] = true; }],
+    ['custom shell without fail-fast', value => { native(value).shell = 'bash {0}'; }],
+    ['larger native budget', value => { native(value)['timeout-minutes'] = 16; }],
+    ['larger package budget', value => { packageJob(value)['timeout-minutes'] = 36; }],
+    ['missing Mac matrix entry', value => { packageJob(value).strategy.matrix.include = packageJob(value).strategy.matrix.include.filter(row => row.platform !== 'mac'); }],
+    ['changed existing package command', value => { packageJob(value).steps.find(step => step.name === 'Install packaging dependencies').run = 'true'; }],
+    ['wrong aggregator dependency', value => { value.jobs['desktop-electron'].needs = 'desktop'; }],
+    ['conditional aggregator', value => { value.jobs['desktop-electron'].if = 'success()'; }],
+    ['unbound matrix result', value => { value.jobs['desktop-electron'].steps[0].env.MATRIX_RESULT = 'success'; }],
+    ['aggregator success fallback', value => { value.jobs['desktop-electron'].steps[0].run += ' || true'; }],
+  ];
+  for (const [label, mutate] of variants) {
+    const changed = structuredClone(document);
+    mutate(changed);
+    assert.throws(() => assertSharedMacElectronAcceptance(changed), { name: 'AssertionError' }, label);
+  }
 });
 
 test('package verification binds the reviewed school profile before signing', () => {

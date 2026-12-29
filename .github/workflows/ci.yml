@@ -62,6 +62,30 @@ jobs:
       - name: Install packaging dependencies
         run: npm ci
 
+      - name: Exercise all original Electron gates on macOS
+        if: matrix.platform == 'mac'
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          npm ci
+          npm run test:main-integration
+          npm run test:main-custom-profile
+          npm run test:main-school-onboarding
+          npm run test:main-profile-switch
+          npm run test:control-renderer-recovery
+          npm run test:main-engine-lifecycle
+          npm run test:main-network-startup
+          npm run test:upgrade-compatibility
+          npm run test:profile-asar
+          ./node_modules/.bin/electron e2e/campus-browser-toolbar.electron.js
+          npm run test:campus-mfa-safety
+          npm run test:campus-popup-mfa-safety
+          npm run test:strict-proxy-auth
+          npm run test:renderer-layout
+          npm run test:browser-performance
+          npm run test:routing-restart
+          npm run test:idle-performance
+
       - name: Build and stage shipped macOS/Linux native binaries
         if: matrix.platform != 'windows'
         run: ./scripts/build-engine.sh
@@ -182,57 +206,16 @@ jobs:
           bash -n scripts/build-engine.sh
 
   desktop-electron:
-    timeout-minutes: 15
-    # Match the release Electron host. The separate macOS package job still tests Intel.
-    runs-on: macos-15
-    defaults:
-      run:
-        working-directory: desktop
+    # Require the real Electron gates in the single shared macOS package job.
+    if: always()
+    needs: package-verifier-platform
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: desktop/package-lock.json
-      - name: Install dependencies including Electron runtime
-        run: npm ci
-      - name: Exercise the real Electron main process
-        run: npm run test:main-integration
-      - name: Exercise clean custom Profile startup
-        run: npm run test:main-custom-profile
-      - name: Exercise School selector and custom Gateway onboarding
-        run: npm run test:main-school-onboarding
-      - name: Exercise recoverable Profile switching and relaunch
-        run: npm run test:main-profile-switch
-      - name: Exercise control renderer crash-loop recovery
-        run: npm run test:control-renderer-recovery
-      - name: Exercise Main with a synthetic Engine lifecycle
-        run: npm run test:main-engine-lifecycle
-      - name: Exercise initially-offline Main startup recovery
-        run: npm run test:main-network-startup
-      - name: Preserve favorites and custom websites across upgrades
-        run: npm run test:upgrade-compatibility
-      - name: Exercise the School Profile registry inside a real ASAR
-        run: npm run test:profile-asar
-      - name: Exercise campus-browser toolbar IPC
-        run: ./node_modules/.bin/electron e2e/campus-browser-toolbar.electron.js
-      - name: Exercise Campus Browser MFA credential boundaries
-        run: npm run test:campus-mfa-safety
-      - name: Exercise popup and cross-origin MFA credential boundaries
-        run: npm run test:campus-popup-mfa-safety
-      - name: Exercise Chromium strict proxy authentication
-        run: npm run test:strict-proxy-auth
-      - name: Measure the resource manager at compact window sizes
-        run: npm run test:renderer-layout
-      - name: Run browser tab-switch and lifecycle soak gate
-        run: npm run test:browser-performance
-      - name: Verify routing rules survive a real app restart
-        run: npm run test:routing-restart
-      - name: Record the bounded hidden-idle baseline
-        run: npm run test:idle-performance
+      - name: Require real Electron acceptance on the macOS package runner
+        env:
+          MATRIX_RESULT: ${{ needs.package-verifier-platform.result }}
+        run: test "$MATRIX_RESULT" = success
 
   windows-private-file:
     timeout-minutes: 10
