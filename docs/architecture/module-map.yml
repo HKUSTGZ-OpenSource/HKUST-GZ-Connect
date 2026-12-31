@@ -34,6 +34,7 @@ modules:
       - desktop-browser
       - desktop-persistence
       - desktop-profiles
+      - desktop-profile-core
       - desktop-resources
       - desktop-routing
       - desktop-integrations
@@ -80,7 +81,7 @@ modules:
       - desktop/lib/browser/certificates/certificate-controller.js
       - desktop/lib/browser/session/campus-browser-manager.js
       - desktop/lib/browser/session/browser-session-manager.js
-    allowedDependencies: [desktop-resources, desktop-routing, desktop-profiles, desktop-platform]
+    allowedDependencies: [desktop-resources, desktop-resource-core, desktop-routing, desktop-profiles, desktop-platform]
     risk: critical
     requiredChecks: [desktop, desktop-electron, browser-e2e, mfa-e2e, secret-scan]
 
@@ -88,29 +89,51 @@ modules:
     paths: [desktop/lib/persistence/**]
     publicEntrypoints:
       - desktop/lib/persistence/runtime/desktop-persistence-runtime.js
-    allowedDependencies: [desktop-profiles, desktop-routing, desktop-platform]
+    allowedDependencies: [desktop-profiles, desktop-profile-core, desktop-resource-core, desktop-routing, desktop-platform]
     risk: critical
     requiredChecks: [desktop, migration-e2e, upgrade-compatibility, windows-private-file]
 
   - id: desktop-profiles
-    paths: [desktop/lib/profiles/**, desktop/lib/switching/**]
+    paths:
+      - desktop/lib/profiles/deletion/**
+      - desktop/lib/profiles/onboarding/**
+      - desktop/lib/profiles/provisioning/**
+      - desktop/lib/profiles/registry/**
+      - desktop/lib/profiles/runtime/**
+      - desktop/lib/switching/**
     publicEntrypoints:
       - desktop/lib/profiles/runtime/school-profile-runtime.js
       - desktop/lib/profiles/runtime/school-profile-controller.js
       - desktop/lib/switching/runtime/profile-switch-runtime.js
       - desktop/lib/switching/effects/browser-engine-barrier.js
-    allowedDependencies: [desktop-persistence, desktop-connection, desktop-browser, desktop-routing]
+    allowedDependencies: [desktop-profile-core, desktop-resource-core, desktop-persistence, desktop-connection, desktop-browser, desktop-routing]
     risk: high
     requiredChecks: [desktop, profile-e2e, migration-e2e, architecture]
 
   - id: desktop-resources
-    paths: [desktop/lib/resources/**, desktop/lib/card-board/**]
+    paths: [desktop/lib/resources/presentation/**, desktop/lib/resources/runtime/**, desktop/lib/card-board/**]
     publicEntrypoints:
       - desktop/lib/resources/runtime/resource-library-runtime.js
       - desktop/lib/card-board/runtime/card-board-runtime.js
-    allowedDependencies: [desktop-routing, desktop-profiles, desktop-platform]
+    allowedDependencies: [desktop-resource-core, desktop-routing, desktop-profiles, desktop-platform]
     risk: medium
     requiredChecks: [desktop, renderer-layout, upgrade-compatibility]
+
+  - id: desktop-profile-core
+    paths: [desktop/lib/profiles/schema/**]
+    publicEntrypoints: [desktop/lib/profiles/schema/school-profile-schema.js]
+    allowedDependencies: [desktop-resource-core]
+    risk: high
+    requiredChecks: [desktop, profile-e2e, migration-e2e, architecture]
+
+  - id: desktop-resource-core
+    paths: [desktop/lib/resources/schema/**]
+    publicEntrypoints:
+      - desktop/lib/resources/schema/campus-resource-contract.js
+      - desktop/lib/resources/schema/resource-activity-contract.js
+    allowedDependencies: [desktop-routing]
+    risk: high
+    requiredChecks: [desktop, upgrade-compatibility, architecture]
 
   - id: desktop-routing
     paths: [desktop/lib/routing/**]
@@ -127,7 +150,7 @@ modules:
     publicEntrypoints:
       - desktop/lib/integrations/external-proxy-config.js
       - desktop/lib/integrations/integration-center-runtime.js
-    allowedDependencies: [desktop-resources, desktop-routing, desktop-profiles, desktop-connection]
+    allowedDependencies: [desktop-resources, desktop-routing, desktop-profiles, desktop-profile-core, desktop-connection]
     risk: high
     requiredChecks: [desktop, integration-contract, windows-private-file, package-verifier]
 

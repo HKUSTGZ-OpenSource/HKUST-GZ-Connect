@@ -306,6 +306,70 @@ test('Platform consumers use public owners while storage and egress leaves remai
   }
 });
 
+test('shared schema owners expose data contracts without granting runtime access', () => {
+  const root = path.resolve(__dirname, '../../..'), desktop = path.join(root, 'desktop');
+  const source = fs.readFileSync(path.join(root, 'docs/architecture/module-map.yml'), 'utf8');
+  const map = parseModuleMap(source);
+  const profile = map.modules.find(module => module.id === 'desktop-profile-core');
+  const resource = map.modules.find(module => module.id === 'desktop-resource-core');
+  assert.ok(profile, 'Profile data validation has an owner separate from profile lifecycle');
+  assert.ok(resource, 'Resource data validation has an owner separate from resource effects');
+  assert.deepEqual(profile.paths, ['desktop/lib/profiles/schema/**']);
+  assert.deepEqual(resource.paths, ['desktop/lib/resources/schema/**']);
+  assert.deepEqual(profile.allowedDependencies, ['desktop-resource-core']);
+  assert.deepEqual(resource.allowedDependencies, ['desktop-routing']);
+  assert.deepEqual(profile.publicEntrypoints, ['desktop/lib/profiles/schema/school-profile-schema.js']);
+  assert.deepEqual(resource.publicEntrypoints, [
+    'desktop/lib/resources/schema/campus-resource-contract.js',
+    'desktop/lib/resources/schema/resource-activity-contract.js',
+  ]);
+  const graph = buildDependencyGraph(filesInScope(collectJavaScriptFiles(desktop), desktop, JAVASCRIPT_SCOPE.PRODUCTION));
+  const entries = [...profile.publicEntrypoints, ...resource.publicEntrypoints];
+  const imports = [...graph].flatMap(([from, targets]) => targets.map(to =>
+    [from, to].map(file => path.relative(root, file).split(path.sep).join('/'))))
+    .filter(([, target]) => entries.includes(target));
+  assert.ok(imports.length > 21, 'existing internal schema consumers also cross the new narrow owners');
+  assert.deepEqual(moduleImportViolations(source, imports), { errors: [], violations: [] });
+  for (const entry of entries) {
+    const missing = structuredClone(map);
+    const owner = missing.modules.find(module => module.publicEntrypoints.includes(entry));
+    owner.publicEntrypoints = owner.publicEntrypoints.filter(file => file !== entry);
+    const rejected = moduleImportViolations(JSON.stringify(missing), imports);
+    assert.ok(rejected.violations.length > 0, `removing ${entry} must expose its actual consumers`);
+    assert.ok(rejected.violations.every(edge => edge.endsWith(`${entry} [private-entrypoint]`)));
+  }
+});
+
+test('schema consumers cannot reach private siblings or use core ownership to import runtime effects', () => {
+  const root = path.resolve(__dirname, '../../..');
+  const source = fs.readFileSync(path.join(root, 'docs/architecture/module-map.yml'), 'utf8');
+  const persistence = 'desktop/lib/persistence/settings/settings-store.js';
+  for (const target of ['desktop/lib/profiles/schema/future-private.js',
+    'desktop/lib/resources/schema/future-private.js']) {
+    assert.deepEqual(moduleImportViolations(source, [[persistence, target]]), {
+      errors: [], violations: [`${persistence} -> ${target} [private-entrypoint]`],
+    });
+  }
+  const profileCore = 'desktop/lib/profiles/schema/school-profile-schema.js';
+  const resourceCore = 'desktop/lib/resources/schema/campus-resource-contract.js';
+  for (const from of [persistence, profileCore, resourceCore]) {
+    const to = 'desktop/lib/resources/runtime/resource-library-runtime.js';
+    assert.deepEqual(moduleImportViolations(source, [[from, to]]), {
+      errors: [], violations: [`${from} -> ${to} [undeclared-dependency]`],
+    });
+  }
+  const profileRuntime = 'desktop/lib/profiles/runtime/school-profile-runtime.js';
+  assert.deepEqual(moduleImportViolations(source, [[profileCore, profileRuntime]]), {
+    errors: [], violations: [`${profileCore} -> ${profileRuntime} [undeclared-dependency]`],
+  });
+  const map = parseModuleMap(source);
+  map.modules.find(module => module.id === 'desktop-persistence').allowedDependencies = [];
+  for (const to of [profileCore, resourceCore]) {
+    assert.deepEqual(moduleImportViolations(JSON.stringify(map), [[persistence, to]]).violations,
+      [`${persistence} -> ${to} [undeclared-dependency]`]);
+  }
+});
+
 test('reviewed Main service entrypoints do not make implementation siblings or undeclared directions public', () => {
   const root = path.resolve(__dirname, '../../..');
   const source = fs.readFileSync(path.join(root, 'docs/architecture/module-map.yml'), 'utf8');
@@ -376,7 +440,7 @@ test('the actual shared i18n file is public for its three existing consumers, no
   assert.equal(moduleImportViolations(JSON.stringify(map), imports).violations.length, 3,
     'removing the declaration must reveal all old edges rather than silently exempting them');
   const debt = JSON.parse(fs.readFileSync(path.join(root, 'desktop/scripts/module-edge-debt.json'), 'utf8'));
-  assert.equal(debt.exceptions.length, 61);
+  assert.equal(debt.exceptions.length, 40);
   assert.equal(debt.exceptions.includes('desktop/lib/browser/session/campus-browser.js -> desktop/lib/routing/rules/routing-rule-store.js [private-entrypoint]'), false);
   assert.ok(debt.exceptions.every(edge => !edge.includes('platform/i18n/i18n.js')));
 });
