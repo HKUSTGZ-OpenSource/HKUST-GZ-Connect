@@ -23,7 +23,7 @@ test('Settings owns one persistent configurable new-tab address with a Bing defa
 
 test('Campus Browser replaces external-open chrome with the app settings action', () => {
   const html = read('renderer/campus-browser.html');
-  const renderer = read('renderer/campus-browser.js');
+  const renderer = read('renderer/features/browser-toolbar/index.mjs');
   assert.match(html, /id="browserSettings"/u);
   assert.match(renderer, /command\('open-settings'\)/u);
   assert.doesNotMatch(html, /id="openExternal"/u);

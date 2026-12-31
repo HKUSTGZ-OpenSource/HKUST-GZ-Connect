@@ -1,3 +1,4 @@
+import { create as createBrowserToolbar } from '../browser-toolbar/index.mjs';
 import { createControlBoard } from '../../components/card-board/index.mjs';
 import { createFeatureRegistry } from './registry.mjs';
 import { create as createCampusData } from '../campus-data/index.mjs';
@@ -44,6 +45,7 @@ export const FEATURE_DEFINITIONS = Object.freeze([
   Object.freeze({ id: 'account', create: createAccount }),
   Object.freeze({ id: 'service-workspace', create: createServiceWorkspace }),
   Object.freeze({ id: 'browser-home', create: createBrowserHome }),
+  Object.freeze({ id: 'browser-toolbar', create: createBrowserToolbar }),
 ]);
 
 export function createRendererFeatures({ target } = {}) {

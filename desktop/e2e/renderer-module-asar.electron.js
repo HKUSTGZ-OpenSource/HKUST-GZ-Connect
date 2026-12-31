@@ -8,6 +8,7 @@ const path = require('node:path');
 const asar = require('@electron/asar');
 const { app, BrowserWindow } = require('electron');
 const { exerciseBrowserHomeAsar } = require('./support/browser-home-asar');
+const { exerciseBrowserToolbarAsar } = require('./support/browser-toolbar-asar');
 const { exerciseAppCardBoard } = require('./support/card-board-app');
 const { assertCardBoardPackageEntries } = require('../build/verify-package');
 
@@ -254,20 +255,7 @@ async function run() {
     integrationOpen:false,integrationRows:0,integrationPreview:'' },
     'the registered owners retire their DOM and dialog on pagehide');
   await exerciseBrowserHomeAsar({ window, archive, locale });
-  await window.loadFile(path.join(archive, 'renderer/campus-browser.html'), {query:{lang:locale}});
-  const chrome = await window.webContents.executeJavaScript(`({
-    language:document.documentElement.lang,
-    ready:typeof window.campusBrowserUI?.setLocale === 'function',
-    profile:document.getElementById('browserProfileName').textContent
-  })`);
-  assert.equal(chrome.language,locale === 'zh' ? 'zh-CN' : 'en');
-  assert.equal(chrome.ready,true,'classic toolbar must start after its module translator');
-  assert.equal(chrome.profile,locale === 'zh' ? '校园工作台' : 'Campus Workspace');
-  const switched = await window.webContents.executeJavaScript(`(() => {
-    window.campusBrowserUI.setLocale(${JSON.stringify(locale === 'zh' ? 'en' : 'zh')});
-    return document.getElementById('browserProfileName').textContent;
-  })()`);
-  assert.equal(switched,locale === 'zh' ? 'Campus Workspace' : '校园工作台');
+  await exerciseBrowserToolbarAsar({ window, archive, locale });
   window.destroy(); window = null;
   }
   console.log('renderer native modules in ASAR: PASS');

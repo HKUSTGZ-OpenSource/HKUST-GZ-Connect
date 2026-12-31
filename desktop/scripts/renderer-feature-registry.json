@@ -1,51 +1,7 @@
 {
   "schemaVersion": 1,
-  "bootstraps": ["renderer/app.js", "renderer/campus-workspace.js"],
+  "bootstraps": ["renderer/app.js", "renderer/campus-workspace.js", "renderer/campus-browser.js"],
   "legacyGlobals": {
-    "renderer/campus-browser.js": [
-      "@binding:address",
-      "@binding:applyLang",
-      "@binding:back",
-      "@binding:bookmarkBar",
-      "@binding:bookmarkButton",
-      "@binding:bookmarkFolder",
-      "@binding:bookmarkItems",
-      "@binding:bookmarkLayoutFrame",
-      "@binding:bookmarkMore",
-      "@binding:bookmarkMoreWrap",
-      "@binding:browserSettings",
-      "@binding:browserTitle",
-      "@binding:command",
-      "@binding:credential",
-      "@binding:downloadStatus",
-      "@binding:favoritePage",
-      "@binding:findBar",
-      "@binding:findInput",
-      "@binding:forward",
-      "@binding:lastBookmarks",
-      "@binding:launchQuery",
-      "@binding:layoutBookmarkOverflow",
-      "@binding:loadingBanner",
-      "@binding:loadingBannerName",
-      "@binding:loadingBannerRoute",
-      "@binding:locale",
-      "@binding:manageBookmarks",
-      "@binding:normalizedBookmarks",
-      "@binding:profileName",
-      "@binding:profileUnverified",
-      "@binding:rawProfileName",
-      "@binding:reload",
-      "@binding:renderBookmarks",
-      "@binding:renderTabs",
-      "@binding:routeAutoOption",
-      "@binding:routeBadge",
-      "@binding:routeSelector",
-      "@binding:scheduleBookmarkLayout",
-      "@binding:state",
-      "@binding:t",
-      "@binding:tabs",
-      "campusBrowserUI"
-    ],
     "renderer/i18n.js": [
       "I18N"
     ]
@@ -77,7 +33,7 @@
       "root": "renderer/features/feature-host",
       "entrypoint": "renderer/features/feature-host/index.mjs",
       "exports": ["FEATURE_DEFINITIONS", "createRendererFeatures"],
-      "allowedDependencies": ["campus-data", "official-favorites", "auth-challenge", "integration-center", "connection-overview", "update-notices", "notifications", "control-tower", "browser-new-tab-settings", "browser-data-settings", "category-dialog", "usability", "proxy-auth-migration", "add-website-dialog", "certificate-manager", "routing-manager", "school-selector", "account", "service-workspace", "browser-home", "card-board"]
+      "allowedDependencies": ["campus-data", "official-favorites", "auth-challenge", "integration-center", "connection-overview", "update-notices", "notifications", "control-tower", "browser-new-tab-settings", "browser-data-settings", "category-dialog", "usability", "proxy-auth-migration", "add-website-dialog", "certificate-manager", "routing-manager", "school-selector", "account", "service-workspace", "browser-home", "card-board", "browser-toolbar"]
     },
     {
       "id": "service-workspace",
@@ -218,6 +174,13 @@
       "entrypoint": "renderer/components/workspace-model/index.mjs",
       "exports": ["TASK_CATEGORIES", "categoryOf", "officialCategories", "personalCategories", "normalizeNavigation", "searchNavigation", "searchResources"],
       "allowedDependencies": []
+    },
+    {
+      "id": "browser-toolbar",
+      "root": "renderer/features/browser-toolbar",
+      "entrypoint": "renderer/features/browser-toolbar/index.mjs",
+      "exports": ["create"],
+      "allowedDependencies": ["localization"]
     }
   ]
 }

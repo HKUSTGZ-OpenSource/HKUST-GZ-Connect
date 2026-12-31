@@ -89,19 +89,18 @@ for (const file of ['index.html', 'campus-browser.html']) {
   });
 }
 
-test('both pages load i18n.js before their app script', () => {
-  const renderer = (file) => fs.readFileSync(path.join(desktopRoot, 'renderer', file), 'utf8');
-  for (const [file, appScript] of [['index.html', 'app.js'], ['campus-browser.html', 'campus-browser.js']]) {
-    const html = renderer(file);
-    assert.ok(html.indexOf('src="i18n.js"') !== -1, `${file} must load i18n.js`);
-    assert.ok(html.indexOf('src="i18n.js"') < html.indexOf(`src="${appScript}"`),
-      `${file} must load i18n.js before ${appScript}`);
-    assert.match(html, /<script type="module" src="i18n.js"><\/script>/u);
-    for (const [tag] of html.slice(html.indexOf('src="i18n.js"')).matchAll(/<script\b[^>]*>/gu)) {
-      assert.ok(tag.includes('type="module"') || tag.includes('defer="defer"'),
-        `${file}: consumers must not run before the localization module: ${tag}`);
-    }
-  }
+test('control facade order and native toolbar localization imports are explicit', () => {
+  const renderer = file => fs.readFileSync(path.join(desktopRoot, 'renderer', file), 'utf8');
+  const control = renderer('index.html');
+  assert.ok(control.indexOf('src="i18n.js"') >= 0);
+  assert.ok(control.indexOf('src="i18n.js"') < control.indexOf('src="app.js"'));
+  assert.match(control, /<script type="module" src="i18n.js"><\/script>/u);
+  assert.match(control, /<script type="module" src="app.js"><\/script>/u);
+  const toolbar = renderer('campus-browser.html');
+  assert.doesNotMatch(toolbar, /src="i18n.js"/u);
+  assert.deepEqual([...toolbar.matchAll(/<script\b[^>]*>/gu)].map(match => match[0]),
+    ['<script type="module" src="campus-browser.js">']);
+  assert.match(renderer('features/browser-toolbar/index.mjs'), /from '\.\.\/localization\/index\.mjs'/u);
 });
 
 test('main.js never shadows the module-level translator with a local t', () => {

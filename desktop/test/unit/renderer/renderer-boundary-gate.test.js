@@ -285,8 +285,8 @@ test('mutable member escapes are rejected and migrated DOM/network globals requi
 
 test('static feature ownership includes the bounded host and native entrypoints without retired globals', () => {
   const registry=require('../../../scripts/renderer-feature-registry.json');
-  assert.deepEqual(registry.features.map(({id})=>id).sort(),['account','add-website-dialog','auth-challenge','browser-data-settings','browser-home','browser-new-tab-settings','campus-data','card-board','category-dialog','certificate-manager','connection-overview','control-tower','feature-host','integration-center','localization','notifications','official-favorites','proxy-auth-migration','routing-manager','school-selector','service-workspace','update-notices','usability','workspace-model']);
-  assert.deepEqual(registry.features.find(({id})=>id==='feature-host').allowedDependencies,['campus-data','official-favorites','auth-challenge','integration-center','connection-overview','update-notices','notifications','control-tower','browser-new-tab-settings','browser-data-settings','category-dialog','usability','proxy-auth-migration','add-website-dialog','certificate-manager','routing-manager','school-selector','account','service-workspace','browser-home','card-board']);
+  assert.deepEqual(registry.features.map(({id})=>id).sort(),['account','add-website-dialog','auth-challenge','browser-data-settings','browser-home','browser-new-tab-settings','browser-toolbar','campus-data','card-board','category-dialog','certificate-manager','connection-overview','control-tower','feature-host','integration-center','localization','notifications','official-favorites','proxy-auth-migration','routing-manager','school-selector','service-workspace','update-notices','usability','workspace-model']);
+  assert.deepEqual(registry.features.find(({id})=>id==='feature-host').allowedDependencies,['campus-data','official-favorites','auth-challenge','integration-center','connection-overview','update-notices','notifications','control-tower','browser-new-tab-settings','browser-data-settings','category-dialog','usability','proxy-auth-migration','add-website-dialog','certificate-manager','routing-manager','school-selector','account','service-workspace','browser-home','card-board','browser-toolbar']);
   assert.equal(Object.hasOwn(registry.legacyGlobals,'renderer/certificate-manager.js'),false);
   assert.equal(Object.hasOwn(registry.legacyGlobals,'renderer/routing-manager.js'),false);
   assert.equal(Object.hasOwn(registry.legacyGlobals,'renderer/school-profile-selector.js'),false);
@@ -295,6 +295,8 @@ test('static feature ownership includes the bounded host and native entrypoints 
   assert.equal(Object.hasOwn(registry.legacyGlobals,'renderer/campus-workspace-model.js'),false);
   assert.deepEqual(registry.features.filter(feature => feature.allowedDependencies.includes('workspace-model')).map(feature => feature.id).sort(), ['browser-home','card-board','service-workspace']);
   assert.ok(registry.bootstraps.includes('renderer/campus-workspace.js'));
+  assert.equal(Object.hasOwn(registry.legacyGlobals,'renderer/campus-browser.js'),false);
+  assert.ok(registry.bootstraps.includes('renderer/campus-browser.js'));
   assert.match(fs.readFileSync(path.join(__dirname, '../../../renderer/campus-workspace.html'), 'utf8'), /<script type="module" src="campus-workspace.js"><\/script>/u);
   assert.equal(Object.hasOwn(registry.legacyGlobals,'renderer/campus-search-presenter.js'),false);
   assert.equal(Object.hasOwn(registry.legacyGlobals,'lib/browser/auth/login-flow.js'),false);

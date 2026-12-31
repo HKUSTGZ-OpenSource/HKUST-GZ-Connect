@@ -610,3 +610,23 @@ contextBridge.exposeInMainWorld('campusWorkspace', {
   testLifecycle: () => ({ state: homeStates.size, focus: homeFocus.size, layout: homeLayouts.size,
     requests: homeRequests, held: homeHeldRequests.length }),
 });
+
+// Synthetic publishers implement the production toolbar's four bounded ports.
+const toolbarStates = new Set(), toolbarLocales = new Set(), toolbarFocus = new Set();
+const toolbarCommands = [];
+const toolbarInitial = {
+  tabs: [{ id: 'asar-one', title: 'Synthetic tab', loading: false }, { id: 'asar-two', title: 'Second tab', loading: false }],
+  activeTabId: 'asar-one', url: 'https://synthetic.example.edu/', workspace: false,
+  route: 'campus', routeSource: 'auto', canGoBack: true, canGoForward: false, canFavorite: true,
+  bookmarks: [{ type: 'bookmark', id: 'synthetic-course', name: 'Synthetic Course' }],
+};
+contextBridge.exposeInMainWorld('campusToolbar', {
+  command: (name, value) => { toolbarCommands.push([name, value]); return true; },
+  onState(callback) { toolbarStates.add(callback); callback(toolbarInitial); return () => toolbarStates.delete(callback); },
+  onLocale(callback) { toolbarLocales.add(callback); return () => toolbarLocales.delete(callback); },
+  onFocus(callback) { toolbarFocus.add(callback); return () => toolbarFocus.delete(callback); },
+  testEmitState(patch = {}) { for (const callback of toolbarStates) callback({ ...toolbarInitial, ...patch }); },
+  testEmitLocale(locale) { for (const callback of toolbarLocales) callback(locale); },
+  testEmitFocus(target) { for (const callback of toolbarFocus) callback(target); },
+  testLifecycle: () => ({ state: toolbarStates.size, locale: toolbarLocales.size, focus: toolbarFocus.size, commands: toolbarCommands.length }),
+});

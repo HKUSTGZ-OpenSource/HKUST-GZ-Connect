@@ -1,0 +1,380 @@
+:where(.browser-toolbar) .browser-chrome {
+  background: var(--card);
+  -webkit-app-region: drag;
+}
+:where(.browser-toolbar) .tabs-row {
+  height: 37px;
+  display: flex;
+  align-items: end;
+  gap: 4px;
+  padding: 5px 8px 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+.macos :where(.browser-toolbar) .tabs-row { padding-left: 76px; }
+.windows :where(.browser-toolbar) .tabs-row { padding-right: 142px; }
+:where(.browser-toolbar) .tabs {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: end;
+  gap: 3px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+:where(.browser-toolbar) .tabs::-webkit-scrollbar { display: none; }
+:where(.browser-toolbar) .tab {
+  flex: 0 1 190px;
+  min-width: 104px;
+  max-width: 220px;
+  height: 31px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 7px 0 11px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: var(--radius-control) var(--radius-control) 0 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color var(--motion-fast), color var(--motion-fast), border-color var(--motion-fast),
+    box-shadow var(--motion-standard) var(--ease-standard);
+}
+:where(.browser-toolbar) .tab:hover { background: var(--card); color: var(--ink); }
+:where(.browser-toolbar) .tab.active {
+  border-color: var(--gold-soft);
+  background: var(--color-selection);
+  box-shadow: inset 0 2px var(--gold);
+  color: var(--navy);
+  font-weight: 600;
+}
+:where(.browser-toolbar) .tab-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:where(.browser-toolbar) .tab-loading {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--gold);
+  animation: pulse 1s ease-in-out infinite;
+}
+:where(.browser-toolbar) .tab-close {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+}
+:where(.browser-toolbar) .tab-close:hover { background: #e5eaf1; color: #26354c; }
+:where(.browser-toolbar) .new-tab {
+  width: 28px;
+  height: 28px;
+  margin-bottom: 2px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--navy);
+  font-size: 19px;
+  cursor: pointer;
+}
+:where(.browser-toolbar) .new-tab:hover { background: var(--card); }
+:where(.browser-toolbar) .browser-profile-context {
+  max-width: 190px;
+  min-width: 0;
+  margin: 0 3px 7px 4px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:where(.browser-toolbar) .browser-profile-context > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+:where(.browser-toolbar) .browser-profile-trust {
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: #fff1cf;
+  color: var(--color-gold-text);
+  font-weight: 700;
+}
+:where(.browser-toolbar) .browser-profile-trust[hidden] { display: none; }
+
+:where(.browser-toolbar) .toolbar {
+  height: 43px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--card);
+}
+:where(.browser-toolbar) button, :where(.browser-toolbar) input, :where(.browser-toolbar) select, :where(.browser-toolbar) form { -webkit-app-region: no-drag; font-family: inherit; }
+:where(.browser-toolbar) button:focus-visible, :where(.browser-toolbar) .tab:focus-visible, :where(.browser-toolbar) .tab-close:focus-visible, :where(.browser-toolbar) select:focus-visible {
+  outline: 2px solid var(--color-focus); outline-offset: -2px;
+}
+:where(.browser-toolbar) .icon {
+  width: 31px;
+  height: 31px;
+  flex: 0 0 31px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--navy);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  transition: background-color var(--motion-fast), color var(--motion-fast), scale var(--motion-fast) var(--ease-standard);
+}
+:where(.browser-toolbar) .icon svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+:where(.browser-toolbar) .icon:hover:not(:disabled) { background: var(--panel); }
+@media (prefers-reduced-motion: no-preference) {
+  :where(.browser-toolbar) .icon:enabled:active { scale: .92; transition-duration: var(--motion-press); }
+}
+:where(.browser-toolbar) .icon:disabled { color: #c6ced9; cursor: default; }
+:where(.browser-toolbar) .favorite-page.active { color: var(--color-gold-text); background: var(--color-selection); }
+:where(.browser-toolbar) .favorite-page.active svg { fill: currentColor; }
+:where(.browser-toolbar) .credential { color: var(--color-gold-text); }
+:where(.browser-toolbar) form {
+  flex: 1;
+  height: 32px;
+  min-width: 170px;
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-control);
+  background: var(--field);
+  display: flex;
+  align-items: center;
+  transition: border-color var(--motion-fast), background-color var(--motion-fast);
+}
+:where(.browser-toolbar) form:focus-within, :where(.browser-toolbar) .find-bar input:focus {
+  border-color: var(--color-focus);
+  background: var(--card);
+  outline: 2px solid var(--color-focus);
+  outline-offset: -1px;
+}
+:where(.browser-toolbar) input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  padding: 0 10px;
+  color: var(--ink);
+  font-size: 12px;
+  user-select: text;
+}
+:where(.browser-toolbar) .route-badge {
+  flex: 0 0 auto;
+  height: 22px;
+  margin-right: 5px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: #e9f0fb;
+  color: var(--navy);
+  font-size: 11px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  white-space: nowrap;
+}
+:where(.browser-toolbar) .route-badge[hidden], :where(.browser-toolbar) .route-selector[hidden] { display: none; }
+:where(.browser-toolbar) .route-selector {
+  flex: 0 0 auto;
+  height: 24px;
+  /* Full route names remain visible in both languages. Keep a usable
+     address field if the host shrinks or browser zoom increases. */
+  max-width: min(250px, 58%);
+  text-overflow: ellipsis;
+  margin-right: 4px;
+  border: 0;
+  border-radius: 6px;
+  background: #e9f0fb;
+  color: var(--navy);
+  padding: 0 5px 0 7px;
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+}
+:where(.browser-toolbar) .route-selector:hover { background: #dde8f7; }
+:where(.browser-toolbar) .state {
+  display: none;
+  flex: 0 1 auto;
+  min-width: 56px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:where(.browser-toolbar) .state.loading { display: block; color: var(--color-gold-text); }
+:where(.browser-toolbar) .download-status {
+  flex: 0 1 150px;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:where(.browser-toolbar) .download-status.completed { color: var(--ok); }
+:where(.browser-toolbar) .download-status.interrupted { color: var(--err); }
+:where(.browser-toolbar) .download-status[hidden] { display: none; }
+
+:where(.browser-toolbar) .bookmark-bar {
+  position: relative;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px 3px;
+  border-bottom: 1px solid var(--line);
+  background: var(--card);
+  -webkit-app-region: no-drag;
+}
+:where(.browser-toolbar) .loading-banner {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  padding: 0 10px;
+  background: #f8fafc;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--navy);
+  font-size: 11px;
+}
+:where(.browser-toolbar) .loading-banner[hidden] { display: none; }
+:where(.browser-toolbar) .loading-banner-indicator {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border: 2px solid #c7d3e2;
+  border-top-color: #174a86;
+  border-radius: 50%;
+  animation: loading-banner-spin 700ms linear infinite;
+}
+:where(.browser-toolbar) .loading-banner strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:where(.browser-toolbar) .loading-banner > span:last-child { margin-left: auto; color: #174a86; font-weight: 650; white-space: nowrap; }
+@keyframes loading-banner-spin { to { transform: rotate(360deg); } }
+:where(.browser-toolbar) .bookmark-items {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow: hidden;
+}
+:where(.browser-toolbar) .bookmark-entry, :where(.browser-toolbar) .bookmark-control {
+  min-width: 0;
+  max-width: 170px;
+  height: 26px;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  color: var(--ink);
+  background: transparent;
+  font-size: 11px;
+  white-space: nowrap;
+}
+:where(.browser-toolbar) .bookmark-entry:hover, :where(.browser-toolbar) .bookmark-control:hover { background: var(--panel); }
+:where(.browser-toolbar) .bookmark-entry::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background: #7e93af;
+}
+:where(.browser-toolbar) .bookmark-entry.official::before { background: var(--gold); }
+:where(.browser-toolbar) .bookmark-entry > span, :where(.browser-toolbar) .bookmark-control > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:where(.browser-toolbar) .bookmark-folder { position: relative; flex: 0 0 auto; }
+:where(.browser-toolbar) .bookmark-folder[hidden] { display: none; }
+:where(.browser-toolbar) .bookmark-folder > .bookmark-control::before {
+  content: "";
+  width: 11px;
+  height: 8px;
+  flex: 0 0 11px;
+  border-radius: 2px;
+  background: #d7b75e;
+  box-shadow: inset 0 2px 0 #f3df9f;
+}
+:where(.browser-toolbar) .bookmark-control { color: var(--navy); font-weight: 650; }
+:where(.browser-toolbar) .bookmark-manage { margin-left: auto; color: var(--muted); }
+
+:where(.browser-toolbar) .find-bar {
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px 3px;
+  border-bottom: 1px solid var(--line);
+  background: var(--card);
+  -webkit-app-region: no-drag;
+}
+:where(.browser-toolbar) .find-bar[hidden] { display: none; }
+:where(.browser-toolbar) .find-bar input {
+  flex: 0 1 260px;
+  height: 28px;
+  border: 1px solid var(--color-control-border);
+  border-radius: 8px;
+  background: var(--field);
+  padding: 0 9px;
+}
+:where(.browser-toolbar) .find-button { flex: 0 0 auto; font-size: 13px; line-height: 1; }
+
+@media (max-width: 860px) {
+  :where(.browser-toolbar) .browser-profile-context { display: none; }
+  :where(.browser-toolbar) .state { display: none; }
+}
+@media (max-width: 720px) {
+  :where(.browser-toolbar) .credential { display: none; }
+  :where(.browser-toolbar) .toolbar { gap: 2px; padding-left: 5px; padding-right: 5px; }
+  :where(.browser-toolbar) .bookmark-bar { padding-left: 5px; padding-right: 5px; }
+}
+@media (max-width: 660px) {
+  :where(.browser-toolbar) .route-badge { max-width: 78px; overflow: hidden; text-overflow: ellipsis; }
+}
+@media (prefers-contrast: more), (forced-colors: active) {
+  :where(.browser-toolbar) .tab.active { border-color: currentColor; text-decoration: underline; box-shadow: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(.browser-toolbar) *, :where(.browser-toolbar) *::before, :where(.browser-toolbar) *::after { transition: none !important; animation: none !important; }
+}
+@keyframes pulse {
+  0%, 100% { opacity: .35; transform: scale(.85); }
+  50% { opacity: 1; transform: scale(1); }
+}
