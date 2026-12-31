@@ -1,8 +1,7 @@
 //! Credential-free gateway locator resolution. Never used during authentication.
 //! HTTP is allowed only to discover an HTTPS root through bounded redirects.
 
-use crate::gateway_connector::GatewayConnectorGeneration;
-use crate::gateway_tls::client_config;
+use crate::engine::{GatewayConnectorGeneration, client_config};
 use crate::{Error, ErrorKind, Result};
 use reqwest::blocking::Client;
 use reqwest::header::LOCATION;

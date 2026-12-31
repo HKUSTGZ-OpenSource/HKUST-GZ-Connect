@@ -100,6 +100,13 @@ zstd = { version = "0.14", optional = true }
 [dev-dependencies]
 # Ephemeral loopback HTTPS certificates; never linked into shipped binaries.
 rcgen = { version = "=0.14.12", default-features = false, features = ["crypto", "ring"] }
+# Source-boundary tooling only; these versions already exist in Cargo.lock.
+proc-macro2 = { version = "=1.0.107", features = ["span-locations"] }
+syn = { version = "=2.0.119", features = ["full", "visit", "extra-traits"] }
+
+[[example]]
+name = "module-facts"
+path = "tooling/module-facts/main.rs"
 
 [profile.release]
 lto = "thin"

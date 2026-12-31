@@ -1,8 +1,7 @@
 //! Credential-free first-use observation, never an authentication trust grant.
 //! Only valid self-issued leaves rejected for UnknownIssuer are eligible.
 
-use crate::gateway_connector::GatewayConnectorGeneration;
-use crate::gateway_tls::client_config_builder;
+use crate::engine::{GatewayConnectorGeneration, client_config_builder};
 use crate::{Error, ErrorKind, Result};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::client::{WebPkiServerVerifier, verify_server_name};

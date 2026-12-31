@@ -1,10 +1,10 @@
-use ec_compat::gateway_connector::GatewayConnectorGeneration;
+use ec_compat::engine::GatewayConnectorGeneration;
+use ec_compat::engine::GatewayTlsTrust;
 use ec_compat::gateway_locator::resolve_gateway_locator;
 use ec_compat::gateway_probe::{
     PublicGatewayProbeResult, observe_self_signed_gateway_certificate,
     probe_public_gateway_with_trust,
 };
-use ec_compat::gateway_tls::GatewayTlsTrust;
 use serde::Serialize;
 use std::time::{Duration, Instant};
 

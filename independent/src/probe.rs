@@ -2,10 +2,9 @@ use crate::adapter::{ControlLayout, OfficialPrefaceAdapter};
 use crate::auth::{AuthState, auth_summary, rsa_encrypt_hex, safe_int};
 use crate::config::{parse_gateway_configuration, parse_tunnel_bootstrap};
 pub use crate::credentials::{MAX_CREDENTIAL_BYTES, read_credentials};
-use crate::gateway_auth::AuthenticatedSessionId;
-use crate::gateway_http::{DEFAULT_TIMEOUT_SECONDS, GatewaySession};
-use crate::modern::{
-    parse_sha256_pin, probe_modern_empty_channels, probe_special_tls_contract, request_modern_token,
+use crate::engine::{
+    AuthenticatedSessionId, DEFAULT_TIMEOUT_SECONDS, GatewaySession, parse_sha256_pin,
+    probe_modern_empty_channels, probe_special_tls_contract, request_modern_token,
 };
 use crate::resource_catalogue::parse_resource_catalogue;
 use crate::tunnel::{
@@ -664,8 +663,8 @@ pub fn run_probe_with_tunnel(
                             let mut summary = json!({
                                 "attempted": true,
                                 "token_established": true,
-                                "token_bytes": crate::modern::MODERN_TOKEN_LEN,
-                                "control_request_bytes": crate::modern::MODERN_CONTROL_REQUEST_LEN,
+                                "token_bytes": crate::engine::MODERN_TOKEN_LEN,
+                                "control_request_bytes": crate::engine::MODERN_CONTROL_REQUEST_LEN,
                                 "special_tls_server_flight": true,
                                 "special_tls_version":
                                     format!("0x{:04x}", contract.protocol_version),

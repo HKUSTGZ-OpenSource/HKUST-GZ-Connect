@@ -103,10 +103,19 @@ cd independent
 cargo fmt --all -- --check
 cargo clippy --locked --all-targets --no-default-features -- -D warnings
 cargo test --locked --no-default-features
+cargo clippy --locked --all-targets --no-default-features --features compatibility-lab -- -D warnings
+cargo test --locked --no-default-features --features compatibility-lab
+cargo fetch --locked
+cargo fetch --locked --manifest-path ../android/native/Cargo.toml
+cargo test --locked --offline --no-default-features --example module-facts
+cd ../desktop
+npm run check:rust-boundaries
 ```
 
 Auth/Control changes also run the synthetic Desktop/Engine fixture. Live-school evidence is a
 separate, explicitly authorized gate and is never inferred from offline tests.
+The [Rust module contract](docs/architecture/rust-module-boundaries.md) records the source grammar,
+exact inventory and fail-closed ownership policy; its offline result does not replace native checks.
 
 ### Persistence, credentials or release
 
