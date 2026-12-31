@@ -272,6 +272,20 @@ jobs:
         run: cargo clippy --locked --all-targets --no-default-features --features compatibility-lab -- -D warnings
       - name: Preserve compatibility laboratory tests
         run: cargo test --locked --no-default-features --features compatibility-lab
+      - name: Prepare locked Rust graph inputs
+        run: |
+          cargo fetch --locked
+          cargo fetch --locked --manifest-path ../android/native/Cargo.toml
+      - name: Test Rust source resolution contracts
+        run: cargo test --locked --offline --no-default-features --example module-facts
+      - name: Install source analysis dependencies
+        working-directory: desktop
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+        run: npm ci
+      - name: Enforce Rust module source boundaries
+        working-directory: desktop
+        run: npm run check:rust-boundaries
       - name: Lint the feature-gated Engine lifecycle fixture
         run: cargo clippy --locked --all-targets --no-default-features --features engine-lifecycle-fixture -- -D warnings
       - name: Exercise the successful Engine subprocess lifecycle

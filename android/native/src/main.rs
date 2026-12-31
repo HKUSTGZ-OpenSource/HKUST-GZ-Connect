@@ -12,6 +12,7 @@ use dns::{Direct, SplitDns};
 use ec_compat::{
     Error, ErrorKind,
     engine::{
+        GatewayConnectorGeneration,
         dns::{VpnDnsResolver, select_vpn_dns_servers},
         ip_packet::DEFAULT_STACK_MTU,
         netstack::VirtualNetstack,
@@ -19,7 +20,6 @@ use ec_compat::{
         session::ModernL3Connection,
         socks_auth::EngineCredentials,
     },
-    gateway_connector::GatewayConnectorGeneration,
 };
 use ingress::Ingress;
 use profile::Profile;

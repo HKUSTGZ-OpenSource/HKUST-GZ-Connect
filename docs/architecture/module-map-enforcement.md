@@ -1,13 +1,13 @@
 # Module map coverage contract
 
-- Status: Path coverage and zero-exception JavaScript AST boundary for M5; Rust enforcement remains incomplete
+- Status: Path coverage and JavaScript/Rust source boundaries; M5 metadata activation is a separate change
 - Owner: architecture and repository maintainers
-- Last verified: 2026-12-28 (Android ownership, M5 domain boundaries and JavaScript loader grammar)
+- Last verified: 2026-12-28 (Android ownership, JavaScript loaders and Rust source resolution)
 - Applies to: `module-map.yml` schema 2, `desktop/scripts/module-map-coverage.js`,
   `desktop/scripts/check-architecture.js`, `desktop/scripts/javascript-module-analysis.js`
-  and `desktop/scripts/module-edge-debt.json`
+  `desktop/scripts/module-edge-debt.json` and `desktop/scripts/rust-module-analysis.js`
 - Scope: path coverage, ownership uniqueness, schema, public-entrypoint existence and
-  AST-derived Desktop JavaScript edges and rejection of unsupported module loaders
+  AST-derived Desktop JavaScript and two-crate Rust source edges with explicit unsupported-grammar rejection
 
 ## What is enforced
 
@@ -77,8 +77,18 @@ module map. A reviewed policy change can alter the debt manifest, so its diff an
 edge inventory must be inspected rather than treating a green check as self-authenticating proof.
 The original textual ratchet included quoted and no-substitution template specifiers but omitted
 computed targets. The JavaScript AST contract below now rejects those targets explicitly. The
-map keeps `dependencyEnforcement: inventory-only` until Rust visibility and dependency edges are
-also enforced; the zero JavaScript exception list alone cannot establish that result.
+map keeps `dependencyEnforcement: inventory-only` pending the separate M5 metadata-activation
+change. The Rust source contract below now provides the second language gate; the zero JavaScript
+exception list alone does not establish that result.
+
+## Rust source edge contract
+
+The [Rust boundary contract](rust-module-boundaries.md) defines the locked AST producer, exact
+two-crate source inventory, namespace/visibility resolver and schema-validated YAML bridge.
+`npm run check:rust-boundaries` is mandatory in the existing `engine` job. External terminals retain
+all local namespace and reexport hops, and only proved test-only effects are excluded. Literal
+embedded assets receive the same owner/entrypoint decision. This source check does not replace
+Rust compilation, external dependency audits, native installation or real-school validation.
 
 ## JavaScript module loading contract
 
@@ -379,10 +389,10 @@ The bounded Browser resource-editing entrypoint retires its sole remaining priva
 The class-only diagnostic enumeration service retires one further private edge.
 IPC-owned Card Board registration retires the final App exception; no grandfathered edges remain.
 The JavaScript AST gate now rejects computed `require()`/`import()` targets and unsupported
-loader aliases; it does not infer permission from an unresolvable expression. Rust visibility,
-aliases, re-export routes, conditional modules and embedded-asset dependencies remain separate
-work. Do not change the field before that enforcement exists. The existing Renderer feature
-checks retain their separately documented policy; final M5 acceptance remains outstanding.
+loader aliases; it does not infer permission from an unresolvable expression. The Rust source
+contract now enforces visibility, aliases, reexport routes, conditional modules and embedded-asset
+dependencies through the same YAML policy. The separate activation change reconciles the metadata
+and active objective. Existing Renderer feature checks retain their separately documented policy.
 The Main zero-exception subset is enforced independently; whole M3 semantic acceptance is a
 separate receipt, not inferred from this map. M4's process-composition outcome is closed;
 broader Rust visibility/config/tunnel boundaries

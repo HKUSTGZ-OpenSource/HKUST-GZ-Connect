@@ -69,6 +69,7 @@ durable contract. Release receipts may use exact tags, commits, workflow runs an
 - Product definition: `product/2.0-product-definition.md`
 - Machine-readable module ownership (path/entrypoint subset enforced): `architecture/module-map.yml`
 - Module-map coverage scope and limits: [schema 2 contract](architecture/module-map-enforcement.md)
+- Rust source resolution and owner boundaries: [Rust module contract](architecture/rust-module-boundaries.md)
 - Modularization plan: `architecture/modularization-plan.md`
 - Collaboration model: `governance/collaboration-model.md`
 - Main protection: `governance/main-branch-protection.md`

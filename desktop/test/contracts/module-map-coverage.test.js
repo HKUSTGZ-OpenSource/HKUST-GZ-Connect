@@ -181,7 +181,7 @@ test('Android ownership preserves app and adapter entrypoints and requires the a
     'android/app/src/main/java/org/hkustgz/connect/CampusVpnService.java',
   ]);
   assert.deepEqual(engine.publicEntrypoints, ['android/native/src/main.rs']);
-  assert.deepEqual(engine.allowedDependencies, ['engine-production', 'engine-protocol']);
+  assert.deepEqual(engine.allowedDependencies, ['engine-production', 'engine-protocol', 'desktop-assets']);
   for (const module of [app, engine]) {
     assert.ok(module.requiredChecks.includes('android-emulator'));
     assert.ok(module.requiredChecks.includes('secret-scan'));
@@ -244,6 +244,42 @@ test('Main composition has a narrower owner than reusable App modules', () => {
   assert.ok(!app.allowedDependencies.includes('desktop-diagnostics'));
   assert.equal(map.dependencyEnforcement, 'inventory-only',
     'ownership split must not be misreported as full dependency enforcement');
+});
+
+test('Rust consumers use narrow engine and embedded-profile entrypoints', () => {
+  const root = path.resolve(__dirname, '../../..');
+  const source = fs.readFileSync(path.join(root, 'docs/architecture/module-map.yml'), 'utf8');
+  const map = parseModuleMap(source);
+  const owner = id => map.modules.find(module => module.id === id);
+  assert.deepEqual(owner('engine-production').allowedDependencies, ['engine-protocol']);
+  assert.deepEqual(owner('compatibility-lab').allowedDependencies, ['engine-protocol', 'engine-production']);
+  assert.deepEqual(owner('android-engine').allowedDependencies, ['engine-production', 'engine-protocol', 'desktop-assets']);
+  assert.deepEqual(owner('desktop-assets').publicEntrypoints, [
+    'desktop/assets/profiles/manifest.json', 'desktop/assets/profiles/hkustgz/school-profile.json',
+    'desktop/assets/profiles/hkustgz/builtin-resources.json', 'desktop/assets/profiles/hkustgz/engine-config.json',
+  ]);
+  assert.deepEqual(moduleImportViolations(source, [
+    ['independent/src/gateway_probe.rs', 'independent/src/engine/mod.rs'],
+    ['independent/src/watch.rs', 'independent/src/engine/mod.rs'],
+    ['android/native/src/main.rs', 'independent/src/engine/mod.rs'],
+  ]), { errors: [], violations: [] });
+  for (const leaf of ['gateway_auth', 'gateway_connector', 'gateway_http', 'gateway_tls', 'modern']) {
+    assert.ok(moduleImportViolations(source, [['independent/src/gateway_probe.rs', `independent/src/${leaf}.rs`]])
+      .violations.some(value => value.endsWith('[private-entrypoint]')));
+  }
+  assert.ok(moduleImportViolations(source, [['independent/src/engine/mod.rs', 'independent/src/watch.rs']])
+    .violations.some(value => value.endsWith('[undeclared-dependency+private-entrypoint]')));
+});
+
+test('the existing engine job runs the language fixtures and offline Rust/YAML gate', () => {
+  const root = path.resolve(__dirname, '../../..');
+  const ci = require('js-yaml').load(fs.readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8'));
+  const engine = ci.jobs.engine;
+  assert.equal(engine['runs-on'], 'ubuntu-latest');
+  assert.equal(engine['timeout-minutes'], 20);
+  assert.ok(engine.steps.some(step => step.run === 'cargo test --locked --offline --no-default-features --example module-facts'));
+  assert.ok(engine.steps.some(step => step['working-directory'] === 'desktop' && step.run === 'npm run check:rust-boundaries'));
+  assert.ok(engine.steps.some(step => step.run === 'npm ci' && step.env?.ELECTRON_SKIP_BINARY_DOWNLOAD === 1));
 });
 
 test('static module imports distinguish undeclared edges from private entrypoints', () => {

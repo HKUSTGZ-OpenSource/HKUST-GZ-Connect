@@ -1,5 +1,5 @@
-pub use crate::gateway_http::endpoint_url;
-use crate::gateway_tls::client_config_builder;
+use crate::engine::client_config_builder;
+pub use crate::engine::endpoint_url;
 use crate::xml::{MAX_XML_BYTES, child_text, direct_child, parse_xml};
 use crate::{Error, Result};
 use reqwest::blocking::{Client, Response};

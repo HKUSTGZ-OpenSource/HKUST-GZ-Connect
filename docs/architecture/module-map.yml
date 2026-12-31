@@ -68,7 +68,11 @@ modules:
 
   - id: desktop-assets
     paths: [desktop/assets/**]
-    publicEntrypoints: [desktop/assets/profiles/manifest.json]
+    publicEntrypoints:
+      - desktop/assets/profiles/manifest.json
+      - desktop/assets/profiles/hkustgz/school-profile.json
+      - desktop/assets/profiles/hkustgz/builtin-resources.json
+      - desktop/assets/profiles/hkustgz/engine-config.json
     allowedDependencies: []
     risk: high
     requiredChecks: [desktop, package-verifier, secret-scan]
@@ -207,7 +211,7 @@ modules:
   - id: android-engine
     paths: [android/native/src/**]
     publicEntrypoints: [android/native/src/main.rs]
-    allowedDependencies: [engine-production, engine-protocol]
+    allowedDependencies: [engine-production, engine-protocol, desktop-assets]
     risk: critical
     requiredChecks: [android-emulator, engine, secret-scan]
 
@@ -289,7 +293,7 @@ modules:
       - independent/cleanroom/**
       - independent/baselines/**
     publicEntrypoints: []
-    allowedDependencies: [engine-protocol]
+    allowedDependencies: [engine-protocol, engine-production]
     risk: restricted-evidence
     requiredChecks: [offline-tests, secret-scan]
 

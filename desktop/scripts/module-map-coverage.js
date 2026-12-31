@@ -149,7 +149,8 @@ function moduleCoverage(source, files) {
 }
 
 // This policy consumes already-resolved edges; it does not parse source syntax.
-// The JavaScript AST gate rejects unsupported loaders before this YAML decision.
+// JavaScript and Rust AST producers reject unsupported syntax and resolution
+// before this shared YAML decision. Neither maintains another owner allowlist.
 function moduleImportViolations(source, imports) {
   let document;
   try { document = parseModuleMap(source); }

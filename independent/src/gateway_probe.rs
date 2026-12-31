@@ -5,9 +5,7 @@
 //! public-address connector policy used by production, retains no Cookie jar,
 //! and returns only a bounded sanitized classification.
 
-use crate::gateway_connector::GatewayConnectorGeneration;
-use crate::gateway_http::endpoint_url;
-use crate::gateway_tls::{GatewayTlsTrust, client_config};
+use crate::engine::{GatewayConnectorGeneration, GatewayTlsTrust, client_config, endpoint_url};
 use crate::xml::{first_descendant_text, parse_xml};
 use crate::{Error, ErrorKind, Result};
 use reqwest::blocking::Client;
