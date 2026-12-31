@@ -1,0 +1,71 @@
+/* Scoped without increasing selector specificity; shared card geometry stays in the shell. */
+:where(.routing-rules-dialog) .routing-rule-preview {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 9px;
+  color: #244f77;
+  background: #edf5fb;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+:where(.routing-rules-dialog) .routing-rule-preview.error { color: var(--err); background: #fef1f0; }
+
+:where(.tower-routing-card) .routing-card-heading .mini { flex: 0 0 auto; margin-left: auto; }
+:where(.tower-routing-card).tower-access-card { gap: 14px; }
+:where(.tower-routing-card) .routing-consumer-scope { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+:where(.tower-routing-card) .routing-consumer-scope > div { min-width: 0; padding: 9px 11px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--field); display: flex; flex-direction: column; gap: 3px; }
+:where(.tower-routing-card) .routing-consumer-scope strong { color: var(--navy); font-size: 11.5px; }
+:where(.tower-routing-card) .routing-consumer-scope span { color: var(--muted); font-size: 11.5px; line-height: 1.35; }
+:where(.tower-routing-card) .routing-policy-section { display: flex; min-width: 0; flex-direction: column; gap: 8px; }
+:where(.tower-routing-card) .routing-section-heading { min-width: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+:where(.tower-routing-card) .routing-section-heading > strong, :where(.tower-routing-card) .routing-section-heading > div > strong { color: var(--navy); font-size: 12px; }
+:where(.tower-routing-card) .routing-section-heading > span, :where(.tower-routing-card) .routing-section-heading > div > span { color: var(--muted); font-size: 11.5px; line-height: 1.4; }
+:where(.tower-routing-card) .routing-section-heading > div { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+:where(.tower-routing-card) .routing-stack-grid { min-height: 0; margin-top: 2px; gap: 10px; }
+:where(.tower-routing-card) .routing-stack-grid .category-stack-tabs { padding: 0 6px; }
+:where(.tower-routing-card) .routing-stack-grid .stacked-category-tab { height: 34px; padding: 0 10px 6px; font-size: 11.5px; }
+:where(.tower-routing-card) .routing-rule-card { min-height: 0; border-radius: 12px; box-shadow: none; }
+:where(.tower-routing-card) .routing-rule-card > header { min-height: 39px; padding: 8px 11px; }
+:where(.tower-routing-card) .routing-rule-card > header h3 { font-size: 12px; }
+:where(.tower-routing-card) .routing-rule-stack-list { max-height: 244px; overflow-x: hidden; overflow-y: auto; padding: 4px 9px 7px; }
+:where(.tower-routing-card) .routing-rule-row {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 6px 2px;
+  border: 0;
+  border-bottom: 1px solid #edf1f6;
+  color: inherit;
+  background: transparent;
+  display: grid;
+  grid-template-columns: 27px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  text-align: left;
+  cursor: pointer;
+}
+:where(.tower-routing-card) .routing-rule-row:last-child { border-bottom: 0; }
+:where(.tower-routing-card) .routing-rule-row:hover:not(:disabled) strong { color: var(--navy-2); }
+:where(.tower-routing-card) .routing-rule-row .category-site-icon { width: 27px; height: 27px; font-size: 13px; }
+:where(.tower-routing-card) .routing-rule-row .category-site-copy strong { font-size: 12px; }
+:where(.tower-routing-card) .routing-rule-row .category-site-copy small { font-size: 11.5px; }
+:where(.tower-routing-card) .routing-rule-edit { color: var(--muted); font-size: 11.5px; }
+:where(.tower-routing-card) .routing-export-section { min-width: 0; padding-top: 14px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
+:where(.routing-rules-dialog) .routing-rule-editor-body { padding-top: 16px; }
+
+@media (max-width: 609px) {
+  :where(.tower-routing-card) .routing-card-heading { align-items: flex-start; flex-wrap: wrap; }
+  :where(.tower-routing-card) .routing-card-heading .mini { margin-left: 41px; }
+  :where(.tower-routing-card) .routing-consumer-scope { grid-template-columns: 1fr; }
+  :where(.tower-routing-card) .routing-section-heading { align-items: flex-start; flex-direction: column; gap: 4px; }
+}
+
+/* Retain the compact shared card header override from the original cascade. */
+@media (max-width: 519px) {
+  :where(.tower-routing-card) .routing-rule-card > header { min-height: 40px; padding: 9px 11px; }
+}
+
+@media (max-width: 319px) {
+  :where(.tower-routing-card) .routing-card-heading .mini { margin-left: 0; }
+}

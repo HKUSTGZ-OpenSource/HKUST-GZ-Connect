@@ -541,7 +541,10 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
     '/renderer/features/integration-center/model.mjs',
     '/renderer/features/integration-center/lifecycle.mjs',
     '/renderer/features/integration-center/lifetime.mjs',
-    '/renderer/routing-manager.js',
+    '/renderer/features/routing-manager/index.mjs',
+    '/renderer/features/routing-manager/model.mjs',
+    '/renderer/features/routing-manager/stack-view.mjs',
+    '/renderer/features/routing-manager/view.css',
     '/renderer/features/category-dialog/index.mjs',
     '/renderer/features/usability/index.mjs',
     '/renderer/features/usability/view.css',
@@ -586,6 +589,9 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
   }
   if (entries.has('/renderer/add-website-dialog.js')) {
     throw new Error('retired add website dialog global entered the package');
+  }
+  if (entries.has('/renderer/routing-manager.js')) {
+    throw new Error('retired routing manager global entered the package');
   }
   if (entries.has('/renderer/certificate-manager.js')) {
     throw new Error('retired certificate manager global entered the package');
@@ -650,7 +656,6 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
     }
   }
   for (const feature of [
-    'routing-manager',
     'campus-category-stacks', 'campus-service-workspace',
   ]) {
     const featureScript = packagedIndex.indexOf(`src="${feature}.js"`);

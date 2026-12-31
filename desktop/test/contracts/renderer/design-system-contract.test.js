@@ -11,6 +11,7 @@ const controlHtml = fs.readFileSync(path.join(renderer, 'index.html'), 'utf8');
 const browserHtml = fs.readFileSync(path.join(renderer, 'campus-browser.html'), 'utf8');
 const controlCss = fs.readFileSync(path.join(renderer, 'styles.css'), 'utf8');
 const connectionOverviewCss = fs.readFileSync(path.join(renderer, 'features', 'connection-overview', 'view.css'), 'utf8');
+const routingCss = fs.readFileSync(path.join(renderer, 'features', 'routing-manager', 'view.css'), 'utf8');
 const cardBoardCss = fs.readFileSync(path.join(renderer, 'components', 'card-board', 'card-board.css'), 'utf8');
 const browserCss = fs.readFileSync(path.join(renderer, 'campus-browser.css'), 'utf8');
 const workspaceCss = fs.readFileSync(path.join(renderer, 'campus-workspace.css'), 'utf8');
@@ -42,7 +43,7 @@ test('control panel and Campus Browser share one bounded design-token vocabulary
     assert.ok(tokensAt > 0 && tokensAt < surfaceAt, 'design tokens must load before surface CSS');
   }
   assert.deepEqual([...controlHtml.matchAll(/<link rel="stylesheet" href="([^"]+)"/gu)].map(match => match[1]),
-    ['design-tokens.css', 'styles.css', 'features/connection-overview/view.css', 'features/usability/view.css', 'features/proxy-auth-migration/view.css', 'features/add-website-dialog/view.css', 'features/certificate-manager/view.css', 'features/campus-data/view.css', 'components/card-board/card-board.css', 'components/workspace-glass.css'],
+    ['design-tokens.css', 'styles.css', 'features/connection-overview/view.css', 'features/usability/view.css', 'features/proxy-auth-migration/view.css', 'features/add-website-dialog/view.css', 'features/certificate-manager/view.css', 'features/routing-manager/view.css', 'features/campus-data/view.css', 'components/card-board/card-board.css', 'components/workspace-glass.css'],
     'load tokens, shared shell, owned feature views and shared card-board in order');
   assert.ok(controlHtml.indexOf('styles.css') < controlHtml.indexOf('components/card-board/card-board.css'),
     'component CSS must be layered after the canonical shell surface');
@@ -91,8 +92,8 @@ test('auxiliary copy retains AA contrast and legible compact metadata sizes', ()
   }
   assert.match(workspaceCss, /var\(--color-text-muted\)/u);
   assert.match(controlCss, /\.page-sub\s*\{[^}]*font-size:\s*13px/u);
-  assert.match(controlCss, /\.routing-rule-row \.category-site-copy small\s*\{[^}]*font-size:\s*11\.5px/u);
-  assert.match(controlCss, /\.routing-rule-edit\s*\{[^}]*font-size:\s*11\.5px/u);
+  assert.match(routingCss, /\.routing-rule-row \.category-site-copy small\s*\{[^}]*font-size:\s*11\.5px/u);
+  assert.match(routingCss, /\.routing-rule-edit\s*\{[^}]*font-size:\s*11\.5px/u);
   assert.match(controlCss, /@media\s*\(max-width:\s*519px\)[\s\S]*\.category-site-copy small\s*\{[^}]*font-size:\s*11\.5px/u);
   assert.match(workspaceCss, /\.resource-route\s*\{[^}]*font-size:\s*12px/u);
 });
