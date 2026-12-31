@@ -15,10 +15,6 @@ let st = {
   lastError: null,
 };
 let settings = {};
-let campusActionBusy = false;
-const pendingFavorites = new Map();
-let campusResources = [], resourceGroups = [], serviceDeskData = null, portalServiceDeskData = null;
-let serviceDeskProfileId = null;
 let usabilityFeature = null, serviceWorkspace = null, groupDialogFeature = null, favoriteDialogFeature = null, campusDataFeature = null;
 let proxyAuthFeature = null, browserNewTabSettings = null, addWebsiteFeature = null, connectionOverviewFeature = null;
 let controlTowerFeature = null, accountFeature = null;
@@ -33,6 +29,22 @@ const controlBoard = rendererFeatures.mount('card-board', {
   onAddSite: () => addWebsiteFeature.open(),
   onRenameCard: ({ card }) => { if (card?.id) groupDialogFeature.open({ id: card.id, name: card.name }); },
   toast: (message, tone) => usabilityFeature?.toast(message, tone),
+});
+const resourceActions = rendererFeatures.mount('resource-actions', {
+  document, translate: (key, vars) => t(key, vars), escapeHtml: esc,
+  api: {
+    openResource: id => window.api.openResource(id),
+    openCampusBrowser: request => window.api.openCampusBrowser(request),
+    toggleResourceFavorite: id => window.api.toggleResourceFavorite(id),
+    getState: () => window.api.getState(),
+  },
+  renderBoard: model => controlBoard.render(model), renderService: () => serviceWorkspace?.render(),
+  toast: (message, tone) => usabilityFeature?.toast(message, tone),
+  selectPersonal: () => serviceWorkspace?.setTab('personal', { focus: false }), focusCard: controlBoard.focusCard,
+  requestAnimationFrame: callback => window.requestAnimationFrame(callback),
+  cancelAnimationFrame: frame => window.cancelAnimationFrame(frame),
+  retireContext: [() => addWebsiteFeature?.resetContext(), () => groupDialogFeature?.resetContext(),
+    () => favoriteDialogFeature?.resetContext()],
 });
 ['auth-challenge', 'integration-center'].forEach(id => rendererFeatures.mount(id, { api: window.api, document, i18n: i18n, target: window }));
 const updateNoticesFeature = rendererFeatures.mount('update-notices', {
@@ -94,16 +106,11 @@ function applyLocale(rawLocale) {
 }
 function setPage(page) { return shellNavigation.openPage(page); }
 
-function retireCardFavorites() {
-  for (const { button } of pendingFavorites.values()) button.removeAttribute('aria-disabled');
-  pendingFavorites.clear();
-}
-
 function renderConnect(s) {
   // Status pushes carry the effective locale so a language switch re-renders
   // live; locally constructed state has no locale and keeps the current one.
   if (typeof s.locale === 'string') applyLocale(s.locale);
-  if (typeof s.loggedIn === 'boolean' && st.loggedIn !== s.loggedIn) retireCardFavorites();
+  resourceActions.updateContext(s);
   st = { ...st, ...s };
   usabilityFeature?.updateConnection(s);
   connectionOverviewFeature?.renderStatus(s, t);
@@ -117,37 +124,18 @@ function renderTelemetry(tele) {
   connectionOverviewFeature?.renderTelemetry(tele, t);
 }
 
-function renderResources() {
-  controlBoard.render({
-    resources: campusResources, groups: resourceGroups, translate: t, escapeHtml: esc,
-    scope: `${serviceDeskProfileId || ''}/${st.loggedIn === true}`,
-  });
-  serviceWorkspace?.render();
-}
-
-async function openDeepLink(resourceId, fallbackUrl) {
-  if (resourceId && campusResources.some((resource) => resource.id === resourceId)) {
-    await openCampus({ id: resourceId });
-    return;
-  }
-  if (fallbackUrl) await openCampus(fallbackUrl);
-}
+function renderResources() { resourceActions.render(); }
+function openCampus(selected) { return resourceActions.openCampus(selected); }
+function openDeepLink(resourceId, fallbackUrl) { return resourceActions.openDeepLink(resourceId, fallbackUrl); }
 
 async function refreshState({ preserveTower = false, isCurrent = () => true } = {}) {
   const s = await window.api.getState();
   if (!isCurrent(s)) return;
   applyLocale(s.locale);
   document.dispatchEvent(new CustomEvent('app-state-refreshed', { detail: { schoolProfile: s.schoolProfile, loggedIn: s.loggedIn } }));
-  const nextProfileId = s.schoolProfile?.profileId || null;
-  if (serviceDeskProfileId !== nextProfileId || settings.username !== s.settings?.username) retireCardFavorites();
   settings = s.settings || {};
-  campusResources = Array.isArray(s.campusResources) ? s.campusResources : [];
-  resourceGroups = Array.isArray(s.resourceGroups) ? s.resourceGroups : [];
-  if (serviceDeskProfileId !== nextProfileId) portalServiceDeskData = null;
-  serviceDeskProfileId = nextProfileId;
-  serviceDeskData = s.serviceDesk || null;
+  resourceActions.publishSnapshot(s);
   renderConnect(s);
-  renderResources();
   controlTowerFeature?.render(settings, { preserve: preserveTower });
   $('acct').textContent = settings.username || '—';
   $('ver').textContent = s.version ? `v${s.version}` : '—';
@@ -159,60 +147,6 @@ async function refreshState({ preserveTower = false, isCurrent = () => true } = 
   return s;
 }
 
-async function openCampus(selected) {
-  if (campusActionBusy) return;
-  campusActionBusy = true;
-  try {
-    const result = selected && typeof selected === 'object' && selected.id
-      ? await window.api.openResource(selected.id)
-      : await window.api.openCampusBrowser({ url: String(selected || '') });
-    if (Array.isArray(result?.resources)) {
-      campusResources = result.resources;
-      renderResources();
-    }
-    if (!result || !result.ok) usabilityFeature?.toast(result?.error || t('quick.browserOpenFailed'), 'error');
-  } finally {
-    campusActionBusy = false;
-  }
-}
-async function toggleCardFavorite(resource, button) {
-  // The pinned and personal boards can point at the same resource.
-  if (pendingFavorites.has(resource.id)) return;
-  const request = { button };
-  pendingFavorites.set(resource.id, request);
-  button.setAttribute('aria-disabled', 'true');
-  const current = () => pendingFavorites.get(resource.id) === request;
-  try {
-    const result = await window.api.toggleResourceFavorite(resource.id);
-    if (!current()) return;
-    if (!result?.ok) {
-      usabilityFeature?.toast(result?.error || t('resources.favoriteFailed'), 'error');
-      return;
-    }
-    campusResources = result.resources || campusResources;
-    renderResources();
-    usabilityFeature?.toast(t(resource.favorite ? 'resources.unfavoriteSaved' : 'resources.favoriteSaved'));
-  } catch {
-    if (current()) usabilityFeature?.toast(t('resources.favoriteFailed'), 'error');
-  } finally {
-    if (current()) {
-      pendingFavorites.delete(resource.id);
-      button.removeAttribute('aria-disabled');
-    }
-  }
-}
-
-function handleCardBoardResourceAction(event) {
-  const target = event.target.closest('[data-campus-id]');
-  const resource = campusResources.find((item) => item.id === target?.dataset.campusId);
-  if (!resource) return;
-  const button = event.target.closest('[data-resource-action]');
-  const action = button?.dataset.resourceAction;
-  if (action === 'favorite') void toggleCardFavorite(resource, button);
-  if (action === 'open') openCampus(resource);
-}
-$('campusResources').addEventListener('click', handleCardBoardResourceAction);
-$('connectCardBoardHost').addEventListener('click', handleCardBoardResourceAction);
 $('closeAction').addEventListener('change', async () => {
   await window.api.save({ closeAction: $('closeAction').value });
   settings.closeAction = $('closeAction').value;
@@ -229,7 +163,6 @@ document.addEventListener('visibilitychange', () => {
 });
 
 
-$('openBrowser').addEventListener('click', () => openCampus());
 $('openLog2').addEventListener('click', () => window.api.openLog());
 
 // settings
@@ -301,31 +234,34 @@ addWebsiteFeature = rendererFeatures.mount('add-website-dialog', {
     openResource: (id) => window.api.openResource(id),
     getState: () => window.api.getState(),
   }, document, translate: (key, vars) => t(key, vars),
-  getResources: () => campusResources, setResources: (resources) => { campusResources = resources; renderResources(); },
-  getGroups: () => resourceGroups, setGroups: (groups) => { resourceGroups = groups; renderResources(); },
+  getResources: resourceActions.getResources, getGroups: resourceActions.getGroups,
+  getContext: resourceActions.context, capturePublication: resourceActions.capturePublication, publishResult: resourceActions.publishResult,
+  publishRead: resourceActions.publishRead,
   toast: (message, tone) => usabilityFeature?.toast(message, tone),
   setTimeoutFn: (callback, delay) => window.setTimeout(callback, delay),
   clearTimeoutFn: (timer) => window.clearTimeout(timer),
 });
 groupDialogFeature = rendererFeatures.mount('category-dialog', {
   api: window.api, document, translate: (key, vars) => t(key, vars),
-  getGroups: () => resourceGroups, onChanged: groups => { resourceGroups = groups; renderResources(); },
+  getGroups: resourceActions.getGroups,
+  getContext: resourceActions.context, capturePublication: resourceActions.capturePublication, publishResult: resourceActions.publishResult,
   onCreated: id => controlBoard.focusCard('user-collection', id),
   schedule: callback => window.requestAnimationFrame(callback), cancelFrame: id => window.cancelAnimationFrame(id),
   toast: (message, tone) => usabilityFeature?.toast(message, tone),
 });
 favoriteDialogFeature = rendererFeatures.mount('official-favorites', {
-  api: window.api, document, translate: (key, vars) => t(key, vars), getResources: () => campusResources, getGroups: () => resourceGroups,
-  setResources: (resources) => { campusResources = resources; renderResources(); }, setGroups: (groups) => { resourceGroups = groups; renderResources(); },
-  onSaved: ({ groupId }) => { serviceWorkspace?.setTab('personal', { focus: false }); requestAnimationFrame(() => controlBoard.focusCard(groupId ? 'user-collection' : 'system-widget', groupId || 'ungrouped-favorites')); },
+  api: window.api, document, translate: (key, vars) => t(key, vars),
+  getResources: resourceActions.getResources, getGroups: resourceActions.getGroups,
+  getContext: resourceActions.context, capturePublication: resourceActions.capturePublication, publishResult: resourceActions.publishResult,
+  onSaved: resourceActions.focusFavorite,
   toast: (message, tone) => usabilityFeature?.toast(message, tone),
 });
 serviceWorkspace = rendererFeatures.mount('service-workspace', {
   document,
   translate: (key, vars) => t(key, vars),
   escapeHtml: esc,
-  getServiceDesk: () => portalServiceDeskData || serviceDeskData,
-  getPersonalCategories: () => controlBoard.personalCategoryProjection(campusResources, resourceGroups, t),
+  getServiceDesk: resourceActions.getServiceDesk,
+  getPersonalCategories: () => controlBoard.personalCategoryProjection(resourceActions.getResources(), resourceActions.getGroups(), t),
   openEntryUrl: (url) => openCampus(url),
   openDeepLink,
   isEntryFavorite: (entry) => favoriteDialogFeature.isFavorite(entry),
@@ -342,17 +278,7 @@ campusDataFeature = rendererFeatures.mount('campus-data', {
   translate: (key, vars) => t(key, vars),
   escapeHtml: esc,
   openDeepLink,
-  onCatalog: (catalog) => {
-    if (catalog !== null && catalog?.state !== 'ready') return;
-    portalServiceDeskData = catalog === null ? null : {
-      schemaVersion: 1,
-      applicationGroups: catalog.applicationGroups,
-      applications: catalog.applications,
-      serviceGroups: catalog.serviceGroups,
-      serviceItems: catalog.serviceItems,
-    };
-    serviceWorkspace?.render();
-  },
+  onCatalog: resourceActions.publishCatalog,
 });
 connectionOverviewFeature = rendererFeatures.mount('connection-overview', {
   document,

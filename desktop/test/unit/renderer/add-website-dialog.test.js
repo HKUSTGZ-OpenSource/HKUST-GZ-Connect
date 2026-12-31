@@ -19,7 +19,7 @@ class Element extends EventTarget {
   close() { this.open = false; this.dispatchEvent(new Event('close')); }
 }
 function fixture(overrides = {}, timing = { setTimeout, clearTimeout }) {
-  const nodes = new Map();
+  const nodes = new Map(), context = Object.freeze({});
   const f = { resources: [], groups: [], calls: [], toasts: [], active: null };
   const node = id => {
     if (!nodes.has(id)) {
@@ -48,8 +48,13 @@ function fixture(overrides = {}, timing = { setTimeout, clearTimeout }) {
   f.options = { api, document: doc, translate: key => key,
     setTimeoutFn: timing.setTimeout, clearTimeoutFn: timing.clearTimeout,
     getResources: () => f.resources, getGroups: () => f.groups,
-    setResources: value => { f.resources = value; },
-    setGroups: value => { f.groups = value; },
+    getContext: () => context, capturePublication: () => null,
+    publishRead: state => { f.resources = state.campusResources; f.groups = state.resourceGroups; return true; },
+    publishResult: result => {
+      if (Array.isArray(result.resources)) f.resources = result.resources;
+      if (Array.isArray(result.groups)) f.groups = result.groups;
+      return true;
+    },
     toast: (...args) => { f.toasts.push(args); },
   };
   f.owner = create(f.options); f.document = doc; f.api = api;
@@ -265,7 +270,7 @@ test('native close failure during disposal cannot retain draft fields or listene
 
 test('retirement from a model publication cannot publish groups, toast or open a Browser afterwards', async () => {
   const f=fixture(); f.owner.dispose(); let owner;
-  owner=create({...f.options,setResources:value=>{f.resources=value;owner.dispose();}});
+  owner=create({...f.options,publishResult:result=>{f.resources=result.resources;owner.dispose();}});
   owner.start(); owner.open(); f.node('addWebsiteUrl').value='https://synthetic.example.edu/';
   f.node('addWebsiteName').value='Draft'; await f.submit();
   assert.deepEqual(f.calls.map(([kind])=>kind),['create']);

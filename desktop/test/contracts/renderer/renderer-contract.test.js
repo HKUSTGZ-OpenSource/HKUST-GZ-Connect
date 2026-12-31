@@ -15,6 +15,7 @@ const css = fs.readFileSync(path.join(rendererDir, 'styles.css'), 'utf8')
   + fs.readFileSync(path.join(rendererDir, 'features/campus-data/view.css'), 'utf8')
   + fs.readFileSync(path.join(rendererDir, 'features/service-workspace/view.css'), 'utf8');
 const appJs = fs.readFileSync(path.join(rendererDir, 'app.js'), 'utf8');
+const resourceActionsJs = fs.readFileSync(path.join(rendererDir, 'features/resource-actions/index.mjs'), 'utf8');
 const shellNavigationJs = fs.readFileSync(path.join(rendererDir, 'features/shell-navigation/index.mjs'), 'utf8');
 const connectionOverviewJs = fs.readFileSync(
   path.join(rendererDir, 'features/connection-overview/index.mjs'), 'utf8',
@@ -43,6 +44,7 @@ test('login fields keep native keyboard and password-manager semantics', () => {
   assert.match(appJs, /accountFeature\?\.renderStatus\(s\)/);
   assert.match(accountJs, /import \{ evaluateLoginProgress \} from '\.\/model\.mjs'/);
   assert.match(appJs, /controlBoard\.render/u);
+  assert.match(appJs, /rendererFeatures\.mount\('resource-actions'/u);
   assert.doesNotMatch(appJs, /function evaluateLoginProgress\(/);
   assert.doesNotMatch(appJs, /function visibleResources\(|function routeLabel\(/);
   assert.doesNotMatch(appJs, /saved\.ok[\s\S]{0,180}lgPass'\)\.value\s*=\s*''[\s\S]{0,80}show\('dash'\)/);
@@ -247,9 +249,9 @@ test('personal categories drive the card board with ID-only resource actions', (
   }
   assert.doesNotMatch(html, /id="resourceView"|id="resourceViewChips"|id="categoryModeCatalog"/u,
     'the hidden legacy view controls and source tabs are gone');
-  assert.match(appJs, /window\.api\.openResource\(selected\.id\)/u);
-  assert.match(appJs, /window\.api\.toggleResourceFavorite\(resource\.id\)/u);
-  assert.doesNotMatch(appJs, /openCampusBrowser\(\{\s*url:\s*selected\.url/u);
+  assert.match(resourceActionsJs, /api\.openResource\(selected\.id\)/u);
+  assert.match(resourceActionsJs, /api\.toggleResourceFavorite\(resource\.id\)/u);
+  assert.doesNotMatch(resourceActionsJs, /openCampusBrowser\(\{\s*url:\s*selected\.url/u);
   assert.match(html, /class="card-board-mount"/u);
   assert.match(categoryStacksJs, /officialCategoryProjection/u);
   assert.match(categoryStacksJs, /personalCategoryProjection/u);

@@ -1,8 +1,9 @@
 // Main owns the submitted mutation. Only the originating, still-open
 // dialog may publish its result or change a form control.
-export function create({ api, document, translate, getGroups, onChanged, onCreated, schedule, cancelFrame, toast } = {}) {
+export function create({ api, document, translate, getGroups, onCreated, schedule, cancelFrame, toast, getContext,
+  capturePublication, publishResult } = {}) {
   if ([api?.createFavoriteGroup, api?.renameFavoriteGroup, document?.getElementById,
-    translate, getGroups, onChanged, onCreated, schedule, cancelFrame, toast].some(fn => typeof fn !== 'function')) {
+    translate, getGroups, onCreated, schedule, cancelFrame, toast, getContext, capturePublication, publishResult].some(fn => typeof fn !== 'function')) {
     throw new TypeError('category dialog capabilities are incomplete');
   }
   const field = id => document.getElementById(id);
@@ -36,7 +37,7 @@ export function create({ api, document, translate, getGroups, onChanged, onCreat
   function open(group = null) {
     if (!started || disposed) return false;
     retireFocus();
-    draft = { groupId: group?.id || null, pending: false };
+    draft = { groupId: group?.id || null, pending: false, context: getContext() };
     field('groupDialogTitle').textContent = translate(group ? 'group.renameTitle' : 'group.createTitle');
     nameInput.value = group?.name || '';
     errorText.textContent = '';
@@ -61,7 +62,9 @@ export function create({ api, document, translate, getGroups, onChanged, onCreat
   async function submit(event) {
     event.preventDefault();
     const request = draft;
-    if (!request || request.pending || !dialog.open) return;
+    if (!request || request.pending || !dialog.open || request.context !== getContext()) return;
+    const context = getContext();
+    const current = () => !disposed && context === getContext() && draft === request && dialog.open;
     const name = nameInput.value.trim();
     if (!name || name.length > 30) {
       errorText.textContent = translate('group.invalid');
@@ -71,10 +74,11 @@ export function create({ api, document, translate, getGroups, onChanged, onCreat
     save.disabled = true;
     errorText.textContent = '';
     try {
+      const publication = capturePublication();
       const result = request.groupId
         ? await api.renameFavoriteGroup(request.groupId, name)
         : await api.createFavoriteGroup(name);
-      if (draft !== request || !dialog.open) return;
+      if (!current()) return;
       if (!result?.ok) {
         errorText.textContent = result?.error || translate('group.failed');
         return;
@@ -85,24 +89,36 @@ export function create({ api, document, translate, getGroups, onChanged, onCreat
       const savedRevision = revision;
       draft = null;
       dialog.close();
-      onChanged(groups);
-      if (disposed || revision !== savedRevision) return;
+      const published = publishResult({ groups }, publication, () => !disposed);
+      if ((published?.then ? await published : published) !== true) return;
+      if (disposed || context !== getContext() || revision !== savedRevision) return;
       toast(translate('resources.changesSaved'));
       if (added.length === 1) {
         frame = schedule(() => {
-          if (disposed || savedRevision !== revision) return;
+          if (disposed || context !== getContext() || savedRevision !== revision) return;
           frame = null;
           if (!document.querySelector('dialog[open]')) onCreated(added[0].id);
         });
       }
     } catch {
-      if (draft === request && dialog.open) errorText.textContent = translate('group.failed');
+      if (current()) errorText.textContent = translate('group.failed');
     } finally {
-      if (draft === request && dialog.open) {
+      if (current()) {
         request.pending = false;
         save.disabled = false;
       }
     }
+  }
+
+  function resetContext() {
+    if (!started || disposed) return false;
+    draft = null;
+    const errors = [], attempt = action => { try { action(); } catch (error) { errors.push(error); } };
+    attempt(retireFocus);
+    attempt(() => { if (dialog.open) dialog.close(); });
+    attempt(() => { nameInput.value = ''; errorText.textContent = ''; save.disabled = false; });
+    if (errors.length) throw new AggregateError(errors, 'category context cleanup failed');
+    return true;
   }
 
   function start() {
@@ -122,5 +138,5 @@ export function create({ api, document, translate, getGroups, onChanged, onCreat
     return true;
   }
 
-  return Object.freeze({ start, open, dispose });
+  return Object.freeze({ start, open, resetContext, dispose });
 }

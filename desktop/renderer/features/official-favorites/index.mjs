@@ -14,12 +14,13 @@ export function create({
   translate,
   getResources,
   getGroups,
-  setResources,
-  setGroups,
+  getContext,
+  capturePublication,
+  publishResult,
   onSaved = () => {},
   toast = () => {},
 } = {}) {
-  for (const dependency of [translate, getResources, getGroups, setResources, setGroups]) {
+  for (const dependency of [translate, getResources, getGroups, getContext, capturePublication, publishResult]) {
     if (typeof dependency !== 'function') {
       throw new TypeError('official favorite dialog dependencies are incomplete');
     }
@@ -37,6 +38,7 @@ export function create({
   let started = false;
   let disposed = false;
   const unlisten = [];
+  let entryContext = null;
 
   function resourceFor(target = entry) {
     if (disposed) return null;
@@ -85,6 +87,7 @@ export function create({
   function open(nextEntry) {
     if (disposed || !nextEntry?.id || !comparableUrl(nextEntry.url)) return false;
     entry = nextEntry;
+    entryContext = getContext();
     revision += 1;
     $('officialFavoriteName').textContent = localized(entry, 'Name');
     $('officialFavoriteDescription').textContent = localized(entry, 'UseCase');
@@ -99,9 +102,10 @@ export function create({
 
   async function submit(event) {
     event.preventDefault();
-    if (disposed || busy || !entry) return;
+    if (disposed || busy || !entry || entryContext !== getContext()) return;
     const currentRevision = revision;
-    const current = () => !disposed && currentRevision === revision && dialog.open;
+    const context = getContext();
+    const current = () => !disposed && context === getContext() && currentRevision === revision && dialog.open;
     $('officialFavoriteError').textContent = '';
     setBusy(true);
     try {
@@ -119,6 +123,7 @@ export function create({
           return;
         }
         const previousIds = new Set(getGroups().map(({ id }) => id));
+        const publication = capturePublication();
         const created = await api.createFavoriteGroup(name);
         if (!current()) return;
         if (!created?.ok) throw new Error(created?.error || translate('favoriteDialog.failed'));
@@ -126,18 +131,22 @@ export function create({
         const added = groups.filter(({ id }) => !previousIds.has(id));
         if (added.length !== 1) throw new Error(translate('favoriteDialog.failed'));
         groupId = added[0].id;
-        setGroups(groups);
+        const publishedGroup = publishResult({ groups }, publication, () => !disposed);
+        if ((publishedGroup?.then ? await publishedGroup : publishedGroup) !== true) return;
         if (!current()) return;
       }
       if (!current()) return;
+      const publication = capturePublication();
       const saved = await api.createFavoriteResource(payload);
       if (!current()) return;
       if (!saved?.ok || !saved.resource) {
         throw new Error(saved?.error || translate('favoriteDialog.failed'));
       }
       const savedResource = Object.freeze({ ...saved.resource });
-      setResources(saved.resources || getResources());
+      const publishedResource = publishResult({ resources: saved.resources }, publication, () => !disposed);
+      if ((publishedResource?.then ? await publishedResource : publishedResource) !== true) return;
       if (!current()) return;
+      const placementPublication = capturePublication();
       const moved = await api.moveFavoriteResource({
         resourceId: savedResource.id,
         groupId,
@@ -145,15 +154,16 @@ export function create({
       });
       if (!current()) return;
       if (!moved?.ok) throw new Error(moved?.error || translate('favoriteDialog.failed'));
-      setGroups(moved.groups || getGroups());
+      const publishedPlacement = publishResult({ groups: moved.groups }, placementPublication, () => !disposed);
+      if ((publishedPlacement?.then ? await publishedPlacement : publishedPlacement) !== true) return;
       if (!current()) return;
       setBusy(false);
       entry = null; revision++;
       const completedRevision = revision;
       dialog.close();
-      if (disposed || revision !== completedRevision) return;
+      if (disposed || context !== getContext() || revision !== completedRevision) return;
       onSaved({ groupId, resource: savedResource });
-      if (!disposed && revision === completedRevision) toast(translate('favoriteDialog.saved'));
+      if (!disposed && context === getContext() && revision === completedRevision) toast(translate('favoriteDialog.saved'));
     } catch (error) {
       if (current()) {
         $('officialFavoriteError').textContent = error?.message || translate('favoriteDialog.failed');
@@ -161,6 +171,21 @@ export function create({
     } finally {
       if (current()) setBusy(false);
     }
+  }
+
+  function resetContext() {
+    if (!started || disposed) return false;
+    revision += 1; entry = null; entryContext = null;
+    const errors = [], attempt = action => { try { action(); } catch (error) { errors.push(error); } };
+    attempt(() => setBusy(false));
+    attempt(() => { if (dialog.open) dialog.close(); });
+    for (const id of ['officialFavoriteName', 'officialFavoriteDescription', 'officialFavoriteError']) {
+      attempt(() => { $(id).textContent = ''; });
+    }
+    attempt(() => $('officialFavoriteGroup').replaceChildren());
+    attempt(() => { $('officialFavoriteNewGroup').value = ''; });
+    if (errors.length) throw new AggregateError(errors, 'favorite context cleanup failed');
+    return true;
   }
 
   function listen(target, type, handler) {
@@ -211,6 +236,7 @@ export function create({
   return Object.freeze({
     isFavorite: (target) => resourceFor(target) !== null,
     open,
+    resetContext,
     start,
     dispose,
   });

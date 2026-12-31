@@ -101,7 +101,7 @@ test('a reentrant mount cannot construct another feature behind the bootstrap or
 test('native feature catalog is immutable and contains only the migrated public factories', () => {
   const { FEATURE_DEFINITIONS } = require('../../../renderer/features/feature-host/index.mjs');
   assert.equal(Object.isFrozen(FEATURE_DEFINITIONS), true);
-  assert.deepEqual(FEATURE_DEFINITIONS.map(({id})=>id), ['card-board','auth-challenge','integration-center','official-favorites','campus-data','connection-overview','update-notices','notifications','control-tower','browser-new-tab-settings','browser-data-settings','category-dialog','usability','proxy-auth-migration','add-website-dialog','certificate-manager','routing-manager','school-selector','account','service-workspace','browser-home','browser-toolbar','shell-navigation']);
+  assert.deepEqual(FEATURE_DEFINITIONS.map(({id})=>id), ['card-board','auth-challenge','integration-center','official-favorites','campus-data','connection-overview','update-notices','notifications','control-tower','browser-new-tab-settings','browser-data-settings','category-dialog','usability','proxy-auth-migration','add-website-dialog','certificate-manager','routing-manager','school-selector','account','service-workspace','browser-home','browser-toolbar','shell-navigation','resource-actions']);
   for (const definition of FEATURE_DEFINITIONS) {
     assert.equal(Object.isFrozen(definition), true);
     assert.equal(definition.create, definition.id === 'card-board'

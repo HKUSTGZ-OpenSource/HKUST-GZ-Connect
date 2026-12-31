@@ -14,14 +14,16 @@ export function create({
   document: doc,
   translate,
   getResources,
-  setResources,
   getGroups,
-  setGroups,
+  getContext,
+  capturePublication,
+  publishResult,
+  publishRead,
   toast = () => {},
   setTimeoutFn,
   clearTimeoutFn,
 } = {}) {
-  for (const dependency of [translate, getResources, setResources, getGroups, setGroups,
+  for (const dependency of [translate, getResources, getGroups, getContext, capturePublication, publishResult, publishRead,
     toast, setTimeoutFn, clearTimeoutFn]) {
     if (typeof dependency !== 'function') throw new TypeError('add website dependencies are incomplete');
   }
@@ -54,14 +56,14 @@ export function create({
   async function reconcileResources() {
     if (disposed) return;
     const revision = ++modelRevision;
+    const context = getContext();
+    const publication = capturePublication();
     const resources = getResources(), groups = getGroups();
     try {
       const state = await api.getState();
-      if (disposed || revision !== modelRevision || getResources() !== resources || getGroups() !== groups ||
+      if (disposed || context !== getContext() || revision !== modelRevision || getResources() !== resources || getGroups() !== groups ||
           !Array.isArray(state?.campusResources) || !Array.isArray(state?.resourceGroups)) return;
-      setResources(state.campusResources);
-      if (disposed || revision !== modelRevision) return;
-      setGroups(state.resourceGroups);
+      await publishRead(state, publication, () => !disposed);
     } catch { /* The committed resource remains available on the next state refresh. */ }
   }
 
@@ -110,8 +112,9 @@ export function create({
     const value = $('addWebsiteUrl').value.trim();
     if (!value) { clearPreview(); return null; }
     const revision = ++previewRevision;
+    const context = getContext();
     const result = await api.previewRoutingTarget(value).catch(() => null);
-    if (disposed || revision !== previewRevision) return null;
+    if (disposed || context !== getContext() || revision !== previewRevision) return null;
     if (!result?.ok || !result.target) {
       $('addWebsitePreview').textContent = result?.error || translate('addWebsite.invalidUrl');
       $('addWebsitePreview').classList.add('error');
@@ -165,6 +168,16 @@ export function create({
     return true;
   }
 
+  function resetContext() {
+    if (!started || disposed) return false;
+    submission = null; modelRevision += 1; busy = false;
+    const errors = [], attempt = action => { try { action(); } catch (error) { errors.push(error); } };
+    attempt(resetFields);
+    attempt(() => { if (dialog.open) dialog.close(); });
+    if (errors.length) throw new AggregateError(errors, 'add website context cleanup failed');
+    return true;
+  }
+
   function open() {
     if (!started || disposed) return false;
     reset();
@@ -176,9 +189,9 @@ export function create({
   async function submit(event) {
     event.preventDefault();
     if (!started || disposed || busy || !dialog.open) return;
-    const operation = { closed: false };
+    const operation = { closed: false, context: getContext() };
     submission = operation;
-    const current = () => !disposed && submission === operation;
+    const current = () => !disposed && submission === operation && operation.context === getContext();
     const editing = () => current() && dialog.open;
     $('addWebsiteError').textContent = '';
     clearTimeoutFn(previewTimer);
@@ -196,6 +209,7 @@ export function create({
       if (!$('addWebsiteName').value.trim()) {
         $('addWebsiteName').value = checked.target.host.slice(0, 40);
       }
+      const publication = capturePublication();
       const result = await api.createFavoriteResource({
         name: $('addWebsiteName').value,
         url: $('addWebsiteUrl').value,
@@ -209,9 +223,8 @@ export function create({
       }
       if (!editing()) { void reconcileResources(); return; }
       modelRevision += 1;
-      setResources(result.resources || getResources());
-      if (!current()) return;
-      setGroups(result.groups || getGroups());
+      const published = publishResult(result, publication, () => !disposed);
+      if ((published?.then ? await published : published) !== true) return;
       if (!current()) return;
       // This close completes our save intent; a user close/reopen retires it.
       operation.closed = true;
@@ -219,11 +232,14 @@ export function create({
       toast(translate(result.affectedResourceIds?.length
         ? 'addWebsite.savedSameHost' : 'addWebsite.saved'));
       if (!current()) return;
+      const openingPublication = capturePublication();
       const opened = await api.openResource(result.resource.id);
       if (!current()) { if (opened?.ok) void reconcileResources(); return; }
       if (Array.isArray(opened?.resources)) {
         modelRevision += 1;
-        setResources(opened.resources);
+        const publishedOpen = publishResult({ resources: opened.resources }, openingPublication, () => !disposed);
+        if ((publishedOpen?.then ? await publishedOpen : publishedOpen) !== true) return;
+        if (!current()) return;
       }
       if (!opened?.ok) toast(opened?.error || translate('quick.browserOpenFailed'), 'error');
     } catch (error) {
@@ -292,5 +308,5 @@ export function create({
     return true;
   }
 
-  return Object.freeze({ open, preview, reset, start, dispose });
+  return Object.freeze({ open, preview, reset, resetContext, start, dispose });
 }

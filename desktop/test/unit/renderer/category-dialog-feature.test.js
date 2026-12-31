@@ -4,7 +4,7 @@ const test = require('node:test');
 const { create } = require('../../../renderer/features/category-dialog/index.mjs');
 
 function fixture() {
-  const fields = new Map();
+  const fields = new Map(), context = Object.freeze({});
   const get = id => {
     if (!fields.has(id)) fields.set(id, Object.assign(new EventTarget(), {
       open: false, value: '', textContent: '', focus() {}, select() {},
@@ -24,7 +24,8 @@ function fixture() {
   const owner = create({
     api: { createFavoriteGroup: save, renameFavoriteGroup: save },
     document: { getElementById: get, querySelector: () => null }, translate: key => key,
-    getGroups: () => [], onChanged: value => updates.push(value), onCreated: id => focused.push(id),
+    getGroups: () => [], getContext: () => context, capturePublication: () => null,
+    publishResult: result => { updates.push(result.groups); return true; }, onCreated: id => focused.push(id),
     schedule: fn => { posted = fn; return 1; }, cancelFrame: id => cancelled.push(id),
     toast: message => notices.push(message),
   });
