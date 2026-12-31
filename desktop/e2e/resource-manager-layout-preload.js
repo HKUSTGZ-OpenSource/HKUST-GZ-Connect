@@ -522,7 +522,7 @@ contextBridge.exposeInMainWorld('api', {
   resendAuthChallenge: async () => ({ ok: true }),
   cancelAuthChallenge: async () => ({ ok: true }),
   listSchoolProfiles: async () => ({ ok: true, activeProfileId: 'hkustgz', customGatewayEnabled: signInFixture,
-    profiles: signInFixture ? [{ ...state.schoolProfile, active: true }] : [] }),
+    profiles: [{ ...state.schoolProfile, active: true }] }),
   probeCustomGateway: async () => ({ ok: false, error: 'not available in fixture' }),
   confirmCustomGateway: async () => ({ ok: false, error: 'not available in fixture' }),
   cancelCustomGateway: async () => false,

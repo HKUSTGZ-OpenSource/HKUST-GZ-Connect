@@ -45,6 +45,8 @@ async function run() {
     entry.replaceAll('\\', '/') === '/renderer/certificate-manager.js'), false);
   assert.equal(asar.listPackage(archive).some(entry =>
     entry.replaceAll('\\', '/') === '/renderer/routing-manager.js'), false);
+  assert.equal(asar.listPackage(archive).some(entry =>
+    entry.replaceAll('\\', '/') === '/renderer/school-profile-selector.js'), false);
   await app.whenReady();
   for (const locale of ['zh','en']) {
   process.env.HKUSTGZ_E2E_LOCALE = locale;
@@ -95,6 +97,7 @@ async function run() {
       legacyAddWebsite: Object.hasOwn(window, 'addWebsiteDialog'),
       legacyCertificate: Object.hasOwn(window, 'certificateManager'),
       legacyRouting: Object.hasOwn(window, 'routingManager'),
+      legacySchool: Object.hasOwn(window, 'schoolProfileSelector') || Object.hasOwn(window, 'schoolProfileSelectorFeature'),
       authOpen, inputCleared, authClosed, responseCount:submitted.responseCount,
       initialAuthOpen, initialAuthDescription, initialIntegrationRows,
       favoriteChooser: chooser.open,
@@ -106,7 +109,7 @@ async function run() {
     legacyUsability: false, usabilityActive: true,
     legacyProxyAuth: false,
     legacyAddWebsite: false,
-    legacyCertificate: false, legacyRouting: false,
+    legacyCertificate: false, legacyRouting: false, legacySchool: false,
     authOpen:true, inputCleared:true, authClosed:true, responseCount:1,
     initialAuthOpen:true, initialIntegrationRows:2, initialAuthDescription:locale === 'zh'
       ? '网关要求一次性验证码。请输入当前验证响应。'
@@ -114,7 +117,7 @@ async function run() {
     favoriteChooser: true, favoriteFactoryGlobal: 'undefined', archive: true });
   const localization = await window.webContents.executeJavaScript(`({
     language: document.documentElement.lang,
-    schoolStarted: typeof window.schoolProfileSelectorFeature?.refresh === 'function',
+    schoolStarted: document.getElementById('schoolProfileSelect').options.length === 1 && document.getElementById('schoolProfileSelect').value === 'hkustgz',
     integrationStarted: document.querySelectorAll('[data-integration-adapter]').length === 2,
     legacyIntegration: 'integrationCenterFeature' in window || 'integrationCenter' in window,
     label: document.querySelector('[data-i18n="nav.browser"]')?.textContent,
@@ -205,6 +208,9 @@ async function run() {
       routingDraft: document.getElementById('routingRuleHost').value,
       routingMarkup: document.getElementById('routingRuleStacks').innerHTML,
       routingListeners: await window.api.testEmitOpenRoutingRules(),
+      schoolOptions: document.getElementById('schoolProfileSelect').options.length,
+      schoolGateway: document.getElementById('customGatewayOrigin').value,
+      schoolLoginDisabled: ['lgUser', 'lgPass', 'lgBtn'].every(id => document.getElementById(id).disabled),
       certificateOpen: document.getElementById('certificatePinsDialog').open,
       certificateMetadata: document.getElementById('certificatePinList').innerHTML,
       favoriteOpen: document.getElementById('officialFavoriteDialog').open,
@@ -221,6 +227,7 @@ async function run() {
     addWebsiteOpen:false, addWebsiteDraft:'',
     certificateOpen:false, certificateMetadata:'',
     routingOpen:false, routingDraft:'', routingMarkup:'', routingListeners:0,
+    schoolOptions:0, schoolGateway:'', schoolLoginDisabled:true,
     authEmpty:true, authDisabled:true, authListeners:0, legacyAuth:false,
     integrationOpen:false,integrationRows:0,integrationPreview:'' },
     'the registered owners retire their DOM and dialog on pagehide');

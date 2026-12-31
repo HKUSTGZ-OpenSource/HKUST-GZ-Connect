@@ -15,6 +15,7 @@ import { create as createProxyAuthMigration } from '../proxy-auth-migration/inde
 import { create as createAddWebsiteDialog } from '../add-website-dialog/index.mjs';
 import { create as createCertificateManager } from '../certificate-manager/index.mjs';
 import { create as createRoutingManager } from '../routing-manager/index.mjs';
+import { create as createSchoolSelector } from '../school-selector/index.mjs';
 
 // Only owners with an explicit start/dispose contract belong in this catalog.
 export const FEATURE_DEFINITIONS = Object.freeze([
@@ -34,6 +35,7 @@ export const FEATURE_DEFINITIONS = Object.freeze([
   Object.freeze({ id: 'add-website-dialog', create: createAddWebsiteDialog }),
   Object.freeze({ id: 'certificate-manager', create: createCertificateManager }),
   Object.freeze({ id: 'routing-manager', create: createRoutingManager }),
+  Object.freeze({ id: 'school-selector', create: createSchoolSelector }),
 ]);
 
 export function createRendererFeatures({ target } = {}) {

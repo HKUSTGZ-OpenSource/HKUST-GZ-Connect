@@ -162,12 +162,12 @@ async function checkView(expected, selected, step) {
     options: [...document.getElementById('schoolProfileSelect').options].map(node => ({ value: node.value, text: node.textContent })),
     draftName: document.getElementById('customSchoolName').value, draftGateway: document.getElementById('customGatewayOrigin').value,
     editing: !document.getElementById('customSchoolPanel').hidden, confirming: !document.getElementById('customGatewayConfirmation').hidden,
-    credentialProfile: window.schoolProfileSelectorFeature.credentialProfileId(),
+    credentialControlsEnabled: ['lgUser','lgPass','lgBtn'].every(id => !document.getElementById(id).disabled),
     loginDisabled: ['lgUser','lgPass','lgBtn'].every(id => document.getElementById(id).disabled),
     summary: document.getElementById('customGatewaySummary').textContent,
     fingerprint: document.getElementById('gatewayObservedFingerprint').textContent,
   }))()`);
-  assert.equal(observed.credentialProfile, selected === ACTIVE ? ACTIVE : null);
+  assert.equal(observed.credentialControlsEnabled, selected === ACTIVE);
   if (selected !== ACTIVE) assert.equal(observed.loginDisabled, true);
   if (selected === OTHER) {
     assert.equal(observed.draftName, DRAFT.name); assert.equal(observed.draftGateway, DRAFT.gateway);
@@ -240,7 +240,7 @@ async function run() {
     return Boolean(control);
   }, phase);
   control.webContents.setBackgroundThrottling(false); control.show(); control.focus(); control.webContents.focus();
-  await waitFor(() => evaluate("!document.hidden && !!window.schoolProfileSelectorFeature && document.getElementById('schoolProfileSelect').options.length === 3"), 'school list');
+  await waitFor(() => evaluate("!document.hidden && document.getElementById('schoolProfileSelect').options.length === 3"), 'school list');
   await evaluate("window.schoolLocaleFixtureRefreshes=0; document.addEventListener('app-state-refreshed',()=>{window.schoolLocaleFixtureRefreshes++;});");
   for (const language of ['zh','en','auto']) await changeLanguage(language, ACTIVE, 'active');
   await select(INACTIVE);
