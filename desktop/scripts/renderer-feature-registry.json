@@ -49,12 +49,6 @@
     "renderer/campus-category-stacks.js": [
       "campusCategoryStacks"
     ],
-    "renderer/campus-search-presenter.js": [
-      "campusSearchPresenter"
-    ],
-    "renderer/campus-service-workspace.js": [
-      "campusServiceWorkspace"
-    ],
     "renderer/campus-workspace-model.js": [
       "campusWorkspaceModel"
     ],
@@ -150,7 +144,14 @@
       "root": "renderer/features/feature-host",
       "entrypoint": "renderer/features/feature-host/index.mjs",
       "exports": ["FEATURE_DEFINITIONS", "createRendererFeatures"],
-      "allowedDependencies": ["campus-data", "official-favorites", "auth-challenge", "integration-center", "connection-overview", "update-notices", "notifications", "control-tower", "browser-new-tab-settings", "browser-data-settings", "category-dialog", "usability", "proxy-auth-migration", "add-website-dialog", "certificate-manager", "routing-manager", "school-selector", "account"]
+      "allowedDependencies": ["campus-data", "official-favorites", "auth-challenge", "integration-center", "connection-overview", "update-notices", "notifications", "control-tower", "browser-new-tab-settings", "browser-data-settings", "category-dialog", "usability", "proxy-auth-migration", "add-website-dialog", "certificate-manager", "routing-manager", "school-selector", "account", "service-workspace"]
+    },
+    {
+      "id": "service-workspace",
+      "root": "renderer/features/service-workspace",
+      "entrypoint": "renderer/features/service-workspace/index.mjs",
+      "exports": ["create", "highlight", "normalized", "scoreEntry", "taskTerms"],
+      "allowedDependencies": []
     },
     {
       "id": "account",

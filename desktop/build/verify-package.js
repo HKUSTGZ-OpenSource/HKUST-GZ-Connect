@@ -560,7 +560,10 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
     '/renderer/features/add-website-dialog/view.css',
     '/renderer/features/certificate-manager/index.mjs',
     '/renderer/features/certificate-manager/view.css',
-    '/renderer/campus-service-workspace.js',
+    '/renderer/features/service-workspace/index.mjs',
+    '/renderer/features/service-workspace/search.mjs',
+    '/renderer/features/service-workspace/view.mjs',
+    '/renderer/features/service-workspace/view.css',
     '/renderer/features/browser-data-settings/index.mjs',
     '/renderer/i18n.js',
     '/renderer/design-tokens.css',
@@ -598,6 +601,9 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
   }
   if (entries.has('/lib/browser/auth/login-flow.js')) {
     throw new Error('retired login flow global entered the package');
+  }
+  if (entries.has('/renderer/campus-service-workspace.js') || entries.has('/renderer/campus-search-presenter.js')) {
+    throw new Error('retired service workspace globals entered the package');
   }
   if (entries.has('/renderer/school-profile-selector.js')) {
     throw new Error('retired school selector globals entered the package');
@@ -644,7 +650,7 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
     .toString('utf8');
   const packagedCategoryStacks = extractArchiveFile(archive, 'renderer/campus-category-stacks.js')
     .toString('utf8');
-  const packagedServiceWorkspace = extractArchiveFile(archive, 'renderer/campus-service-workspace.js')
+  const packagedServiceWorkspace = extractArchiveFile(archive, 'renderer/features/service-workspace/index.mjs')
     .toString('utf8');
   assertPrivateEngineProfileBinding(packagedMain,
     entry => extractArchiveFile(archive, entry).toString('utf8'));
@@ -661,7 +667,7 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
     }
   }
   for (const feature of [
-    'campus-category-stacks', 'campus-service-workspace',
+    'campus-category-stacks',
   ]) {
     const featureScript = packagedIndex.indexOf(`src="${feature}.js"`);
     const appScript = packagedIndex.indexOf('src="app.js"');
@@ -677,7 +683,8 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
   if (!packagedRenderer.includes("rendererFeatures.mount('account',") ||
       !packagedRenderer.includes('window.campusCategoryStacks') ||
       !packagedCategoryStacks.includes('personalCategoryProjection') ||
-      !packagedServiceWorkspace.includes('campusSearchPresenter')) {
+      !packagedRenderer.includes("rendererFeatures.mount('service-workspace',") ||
+      !packagedServiceWorkspace.includes("from './search.mjs'")) {
     throw new Error('renderer does not consume the packaged shared helper APIs');
   }
   assertCustomResourceManager({

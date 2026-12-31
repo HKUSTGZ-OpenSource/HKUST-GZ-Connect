@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const presenter = require('../../../renderer/campus-search-presenter');
+const presenter = require('../../../renderer/features/service-workspace/index.mjs');
 
 const desk = {
   applications: [{
@@ -44,7 +44,7 @@ test('task phrasing is stripped so natural requests hit the structured entry', (
 
 test('scores stay structured: no hardcoded per-site audience hints remain', () => {
   const source = require('node:fs').readFileSync(
-    require('node:path').join(__dirname, '..', '..', '..', 'renderer', 'campus-search-presenter.js'), 'utf8',
+    require('node:path').join(__dirname, '..', '..', '..', 'renderer', 'features', 'service-workspace', 'search.mjs'), 'utf8',
   );
   assert.doesNotMatch(source, /REVIEWED_HINTS/);
   assert.equal(typeof presenter.present, 'undefined');

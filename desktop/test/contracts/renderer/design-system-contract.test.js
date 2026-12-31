@@ -12,6 +12,7 @@ const browserHtml = fs.readFileSync(path.join(renderer, 'campus-browser.html'), 
 const controlCss = fs.readFileSync(path.join(renderer, 'styles.css'), 'utf8');
 const connectionOverviewCss = fs.readFileSync(path.join(renderer, 'features', 'connection-overview', 'view.css'), 'utf8');
 const routingCss = fs.readFileSync(path.join(renderer, 'features', 'routing-manager', 'view.css'), 'utf8');
+const serviceWorkspaceCss = fs.readFileSync(path.join(renderer, 'features', 'service-workspace', 'view.css'), 'utf8');
 const cardBoardCss = fs.readFileSync(path.join(renderer, 'components', 'card-board', 'card-board.css'), 'utf8');
 const browserCss = fs.readFileSync(path.join(renderer, 'campus-browser.css'), 'utf8');
 const workspaceCss = fs.readFileSync(path.join(renderer, 'campus-workspace.css'), 'utf8');
@@ -43,7 +44,7 @@ test('control panel and Campus Browser share one bounded design-token vocabulary
     assert.ok(tokensAt > 0 && tokensAt < surfaceAt, 'design tokens must load before surface CSS');
   }
   assert.deepEqual([...controlHtml.matchAll(/<link rel="stylesheet" href="([^"]+)"/gu)].map(match => match[1]),
-    ['design-tokens.css', 'styles.css', 'features/account/view.css', 'features/connection-overview/view.css', 'features/usability/view.css', 'features/proxy-auth-migration/view.css', 'features/add-website-dialog/view.css', 'features/certificate-manager/view.css', 'features/routing-manager/view.css', 'features/school-selector/view.css', 'features/campus-data/view.css', 'components/card-board/card-board.css', 'components/workspace-glass.css'],
+    ['design-tokens.css', 'styles.css', 'features/account/view.css', 'features/service-workspace/view.css', 'features/connection-overview/view.css', 'features/usability/view.css', 'features/proxy-auth-migration/view.css', 'features/add-website-dialog/view.css', 'features/certificate-manager/view.css', 'features/routing-manager/view.css', 'features/school-selector/view.css', 'features/campus-data/view.css', 'components/card-board/card-board.css', 'components/workspace-glass.css'],
     'load tokens, shared shell, owned feature views and shared card-board in order');
   assert.ok(controlHtml.indexOf('styles.css') < controlHtml.indexOf('components/card-board/card-board.css'),
     'component CSS must be layered after the canonical shell surface');
@@ -66,8 +67,8 @@ test('Campus Workspace keeps one official main-card deck separate from personal 
   assert.match(controlHtml, /class="ws-tabs" role="tablist"/u);
   assert.match(controlHtml, /id="officialMainDeck"[^>]*role="tablist"/u,
     'My Applications and the Student Service Desk share one main-card deck');
-  assert.match(controlCss, /\.official-main-card\.is-back/u);
-  assert.match(controlCss, /\.official-main-card\.is-front/u);
+  assert.match(serviceWorkspaceCss, /\.official-main-card\.is-back/u);
+  assert.match(serviceWorkspaceCss, /\.official-main-card\.is-front/u);
   assert.match(controlHtml, /id="campusResources"[^>]*class="card-board-mount"/u);
   assert.match(controlHtml, /id="connectCardBoardHost"[^>]*class="cb-board-host"/u);
   assert.doesNotMatch(controlHtml, /category-kicker|categoryModeCatalog|id="resourceShelf"/u);

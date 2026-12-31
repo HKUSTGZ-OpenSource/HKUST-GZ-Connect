@@ -30,7 +30,7 @@
 ## Workspace and feature ownership
 
 - The control window starts at `index.html` and `app.js`. Its service tabs and search live in
-  `campus-service-workspace.js`. Browser home starts at `campus-workspace.html` and
+  `features/service-workspace/index.mjs`. Browser home starts at `campus-workspace.html` and
   `campus-workspace.js`. Changes to one document do not automatically reach the other.
 - Shared controls live in `components/workspace-glass.css`, scoped by `data-workspace-surface`.
   Keep deck geometry and draw behavior in `components/card-board/`. Use the reviewed profile
