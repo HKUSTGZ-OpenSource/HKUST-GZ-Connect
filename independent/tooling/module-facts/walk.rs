@@ -84,7 +84,7 @@ impl Walker<'_> {
                                 &namespace,
                                 &self.scopes,
                             )
-                                && !values.is_empty() && values.iter().all(|value| matches!(&value.endpoint, Endpoint::External(parts) if parts == &["tokio", "test"])) {
+                                && !values.is_empty() && values.iter().all(|value| !value.development_only && matches!(&value.endpoint, Endpoint::External(parts) if parts == &["tokio", "test"])) {
                                     self.condition = Condition::all([self.condition.clone(), Condition::Any(vec![
                                         Condition::Not(Box::new(when)), Condition::Atom("test".into()),
                                     ])]);
@@ -172,6 +172,14 @@ impl Walker<'_> {
     }
     fn record(&mut self, path: &[String], namespace: Namespace, kind: &str, values: &[Resolved]) {
         for value in values {
+            let condition = Condition::all([self.condition.clone(), value.condition.clone()]);
+            if value.development_only && !self.condition.test_only() {
+                self.error(format!(
+                    "development dependency requires a proven test-only predicate: {}",
+                    path.join("::")
+                ));
+                continue;
+            }
             let (definition_file, external_path) = match &value.endpoint {
                 Endpoint::Local => continue,
                 Endpoint::Module(id) => (Some(self.graph.modules[*id].fact.file.clone()), None),
@@ -184,7 +192,6 @@ impl Walker<'_> {
                     (None, Some(path.clone()))
                 }
             };
-            let condition = Condition::all([self.condition.clone(), value.condition.clone()]);
             if self.references.len() >= MAX_REFERENCES {
                 self.error("reference inventory exceeds bound");
                 return;
@@ -458,7 +465,11 @@ impl<'ast> Visit<'ast> for Walker<'_> {
     fn visit_item_use(&mut self, item: &'ast syn::ItemUse) {
         self.use_paths(item);
     }
-    fn visit_item_extern_crate(&mut self, _: &'ast syn::ItemExternCrate) {}
+    fn visit_item_extern_crate(&mut self, item: &'ast syn::ItemExternCrate) {
+        let name = &item.ident;
+        let path: syn::Path = syn::parse_quote!(::#name);
+        self.path(&path, Namespace::Type, "import");
+    }
     fn visit_item_macro(&mut self, _: &'ast syn::ItemMacro) {
         self.error("item macro grammar is unsupported");
     }

@@ -1,5 +1,5 @@
 use crate::model::{
-    Condition, External, Graph, Hop, Import, Namespace, Symbol, Target, Visibility,
+    Condition, External, ExternalBinding, Graph, Hop, Import, Namespace, Symbol, Target, Visibility,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -24,6 +24,7 @@ pub struct Resolved {
     pub endpoint: Endpoint,
     pub condition: Condition,
     pub hops: Vec<Hop>,
+    pub development_only: bool,
 }
 
 impl Resolved {
@@ -32,6 +33,7 @@ impl Resolved {
             endpoint,
             condition: Condition::always(),
             hops: Vec::new(),
+            development_only: false,
         }
     }
     fn prepend(mut self, hop: Hop) -> Self {
@@ -210,12 +212,16 @@ fn external(graph: &Graph, module: usize, name: &str) -> Option<Resolved> {
         .roots
         .iter()
         .find(|root| root.path == graph.modules[module].fact.crate_root)?;
-    match metadata.externals.get(name)? {
-        External::Package(package) => {
-            Some(Resolved::new(Endpoint::External(vec![package.clone()])))
-        }
-        External::Library(file) => Some(root(graph, graph.root_id(file)?, module)),
-    }
+    external_binding(graph, module, metadata.externals.get(name)?)
+}
+
+fn external_binding(graph: &Graph, module: usize, binding: &ExternalBinding) -> Option<Resolved> {
+    let mut resolved = match &binding.target {
+        External::Package(package) => Resolved::new(Endpoint::External(vec![package.clone()])),
+        External::Library(file) => root(graph, graph.root_id(file)?, module),
+    };
+    resolved.development_only = binding.development_only;
+    Some(resolved)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -328,6 +334,7 @@ fn glob(
                     target.condition.clone(),
                     import.condition.clone(),
                 ]);
+                value.development_only |= target.development_only;
                 values.push(value);
             }
         }
@@ -369,12 +376,9 @@ fn symbol_target(
             let value = match target {
                 Target::Module(id) => Resolved::new(Endpoint::Module(*id)),
                 Target::Definition(file) => Resolved::new(Endpoint::Definition(file.clone())),
-                Target::External(path) => Resolved::new(Endpoint::External(path.clone())),
-                Target::Library(file) => root(
-                    graph,
-                    graph.root_id(file).ok_or("local library root missing")?,
-                    caller,
-                ),
+                Target::External(binding) => {
+                    external_binding(graph, caller, binding).ok_or("local library root missing")?
+                }
                 Target::Alias(_) => unreachable!(),
             };
             tail(
@@ -412,6 +416,7 @@ fn tail(
                     hops.extend(item.hops);
                     item.hops = hops;
                     item.condition = Condition::all([value.condition.clone(), item.condition]);
+                    item.development_only |= value.development_only;
                     item
                 })
                 .collect())

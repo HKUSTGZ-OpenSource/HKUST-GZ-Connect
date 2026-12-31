@@ -484,19 +484,20 @@ fn collect_item(graph: &mut Graph, id: usize, item: &Item, depth: usize) -> Resu
                 .iter()
                 .find(|root| root.path == graph.modules[id].fact.crate_root)
                 .ok_or("crate metadata missing")?;
-            let target = match root
-                .externals
-                .get(&original)
-                .ok_or("undeclared extern crate")?
-            {
-                crate::model::External::Package(package) => Target::External(vec![package.clone()]),
-                crate::model::External::Library(path) => Target::Library(path.clone()),
-            };
+            let target = Target::External(
+                root.externals
+                    .get(&original)
+                    .ok_or("undeclared extern crate")?
+                    .clone(),
+            );
             let symbol = Symbol {
                 target,
                 namespaces: vec![Namespace::Type, Namespace::Value, Namespace::Macro],
                 visibility: visibility(graph, id, &item.vis)?,
-                condition: graph.modules[id].fact.condition.clone(),
+                condition: Condition::all([
+                    graph.modules[id].fact.condition.clone(),
+                    attributes::read(&item.attrs)?.condition,
+                ]),
                 declaring_module: id,
                 kind: "import".into(),
             };

@@ -20,6 +20,13 @@ both fixed Cargo manifests through locked, offline, all-features Cargo metadata.
 crate names distinguish package names, library names and renamed dependencies. Optional feature
 and platform branches are analyzed together; the current build host does not select the graph.
 Conditional Cargo dependency tables require a reviewed resolver extension and currently fail.
+Normal and development dependencies retain their resolved crate names and availability. A
+development-only binding is accepted only when the reference's own syntax predicate proves it
+test-only; it never supplies that predicate itself. Aliases, external-crate declarations and local
+reexports preserve this availability, including local library and glob traversals. A conditional
+target or reexport cannot turn a production-possible use into an admitted development dependency.
+The same resolved crate declared in both ordinary and development tables remains ordinary;
+conflicting or duplicate bindings fail. Build dependencies do not enter the source namespace.
 The CI `engine` job first fetches the two existing lockfiles, then runs the language fixtures and
 the offline graph check. Its runner, event policy, permissions, name and time budget are unchanged.
 

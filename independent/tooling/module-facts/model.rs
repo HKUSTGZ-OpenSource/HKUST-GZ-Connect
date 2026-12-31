@@ -160,8 +160,7 @@ pub enum Target {
     Module(usize),
     Definition(String),
     Alias(Vec<String>),
-    External(Vec<String>),
-    Library(String),
+    External(ExternalBinding),
 }
 
 #[derive(Clone, Debug)]
@@ -194,17 +193,32 @@ pub struct Module {
     pub globs: Vec<Import>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum External {
     Library(String),
     Package(String),
 }
 
 #[derive(Clone, Debug)]
+pub struct ExternalBinding {
+    pub target: External,
+    pub development_only: bool,
+}
+
+impl ExternalBinding {
+    pub fn ordinary(target: External) -> Self {
+        Self {
+            target,
+            development_only: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
 pub struct Root {
     pub path: String,
     pub condition: Condition,
-    pub externals: BTreeMap<String, External>,
+    pub externals: BTreeMap<String, ExternalBinding>,
 }
 
 pub struct Graph {

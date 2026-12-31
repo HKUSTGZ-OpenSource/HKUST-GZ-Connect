@@ -1,7 +1,9 @@
-use crate::model::{Condition, External, Graph, MAX_FILE_BYTES, MAX_TOTAL_BYTES, Root};
+use crate::model::{
+    Condition, External, ExternalBinding, Graph, MAX_FILE_BYTES, MAX_TOTAL_BYTES, Root,
+};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
 pub fn scoped(path: &str) -> bool {
@@ -162,12 +164,12 @@ fn metadata(root: &Path, sources: &BTreeMap<String, String>) -> Result<Vec<Root>
             .as_array()
             .ok_or("resolved dependency list missing")?
         {
-            let normal = dependency["dep_kinds"]
+            let available = dependency["dep_kinds"]
                 .as_array()
                 .ok_or("dependency kinds missing")?
                 .iter()
-                .any(|kind| kind["kind"].is_null());
-            if !normal {
+                .any(|kind| kind["kind"].is_null() || kind["kind"] == "dev");
+            if !available {
                 continue;
             }
             let selected = items
@@ -212,54 +214,10 @@ fn metadata(root: &Path, sources: &BTreeMap<String, String>) -> Result<Vec<Root>
     }
     let mut roots = Vec::new();
     for package in &packages {
-        let mut externals = BTreeMap::new();
-        for name in ["std", "core", "alloc"] {
-            externals.insert(name.into(), External::Package(name.into()));
-        }
-        for dependency in package["dependencies"]
-            .as_array()
-            .ok_or("dependencies missing")?
-        {
-            if !dependency["target"].is_null() {
-                return Err("conditional Cargo dependencies require a reviewed resolver".into());
-            }
-            if dependency["kind"] == "dev" || dependency["kind"] == "build" {
-                continue;
-            }
-            let package_name = dependency["name"]
-                .as_str()
-                .ok_or("dependency name missing")?;
-            let rename = dependency["rename"]
-                .as_str()
-                .map(|value| value.replace('-', "_"));
-            let names = resolved_names
-                .get(package["id"].as_str().ok_or("package id missing")?)
-                .ok_or("resolved crate names missing")?;
-            let candidates: Vec<_> = names
-                .iter()
-                .filter(|(original, name)| {
-                    original == package_name && rename.as_ref().is_none_or(|rename| rename == name)
-                })
-                .collect();
-            if candidates.len() != 1 {
-                return Err("external crate name is missing or ambiguous".into());
-            }
-            let name = candidates[0].1.clone();
-            let original = package_name.replace('-', "_");
-            let target = if let Some(path) = dependency["path"].as_str() {
-                External::Library(
-                    libraries
-                        .get(Path::new(path))
-                        .ok_or("unknown local Cargo dependency")?
-                        .clone(),
-                )
-            } else {
-                External::Package(original)
-            };
-            if externals.insert(name, target).is_some() {
-                return Err("ambiguous external crate binding".into());
-            }
-        }
+        let names = resolved_names
+            .get(package["id"].as_str().ok_or("package id missing")?)
+            .ok_or("resolved crate names missing")?;
+        let externals = dependency_bindings(package, names, &libraries)?;
         let manifest = Path::new(
             package["manifest_path"]
                 .as_str()
@@ -288,7 +246,10 @@ fn metadata(root: &Path, sources: &BTreeMap<String, String>) -> Result<Vec<Root>
                     .as_str()
                     .ok_or("package name missing")?
                     .replace('-', "_");
-                bindings.insert(name, External::Library(library.clone()));
+                bindings.insert(
+                    name,
+                    ExternalBinding::ordinary(External::Library(library.clone())),
+                );
             }
             let features = target
                 .get("required-features")
@@ -314,4 +275,75 @@ fn metadata(root: &Path, sources: &BTreeMap<String, String>) -> Result<Vec<Root>
         return Err("Rust targets are empty".into());
     }
     Ok(roots)
+}
+
+pub(crate) fn dependency_bindings(
+    package: &Value,
+    names: &[(String, String)],
+    libraries: &BTreeMap<PathBuf, String>,
+) -> Result<BTreeMap<String, ExternalBinding>, String> {
+    let mut externals = BTreeMap::new();
+    for name in ["std", "core", "alloc"] {
+        externals.insert(
+            name.into(),
+            ExternalBinding::ordinary(External::Package(name.into())),
+        );
+    }
+    for dependency in package["dependencies"]
+        .as_array()
+        .ok_or("dependencies missing")?
+    {
+        if !dependency["target"].is_null() {
+            return Err("conditional Cargo dependencies require a reviewed resolver".into());
+        }
+        let development_only = match &dependency["kind"] {
+            Value::Null => false,
+            Value::String(kind) if kind == "dev" => true,
+            Value::String(kind) if kind == "build" => continue,
+            _ => return Err("unsupported Cargo dependency kind".into()),
+        };
+        let package_name = dependency["name"]
+            .as_str()
+            .ok_or("dependency name missing")?;
+        let rename = dependency["rename"]
+            .as_str()
+            .map(|value| value.replace('-', "_"));
+        let candidates: Vec<_> = names
+            .iter()
+            .filter(|(original, name)| {
+                original == package_name && rename.as_ref().is_none_or(|rename| rename == name)
+            })
+            .collect();
+        if candidates.len() != 1 {
+            return Err("external crate name is missing or ambiguous".into());
+        }
+        let name = candidates[0].1.clone();
+        let target = if let Some(path) = dependency["path"].as_str() {
+            External::Library(
+                libraries
+                    .get(Path::new(path))
+                    .ok_or("unknown local Cargo dependency")?
+                    .clone(),
+            )
+        } else {
+            External::Package(package_name.replace('-', "_"))
+        };
+        if let Some(existing) = externals.get_mut(&name) {
+            if existing.target != target || existing.development_only == development_only {
+                return Err("ambiguous external crate binding".into());
+            }
+            // The same resolved crate may appear in both normal and dev tables.
+            // Only its real normal declaration admits production references.
+            existing.development_only = false;
+        } else {
+            externals.insert(
+                name,
+                ExternalBinding {
+                    target,
+                    development_only,
+                },
+            );
+        }
+    }
+    Ok(externals)
 }

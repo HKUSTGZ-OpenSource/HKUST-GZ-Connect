@@ -1,7 +1,11 @@
-use crate::model::{Condition, External, Facts, Graph, Root};
+use crate::model::{Condition, External, ExternalBinding, Facts, Graph, Root};
 use std::collections::{BTreeMap, BTreeSet};
 
 fn fixture(entries: &[(&str, &str)]) -> Facts {
+    fixture_with_bindings(entries, &[])
+}
+
+fn fixture_with_bindings(entries: &[(&str, &str)], bindings: &[(&str, ExternalBinding)]) -> Facts {
     let mut sources: BTreeMap<String, String> = entries
         .iter()
         .map(|(path, source)| (path.to_string(), source.to_string()))
@@ -9,10 +13,20 @@ fn fixture(entries: &[(&str, &str)]) -> Facts {
     sources
         .entry("android/native/src/main.rs".into())
         .or_insert("fn main() {}".into());
-    let externals: BTreeMap<_, _> = ["std", "core", "alloc", "serde", "serde_json", "tokio"]
+    let mut externals: BTreeMap<_, _> = ["std", "core", "alloc", "serde", "serde_json", "tokio"]
         .into_iter()
-        .map(|name| (name.into(), External::Package(name.into())))
+        .map(|name| {
+            (
+                name.into(),
+                ExternalBinding::ordinary(External::Package(name.into())),
+            )
+        })
         .collect();
+    externals.extend(
+        bindings
+            .iter()
+            .map(|(name, binding)| (name.to_string(), binding.clone())),
+    );
     let roots = vec![
         Root {
             path: "independent/src/lib.rs".into(),
@@ -588,4 +602,268 @@ fn conditional_cargo_branches_are_not_pruned_by_the_host() {
         .collect();
     assert_eq!(references.len(), 2);
     assert!(references.iter().all(|r| !r.test_only));
+}
+
+fn development(target: External) -> ExternalBinding {
+    ExternalBinding {
+        target,
+        development_only: true,
+    }
+}
+
+#[test]
+fn development_dependencies_require_the_reference_itself_to_be_test_only() {
+    let bindings = [("rcgen", development(External::Package("rcgen".into())))];
+    let allowed = fixture_with_bindings(
+        &[(
+            "independent/src/lib.rs",
+            "#[cfg(test)] mod tests { extern crate rcgen as certificate; use rcgen::generate_simple_self_signed as generate; fn run() { generate(); certificate::generate_simple_self_signed(); } }",
+        )],
+        &bindings,
+    );
+    clean(&allowed);
+    assert!(
+        allowed
+            .references
+            .iter()
+            .any(|r| r.path == "generate" && r.test_only)
+    );
+    for source in [
+        "fn run() { rcgen::generate_simple_self_signed(); }",
+        "fn run(_: rcgen::KeyPair) {}",
+        "use rcgen::KeyPair;",
+        "extern crate rcgen;",
+        "#[cfg(any(test, windows))] fn run() { rcgen::generate_simple_self_signed(); }",
+        "#[cfg(test)] extern crate rcgen as certificate; fn run() { certificate::generate_simple_self_signed(); }",
+        "#[cfg(test)] use rcgen::KeyPair as Pair; fn run(_: Pair) {}",
+    ] {
+        let facts = fixture_with_bindings(&[("independent/src/lib.rs", source)], &bindings);
+        assert!(
+            facts.diagnostics.iter().any(|d| d
+                .message
+                .contains("development dependency requires a proven test-only predicate")),
+            "{source}: {:?}",
+            facts.diagnostics
+        );
+    }
+}
+
+#[test]
+fn development_reexports_keep_local_hops_and_actual_test_conditions() {
+    let facts = fixture_with_bindings(
+        &[
+            (
+                "independent/src/lib.rs",
+                "#[cfg(test)] pub mod watch; #[cfg(test)] pub mod engine;",
+            ),
+            (
+                "independent/src/watch.rs",
+                "pub use rcgen::KeyPair; pub use rcgen::generate_simple_self_signed as generate;",
+            ),
+            (
+                "independent/src/engine/mod.rs",
+                "fn run(_: crate::watch::KeyPair) { crate::watch::generate(); }",
+            ),
+        ],
+        &[("rcgen", development(External::Package("rcgen".into())))],
+    );
+    clean(&facts);
+    for namespace in ["type", "value"] {
+        assert!(
+            facts
+                .references
+                .iter()
+                .any(|r| r.from.ends_with("engine/mod.rs")
+                    && r.namespace == namespace
+                    && r.test_only
+                    && r.external_path.is_some()
+                    && r.hops.iter().any(|h| h.file.ends_with("/watch.rs")))
+        );
+    }
+}
+
+#[test]
+fn local_development_library_binding_survives_aliases_and_globs() {
+    let bindings = [(
+        "helper",
+        development(External::Library("android/native/src/main.rs".into())),
+    )];
+    for use_path in ["helper::Item", "facade::Item", "renamed::Item"] {
+        let allowed = format!(
+            "#[cfg(test)] pub mod facade {{ pub use ::helper::*; }} #[cfg(test)] extern crate helper as renamed; #[cfg(test)] fn run(_: {use_path}) {{}}"
+        );
+        let facts = fixture_with_bindings(
+            &[
+                ("independent/src/lib.rs", &allowed),
+                (
+                    "android/native/src/main.rs",
+                    "pub struct Item; fn main() {}",
+                ),
+            ],
+            &bindings,
+        );
+        clean(&facts);
+        assert!(facts.references.iter().any(|r| r.path == use_path
+            && r.test_only
+            && r.definition_file.as_deref() == Some("android/native/src/main.rs")));
+        let forbidden = allowed.replace("#[cfg(test)] fn run", "fn run");
+        let facts = fixture_with_bindings(
+            &[
+                ("independent/src/lib.rs", &forbidden),
+                (
+                    "android/native/src/main.rs",
+                    "pub struct Item; fn main() {}",
+                ),
+            ],
+            &bindings,
+        );
+        assert!(
+            facts.diagnostics.iter().any(|d| d
+                .message
+                .contains("development dependency requires a proven test-only predicate")),
+            "{use_path}: {:?}",
+            facts.diagnostics
+        );
+    }
+}
+
+#[test]
+fn development_macro_and_attribute_uses_cannot_grant_their_own_availability() {
+    let bindings = [
+        ("test_std", development(External::Package("std".into()))),
+        ("test_serde", development(External::Package("serde".into()))),
+        ("test_tokio", development(External::Package("tokio".into()))),
+    ];
+    for source in [
+        "#[cfg(test)] mod tests { pub use test_std::assert as check; fn run() { check!(true); } }",
+        "#[cfg_attr(test, derive(test_serde::Serialize))] struct Item;",
+        "#[cfg(test)] #[test_tokio::test] async fn run() {}",
+        "#[cfg_attr(test, test_tokio::test)] async fn run() {}",
+    ] {
+        clean(&fixture_with_bindings(
+            &[("independent/src/lib.rs", source)],
+            &bindings,
+        ));
+    }
+    for source in [
+        "fn run() { test_std::assert!(true); }",
+        "#[derive(test_serde::Serialize)] struct Item;",
+        "#[test_tokio::test] async fn run() {}",
+        "#[cfg_attr(any(test, windows), derive(test_serde::Serialize))] struct Item;",
+        "#[cfg_attr(test, derive(test_serde::Serialize))] struct Item { field: test_serde::Value }",
+        "#[cfg_attr(test, test_tokio::test)] async fn run(_: test_serde::Value) {}",
+    ] {
+        let facts = fixture_with_bindings(&[("independent/src/lib.rs", source)], &bindings);
+        assert!(
+            facts.diagnostics.iter().any(|d| d
+                .message
+                .contains("development dependency requires a proven test-only predicate")),
+            "{source}: {:?}",
+            facts.diagnostics
+        );
+    }
+}
+
+#[test]
+fn test_only_development_bindings_do_not_hide_unknown_grammar_or_crates() {
+    for source in [
+        "#[cfg(test)] fn run() { absent::function(); }",
+        "#[cfg(test)] fn run() { helper::unknown!(); }",
+        "#[cfg(test)] #[helper::unknown] fn run() {}",
+    ] {
+        let facts = fixture_with_bindings(
+            &[("independent/src/lib.rs", source)],
+            &[("helper", development(External::Package("helper".into())))],
+        );
+        assert!(!facts.diagnostics.is_empty(), "{source}");
+    }
+}
+
+#[test]
+fn cargo_development_bindings_preserve_resolved_aliases_and_normal_overlap() {
+    use serde_json::json;
+    let names = vec![("certificate-helper".into(), "test_certificate".into())];
+    let dev = json!({"name":"certificate-helper", "rename":"test-certificate", "kind":"dev", "target":null});
+    let bindings = crate::load::dependency_bindings(
+        &json!({"dependencies":[dev.clone()]}),
+        &names,
+        &BTreeMap::new(),
+    )
+    .unwrap();
+    assert!(bindings["test_certificate"].development_only);
+    assert_eq!(
+        bindings["test_certificate"].target,
+        External::Package("certificate_helper".into())
+    );
+    let mut normal = dev.clone();
+    normal["kind"] = serde_json::Value::Null;
+    for dependencies in [
+        vec![dev.clone(), normal.clone()],
+        vec![normal.clone(), dev.clone()],
+    ] {
+        let bindings = crate::load::dependency_bindings(
+            &json!({"dependencies":dependencies}),
+            &names,
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        assert!(!bindings["test_certificate"].development_only);
+    }
+    for dependencies in [vec![normal.clone(), normal], vec![dev.clone(), dev]] {
+        assert!(
+            crate::load::dependency_bindings(
+                &json!({"dependencies":dependencies}),
+                &names,
+                &BTreeMap::new()
+            )
+            .is_err()
+        );
+    }
+}
+
+#[test]
+fn cargo_development_bindings_retain_fail_closed_metadata_boundaries() {
+    use serde_json::json;
+    let names = vec![("helper".into(), "helper".into())];
+    let dependency = json!({"name":"helper", "kind":"dev", "target":null});
+    let mut conditional = dependency.clone();
+    conditional["target"] = json!("cfg(windows)");
+    let mut unsupported = dependency.clone();
+    unsupported["kind"] = json!("future-kind");
+    let mut unknown_local = dependency.clone();
+    unknown_local["path"] = json!("/not-a-reviewed-library");
+    for entry in [conditional, unsupported, unknown_local] {
+        assert!(
+            crate::load::dependency_bindings(
+                &json!({"dependencies":[entry]}),
+                &names,
+                &BTreeMap::new()
+            )
+            .is_err()
+        );
+    }
+    assert!(
+        crate::load::dependency_bindings(
+            &json!({"dependencies":[dependency.clone()]}),
+            &[],
+            &BTreeMap::new()
+        )
+        .is_err()
+    );
+    let duplicate_names = vec![names[0].clone(), names[0].clone()];
+    assert!(
+        crate::load::dependency_bindings(
+            &json!({"dependencies":[dependency]}),
+            &duplicate_names,
+            &BTreeMap::new()
+        )
+        .is_err()
+    );
+    let build = crate::load::dependency_bindings(
+        &json!({"dependencies":[{"name":"helper", "kind":"build", "target":null}]}),
+        &names,
+        &BTreeMap::new(),
+    )
+    .unwrap();
+    assert!(!build.contains_key("helper"));
 }
