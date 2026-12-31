@@ -3,7 +3,6 @@
   "baseSha": "381c5f29c6784615fa04b1ac9174f5763178c670",
   "exceptions": [
     "desktop/lib/app/card-board-main-runtime.js -> desktop/lib/ipc/ipc-guard.js [undeclared-dependency+private-entrypoint]",
-    "desktop/lib/connection/telemetry/connection-telemetry-coordinator.js -> desktop/lib/diagnostics/telemetry/app-connection-enumerator.js [private-entrypoint]",
-    "desktop/lib/ipc/campus-resource-ipc.js -> desktop/lib/browser/resources/campus-resource-store.js [private-entrypoint]"
+    "desktop/lib/connection/telemetry/connection-telemetry-coordinator.js -> desktop/lib/diagnostics/telemetry/app-connection-enumerator.js [private-entrypoint]"
   ]
 }

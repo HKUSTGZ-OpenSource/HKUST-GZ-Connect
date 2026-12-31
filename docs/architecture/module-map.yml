@@ -81,6 +81,7 @@ modules:
       - desktop/lib/browser/certificates/certificate-controller.js
       - desktop/lib/browser/session/campus-browser-manager.js
       - desktop/lib/browser/session/browser-session-manager.js
+      - desktop/lib/browser/resources/campus-resource-store.js
     allowedDependencies: [desktop-resources, desktop-resource-core, desktop-routing, desktop-profiles, desktop-platform]
     risk: critical
     requiredChecks: [desktop, desktop-electron, browser-e2e, mfa-e2e, secret-scan]
