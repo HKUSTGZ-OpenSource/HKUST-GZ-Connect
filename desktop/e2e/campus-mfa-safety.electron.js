@@ -185,10 +185,14 @@ async function run() {
     'ordinary password candidate',
   );
   const candidate = messages.find(({ channel }) => channel === 'campus-credential-candidate').value;
+  assert.match(candidate.captureToken,
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u,
+    'ordinary password candidate must carry a capture UUID');
   assert.deepEqual(candidate, {
     origin: 'https://sso.example.invalid',
     username: 'synthetic-user',
     password: 'synthetic-campus-password',
+    captureToken: candidate.captureToken,
   });
 
   process.stdout.write('campus MFA credential safety: PASS\n');
