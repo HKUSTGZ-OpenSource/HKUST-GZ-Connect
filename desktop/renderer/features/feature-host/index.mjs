@@ -1,3 +1,4 @@
+import { create as createShellNavigation } from '../shell-navigation/index.mjs';
 import { create as createBrowserToolbar } from '../browser-toolbar/index.mjs';
 import { createControlBoard } from '../../components/card-board/index.mjs';
 import { createFeatureRegistry } from './registry.mjs';
@@ -46,6 +47,7 @@ export const FEATURE_DEFINITIONS = Object.freeze([
   Object.freeze({ id: 'service-workspace', create: createServiceWorkspace }),
   Object.freeze({ id: 'browser-home', create: createBrowserHome }),
   Object.freeze({ id: 'browser-toolbar', create: createBrowserToolbar }),
+  Object.freeze({ id: 'shell-navigation', create: createShellNavigation }),
 ]);
 
 export function createRendererFeatures({ target } = {}) {

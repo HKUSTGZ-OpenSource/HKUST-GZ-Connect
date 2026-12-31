@@ -72,6 +72,15 @@ const schoolSelectorFeature = rendererFeatures.mount('school-selector', {
   clearTimeoutFn: (handle) => window.clearTimeout(handle),
 });
 
+const shellNavigation = rendererFeatures.mount('shell-navigation', {
+  document, target: window, translate: (key, vars) => t(key, vars),
+  onOpenSettings: callback => window.api.onOpenSettings?.(callback),
+  showDashboard: () => show('dash'), refreshState,
+  renderResources, ensureCampusData: () => campusDataFeature?.ensureLoaded(),
+  checkUpdate: () => updateNoticesFeature.runCheck(false),
+  refreshEnvironment: () => connectionOverviewFeature?.refreshEnvironment(st.loggedIn === true),
+});
+
 function show(view) { $('login').hidden = view !== 'login'; $('dash').hidden = view !== 'dash'; }
 
 function applyLocale(rawLocale) {
@@ -80,42 +89,10 @@ function applyLocale(rawLocale) {
   t = i18n.createT(locale, window.navigator?.platform || '');
   document.documentElement.lang = locale === 'zh' ? 'zh-CN' : 'en';
   i18n.applyStatic(t, document);
-  // Labels whose text depends on runtime state, not just the locale.
-  document.querySelectorAll('[data-toggle-section]').forEach((button) => {
-    const panel = document.querySelector(`[data-collapsible="${button.dataset.toggleSection}"]`);
-    const expanded = panel ? !panel.hidden : false;
-    button.textContent = expanded ? t('section.collapse') : t('section.expand');
-    button.setAttribute('aria-expanded', String(expanded));
-  });
   appliedLocale = locale;
   document.dispatchEvent(new Event('app-locale-changed'));
 }
-function setPage(page) {
-  // Reset the outgoing scrollport before changing display. Writing scrollTop
-  // after showing a new page forces Chromium to lay it out inside this click.
-  const content = document.querySelector('.content');
-  if (content) content.scrollTop = 0;
-  let current;
-  for (const button of document.querySelectorAll('.nav')) {
-    const active = button.dataset.page === page;
-    button.classList.toggle('active', active);
-    if (active) {
-      button.setAttribute('aria-current', 'page');
-      current = button;
-    } else button.removeAttribute('aria-current');
-  }
-  document.querySelectorAll('.page').forEach((p) => { const on = p.dataset.page === page; p.classList.toggle('active', on); p.hidden = !on; });
-  if (content) { content.classList.toggle('tower-scroll', page === 'tower'); content.classList.remove('user-scrolling'); }
-  if (page === 'browser') {
-    renderResources();
-    void campusDataFeature?.ensureLoaded();
-  }
-  if (page === 'settings') updateNoticesFeature.runCheck(false);
-  if (page === 'connect') connectionOverviewFeature?.refreshEnvironment(st.loggedIn === true);
-  // The initiating control owns focus. Status refreshes never redirect it.
-  return current;
-}
-window.api.onOpenSettings?.(() => { show('dash'); setPage('settings'); refreshState(); });
+function setPage(page) { return shellNavigation.openPage(page); }
 
 function retireCardFavorites() {
   for (const { button } of pendingFavorites.values()) button.removeAttribute('aria-disabled');
@@ -181,20 +158,6 @@ async function refreshState({ preserveTower = false, isCurrent = () => true } = 
   if (document.querySelector('.page.active')?.dataset.page === 'connect') connectionOverviewFeature?.refreshEnvironment(s.loggedIn === true);
   return s;
 }
-
-// navigation
-document.querySelectorAll('.nav').forEach((n) => n.addEventListener('click', () => setPage(n.dataset.page)));
-document.querySelectorAll('[data-toggle-section]').forEach((button) => {
-  button.addEventListener('click', () => {
-    const key = button.dataset.toggleSection;
-    const panel = document.querySelector(`[data-collapsible="${key}"]`);
-    if (!panel) return;
-    const expanded = panel.hidden;
-    panel.hidden = !expanded;
-    button.textContent = expanded ? t('section.collapse') : t('section.expand');
-    button.setAttribute('aria-expanded', String(expanded));
-  });
-});
 
 async function openCampus(selected) {
   if (campusActionBusy) return;
@@ -264,15 +227,10 @@ $('language').addEventListener('change', async () => {
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) refreshState({ preserveTower: true }).then(() => connectionOverviewFeature?.refreshEnvironment(st.loggedIn === true));
 });
-window.addEventListener('focus', () => {
-  if (document.querySelector('.page.active')?.dataset.page === 'browser') {
-    void campusDataFeature?.ensureLoaded();
-  }
-});
+
 
 $('openBrowser').addEventListener('click', () => openCampus());
 $('openLog2').addEventListener('click', () => window.api.openLog());
-$('openAdvancedSettings').addEventListener('click', () => setPage('tower').focus({ preventScroll: true }));
 
 // settings
 $('openLogLink').addEventListener('click', (e) => { e.preventDefault(); window.api.openLog(); });

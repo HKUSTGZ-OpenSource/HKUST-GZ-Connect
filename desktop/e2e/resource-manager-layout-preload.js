@@ -11,7 +11,7 @@ const telemetryListeners = new Set();
 const cardBoardListeners = new Set();
 const counts = { state: 0, network: 0, campus: 0, refresh: 0, favorites: 0, loginSaves: 0, loginConnects: 0 };
 let localeEvents = 0;
-let openSettings;
+const openSettingsListeners = new Set();
 document.addEventListener('app-locale-changed', () => { localeEvents++; });
 let authResponseCount = 0;
 const websiteHolds = [];
@@ -313,8 +313,11 @@ contextBridge.exposeInMainWorld('api', {
   },
   disconnect: async () => ({ ok: true }),
   reconnect: async () => ({ ok: true }),
-  onOpenSettings: listener => { openSettings = listener; },
-  fixtureOpenSettings: () => openSettings(),
+  onOpenSettings: listener => { openSettingsListeners.add(listener); return () => openSettingsListeners.delete(listener); },
+  fixtureOpenSettings: async () => {
+    await Promise.all([...openSettingsListeners].map(listener => listener()));
+    return openSettingsListeners.size;
+  },
   logout: async () => (signInFixture && await websiteRequest('logout')) || { ok: true },
   clearBrowserData: async () => { browserDataClearCount++; return { ok: true }; },
   fixtureBrowserDataClearCount: () => browserDataClearCount,
