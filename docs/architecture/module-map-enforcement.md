@@ -225,6 +225,20 @@ dependency cycle. No source implementation, export, call, persistent value or pe
 Private session, credential-vault and certificate-store files remain private. Entry removal and
 sibling-negative tests retire the sole Browser exception, reducing inventory and cap from 3 to 2.
 
+## Diagnostic enumeration service
+
+The Diagnostics public telemetry entrypoint exports only the existing `AppConnectionEnumerator`
+class. Its sole production consumer, Connection telemetry, already uses that class. Command,
+parser, naming and limit helpers stay private in the same file; no generic command execution
+helper becomes a public module operation. The class, injected runner, platform selection,
+bounded output, timeouts, filtering and process-name caching keep their original implementation.
+
+The previous parser/name test samples now run through the public `list()` method with injected
+command output, preserving exact port/PID filtering, count, invalid-JSON and friendly-name
+expectations. An export-surface negative test requires the class-only API. No file, dependency,
+runtime import or Main budget is added. Entry removal and private-log rejection retire the single
+Diagnostics exception, reducing inventory and cap from 2 to 1.
+
 ## Main zero-exception contract
 
 Main direct imports have a separate zero-private/undeclared-exception rule. The architecture
@@ -290,7 +304,7 @@ dependency enforcement on.
 
 `dependencyEnforcement: inventory-only` is an explicit schema field. The path-coverage checker
 validates referenced module IDs, while the separate architecture ratchet rejects new resolved
-static-JS violations and records 2 legacy exceptions. The Browser route-command change retired
+static-JS violations and records 1 legacy exception. The Browser route-command change retired
 one private rule-store edge through the Session entrypoint, reducing the cap from 90 to 89.
 Moving two Persistence consumers off a private profile schema reduced it to 87; the Platform
 public-operation change above retires another 26 without adding a public path or allowed direction.
@@ -304,6 +318,7 @@ Profile lifecycle entrypoints retire nine more without publishing registry, mate
 active-context storage implementation files.
 The existing Integration Center entrypoint retires two private schema/context imports.
 The bounded Browser resource-editing entrypoint retires its sole remaining private edge.
+The class-only diagnostic enumeration service retires one further private edge.
 The checker does not resolve computed `require()`/`import()` targets or Rust visibility and cannot
 prove full cross-module enforcement.
 Do not change the field to claim otherwise. The existing Renderer feature checks cover their

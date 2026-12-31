@@ -143,11 +143,4 @@ class AppConnectionEnumerator {
 
 module.exports = {
   AppConnectionEnumerator,
-  MAX_COMMAND_OUTPUT_BYTES,
-  MAX_TRACKED_PROCESS_NAMES,
-  friendlyProcessName,
-  normalizePorts,
-  parseLsofConnections,
-  parseWindowsConnections,
-  runCommand,
 };

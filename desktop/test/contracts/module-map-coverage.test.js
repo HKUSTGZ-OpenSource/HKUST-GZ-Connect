@@ -488,6 +488,27 @@ test('Browser publishes its bounded resource-editing contract while session and 
     .filter(edge => edge.includes(' -> desktop/lib/browser/')), []);
 });
 
+test('Connection uses the public diagnostic enumerator while private log storage remains inaccessible', () => {
+  const root = path.resolve(__dirname, '../../..'), desktop = path.join(root, 'desktop');
+  const source = fs.readFileSync(path.join(root, 'docs/architecture/module-map.yml'), 'utf8');
+  const consumer = 'desktop/lib/connection/telemetry/connection-telemetry-coordinator.js';
+  const entry = 'desktop/lib/diagnostics/telemetry/app-connection-enumerator.js';
+  assert.deepEqual(moduleImportViolations(source, [[consumer, entry]]), { errors: [], violations: [] });
+  const map = parseModuleMap(source);
+  map.modules.find(module => module.id === 'desktop-diagnostics').publicEntrypoints =
+    map.modules.find(module => module.id === 'desktop-diagnostics').publicEntrypoints.filter(file => file !== entry);
+  assert.deepEqual(moduleImportViolations(JSON.stringify(map), [[consumer, entry]]).violations,
+    [`${consumer} -> ${entry} [private-entrypoint]`]);
+  const leaf = 'desktop/lib/diagnostics/logging/private-log-file.js';
+  assert.deepEqual(moduleImportViolations(source, [[consumer, leaf]]).violations,
+    [`${consumer} -> ${leaf} [private-entrypoint]`]);
+  const graph = buildDependencyGraph(filesInScope(collectJavaScriptFiles(desktop), desktop, JAVASCRIPT_SCOPE.PRODUCTION));
+  const imports = [...graph].flatMap(([from, targets]) => targets.map(to =>
+    [from, to].map(file => path.relative(root, file).split(path.sep).join('/'))));
+  assert.deepEqual(moduleImportViolations(source, imports).violations
+    .filter(edge => edge.includes(' -> desktop/lib/diagnostics/')), []);
+});
+
 test('shared schema owners expose data contracts without granting runtime access', () => {
   const root = path.resolve(__dirname, '../../..'), desktop = path.join(root, 'desktop');
   const source = fs.readFileSync(path.join(root, 'docs/architecture/module-map.yml'), 'utf8');
@@ -623,7 +644,7 @@ test('the actual shared i18n file is public for its three existing consumers, no
   assert.equal(moduleImportViolations(JSON.stringify(map), imports).violations.length, 3,
     'removing the declaration must reveal all old edges rather than silently exempting them');
   const debt = JSON.parse(fs.readFileSync(path.join(root, 'desktop/scripts/module-edge-debt.json'), 'utf8'));
-  assert.equal(debt.exceptions.length, 2);
+  assert.equal(debt.exceptions.length, 1);
   assert.equal(debt.exceptions.includes('desktop/lib/browser/session/campus-browser.js -> desktop/lib/routing/rules/routing-rule-store.js [private-entrypoint]'), false);
   assert.ok(debt.exceptions.every(edge => !edge.includes('platform/i18n/i18n.js')));
 });
