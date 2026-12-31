@@ -272,6 +272,7 @@ test('SPA login waits for a stable same-origin password-form removal', () => {
     hasLoginForm: false,
     hasChallengeForm: false,
     transition: 'same-document',
+    captureToken: monitor.captureToken,
   }]);
   observerCallback();
   assert.equal(states.length, 1, 'one submission can produce at most one SPA confirmation');
@@ -295,6 +296,147 @@ test('SPA monitoring is restricted to the exact current HTTPS origin', () => {
     MutationObserverClass: FakeMutationObserver,
   });
   assert.equal(httpMonitor.arm('http://sso.example.edu'), false);
+});
+
+function barrierMonitorFixture(captureSequence = 0) {
+  const pageDocument = { documentElement: {}, forms: [], body: { innerText: 'Second-factor verification' } };
+  const pageLocation = { ...HTTPS_LOCATION };
+  const states = [], timers = [], queuedRecords = [];
+  let observerCallback, now = 0, drained = 0;
+  class Observer {
+    constructor(callback) { observerCallback = callback; }
+    observe() {}
+    disconnect() {}
+    takeRecords() { drained += queuedRecords.length; return queuedRecords.splice(0); }
+  }
+  const monitor = createSpaCredentialMonitor({
+    createCaptureToken: () => `00000000-0000-4000-8000-${String(++captureSequence).padStart(12, '0')}`,
+    pageDocument, pageLocation, onState: state => states.push(state), MutationObserverClass: Observer,
+    setTimer: (callback, delay) => {
+      const timer = { callback, at: now + delay, active: true, unref() {} };
+      timers.push(timer); return timer;
+    },
+    clearTimer: timer => { timer.active = false; },
+  });
+  const advance = milliseconds => {
+    now += milliseconds;
+    for (const timer of timers) if (timer.active && timer.at <= now) {
+      timer.active = false; timer.callback();
+    }
+  };
+  return { monitor, states, timers, queuedRecords, pageDocument, pageLocation, advance,
+    drained: () => drained,
+    mutate(text) { pageDocument.body.innerText = text; observerCallback([{ type: 'childList' }]); },
+    notifyWithoutRecords() { observerCallback([]); },
+    request: { origin: HTTPS_LOCATION.origin, token: 7,
+      captureToken: `00000000-0000-4000-8000-${String(captureSequence + 1).padStart(12, '0')}` },
+  };
+}
+
+test('popup barrier drains old records and requires a new blocking-state removal before settling', () => {
+  const f = barrierMonitorFixture();
+  f.monitor.arm(HTTPS_LOCATION.origin);
+  f.queuedRecords.push({ type: 'childList' });
+  assert.equal(f.monitor.establishChallengeBarrier(f.request), true);
+  assert.equal(f.drained(), 1);
+  assert.deepEqual(f.states, [{ origin: HTTPS_LOCATION.origin,
+    hasLoginForm: false, hasChallengeForm: true, transition: 'challenge-barrier-ack',
+    barrierToken: 7, domRevision: 0, captureToken: f.request.captureToken }]);
+  f.pageDocument.body.innerText = 'Signed in';
+  f.monitor.evaluate(); f.notifyWithoutRecords(); f.advance(SPA_CREDENTIAL_SETTLE_MS);
+  assert.equal(f.states.length, 1, 'evaluate and empty observer delivery cannot invent a mutation');
+  f.mutate('Signed in'); f.advance(SPA_CREDENTIAL_SETTLE_MS - 1);
+  assert.equal(f.states.length, 1);
+  f.advance(1);
+  assert.equal(f.states[1].transition, 'same-document');
+  assert.equal(f.states[1].domRevision, 1);
+  assert.equal(f.states[1].rechecked, false);
+  assert.equal(f.monitor.requestChallengeRecheck(f.request), true);
+  assert.equal(f.monitor.requestChallengeRecheck(f.request), false, 'retirement recheck is one-shot');
+  f.advance(SPA_CREDENTIAL_SETTLE_MS - 1);
+  assert.equal(f.states.length, 2, 'retirement does not replay the earlier success');
+  f.advance(1);
+  assert.equal(f.states.length, 3);
+  assert.equal(f.states[2].rechecked, true);
+  assert.equal(f.states[2].domRevision, 1, 'recheck preserves the original revision floor');
+  f.monitor.stop();
+});
+
+test('neutral or already completed barrier baselines never qualify through later spinner mutations', () => {
+  for (const initial of ['Please wait', 'Signed in']) {
+    const f = barrierMonitorFixture();
+    f.pageDocument.body.innerText = initial;
+    f.monitor.arm(HTTPS_LOCATION.origin);
+    assert.equal(f.monitor.establishChallengeBarrier(f.request), false);
+    assert.equal(f.states[0].transition, 'challenge-barrier-ack');
+    assert.equal(f.states[0].hasChallengeForm, false);
+    f.mutate('Please wait.'); f.advance(SPA_CREDENTIAL_SETTLE_MS);
+    assert.equal(f.monitor.requestChallengeRecheck(f.request), false);
+    f.mutate('Signed in'); f.advance(SPA_CREDENTIAL_SETTLE_MS);
+    assert.equal(f.states.length, 1, 'the entire neutral-baseline token stays ineligible');
+    f.monitor.stop();
+  }
+});
+
+test('a cancelled popup and unchanged challenge or its spinner never emit completion', () => {
+  const f = barrierMonitorFixture();
+  f.monitor.arm(HTTPS_LOCATION.origin);
+  f.monitor.establishChallengeBarrier(f.request);
+  assert.equal(f.monitor.requestChallengeRecheck(f.request), true);
+  f.monitor.evaluate(); f.advance(SPA_CREDENTIAL_SETTLE_MS);
+  f.mutate('Second-factor verification: waiting.'); f.advance(SPA_CREDENTIAL_SETTLE_MS);
+  assert.equal(f.states.length, 1);
+  assert.equal(f.timers.length, 0);
+  f.monitor.stop();
+});
+
+test('duplicate barriers, wrong origins and stale timers cannot reset or cross the barrier', () => {
+  for (const invalidate of ['stop', 'submission', 'origin']) {
+    const f = barrierMonitorFixture();
+    f.monitor.arm(HTTPS_LOCATION.origin);
+    f.monitor.establishChallengeBarrier(f.request);
+    f.mutate('Signed in');
+    const pending = f.timers[0];
+    assert.equal(f.monitor.establishChallengeBarrier(f.request), false);
+    assert.equal(f.states.length, 1, 'duplicate requests do not move the baseline');
+    assert.equal(f.monitor.requestChallengeRecheck({ ...f.request, origin: 'https://other.example.edu' }), false);
+    if (invalidate === 'stop') f.monitor.stop();
+    else if (invalidate === 'submission') {
+      f.pageDocument.body.innerText = 'Second-factor verification';
+      f.monitor.arm(HTTPS_LOCATION.origin);
+    } else f.pageLocation.origin = 'https://other.example.edu';
+    pending.callback();
+    assert.equal(f.states.length, 1, `${invalidate} invalidates the earlier completion timer`);
+    assert.equal(f.monitor.requestChallengeRecheck(f.request), false);
+    f.monitor.stop();
+  }
+});
+
+test('an unseen old barrier cannot alter a replacement submission or another challenge document', () => {
+  const first = barrierMonitorFixture();
+  first.monitor.arm(HTTPS_LOCATION.origin);
+  const oldRequest = { ...first.request };
+  first.monitor.arm(HTTPS_LOCATION.origin);
+  assert.equal(first.monitor.establishChallengeBarrier(oldRequest), false,
+    'the old token was never received, but belongs to a different submission');
+  first.mutate('Signed in'); first.advance(SPA_CREDENTIAL_SETTLE_MS);
+  assert.equal(first.states.length, 1);
+  assert.equal(first.states[0].barrierToken, undefined);
+  assert.equal(first.states[0].transition, 'same-document');
+  assert.equal(first.states[0].captureToken, first.monitor.captureToken);
+  assert.notEqual(first.states[0].captureToken, oldRequest.captureToken);
+  first.monitor.stop();
+
+  const nextDocument = barrierMonitorFixture(100);
+  nextDocument.monitor.arm(HTTPS_LOCATION.origin);
+  assert.equal(nextDocument.monitor.establishChallengeBarrier(oldRequest), false,
+    'challenge-only documents must not share a public null capture identity');
+  assert.equal(nextDocument.monitor.establishChallengeBarrier({ ...oldRequest, captureToken: null }), false);
+  nextDocument.mutate('Signed in'); nextDocument.advance(SPA_CREDENTIAL_SETTLE_MS);
+  assert.equal(nextDocument.states.length, 1);
+  assert.equal(nextDocument.states[0].barrierToken, undefined);
+  assert.notEqual(nextDocument.states[0].captureToken, oldRequest.captureToken);
+  nextDocument.monitor.stop();
 });
 
 test('shared connection credential auto-submit stays exact-origin and outside ordinary capture', () => {

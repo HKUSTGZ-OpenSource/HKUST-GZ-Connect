@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const { createSpaCredentialMonitor, SPA_CREDENTIAL_SETTLE_MS } = require('../../../../campus-preload');
 const desktopRoot = path.resolve(__dirname, '..', '..', '..', '..');
 const {
   CREDENTIAL_CANDIDATE_TTL_MS,
@@ -39,6 +40,8 @@ function fixture(overrides = {}) {
     onError: (message) => errors.push(message),
     isContextCurrent: overrides.isContextCurrent || (() => true),
     isTabCurrent: overrides.isTabCurrent || (() => true),
+    captureAdmission: overrides.captureAdmission || (() => null),
+    admissionCurrent: overrides.admissionCurrent || (() => false),
     setTimer: (callback, delay) => {
       const handle = { callback, delay, unref() { this.unrefCalled = true; } };
       timers.push(handle);
@@ -235,6 +238,7 @@ test('staging accepts only the exact current HTTPS origin and bounded values', (
     navigationSuccessful: false,
     destinationOrigin: '',
     challengeObserved: false,
+    challengeReady: false,
   });
   assert.equal(timers.length, 1);
   assert.equal(timers[0].delay, CREDENTIAL_CANDIDATE_TTL_MS);
@@ -388,6 +392,275 @@ test('closing a challenge popup requires a fresh opener navigation before saving
     origin: owner.origin, hasLoginForm: false, hasChallengeForm: false,
   }), true);
   assert.equal(state.prompts.length, 1);
+});
+
+function popupBarrierFixture() {
+  let revision = 0, live = true, destroyed = false, now = 0, observerCallback, captureSequence = 0;
+  const messages = [], reports = [], completions = [], delayedBarriers = [], monitorTimers = [];
+  const pageDocument = { documentElement: {}, forms: [], body: { innerText: 'Second-factor verification' } };
+  const pageLocation = { protocol: 'https:', origin: 'https://sso.example.edu' };
+  const state = fixture({
+    isContextCurrent: () => live,
+    captureAdmission: () => ({ revision }),
+    admissionCurrent: admission => live && admission?.revision === revision,
+  });
+  const owner = { origin: pageLocation.origin, view: { webContents: {
+    isDestroyed: () => destroyed,
+    send(channel, payload) {
+      messages.push({ channel, payload });
+      if (channel === 'campus-credential-challenge-barrier') {
+        if (f.delayAck) delayedBarriers.push(payload);
+        else monitor.establishChallengeBarrier(payload);
+      } else if (channel === 'campus-credential-recheck') monitor.requestChallengeRecheck(payload);
+      else assert.fail(`unexpected credential channel: ${channel}`);
+    },
+  } } };
+  class Observer {
+    constructor(callback) { observerCallback = callback; }
+    observe() {} disconnect() {} takeRecords() { return []; }
+  }
+  const createMonitor = () => createSpaCredentialMonitor({ pageDocument, pageLocation, MutationObserverClass: Observer,
+    createCaptureToken: () => `00000000-0000-4000-8000-${String(++captureSequence).padStart(12, '0')}`,
+    onState: value => { reports.push(value); completions.push(state.controller.confirmPageState(owner, value)); },
+    setTimer: (callback, delay) => {
+      const timer = { callback, at: now + delay, active: true, unref() {} };
+      monitorTimers.push(timer); return timer;
+    },
+    clearTimer: timer => { timer.active = false; },
+  });
+  let monitor = createMonitor();
+  const popup = { origin: 'https://mfa.example.edu' };
+  const f = { ...state, owner, popup, monitor, messages, reports, pageDocument, delayAck: false,
+    async beginChallenge() {
+      monitor.arm(owner.origin);
+      state.controller.stage(owner, candidate({ captureToken: monitor.captureToken }));
+      state.controller.linkPopup(state.controller.reservePopup(owner), popup);
+      state.controller.markNavigation(popup, 'https://mfa.example.edu/challenge', 200);
+      await state.controller.confirmPageState(popup, {
+        origin: popup.origin, hasLoginForm: false, hasChallengeForm: true,
+      });
+      await this.flush();
+    },
+    async newChallengeDocument(staleCaptureToken) {
+      revision++; monitor.stop();
+      pageDocument.body.innerText = 'Second-factor verification';
+      monitor = createMonitor(); this.monitor = monitor; monitor.arm(owner.origin);
+      state.controller.markNavigation(owner, `${owner.origin}/new-challenge`, 200);
+      if (staleCaptureToken) await state.controller.confirmPageState(owner, { origin: owner.origin,
+        hasLoginForm: false, hasChallengeForm: true, captureToken: staleCaptureToken });
+      await state.controller.confirmPageState(owner, { origin: owner.origin,
+        hasLoginForm: false, hasChallengeForm: true, captureToken: monitor.captureToken });
+      await this.flush();
+    },
+    async flush() { await Promise.all(completions.splice(0)); },
+    async advance(milliseconds) {
+      now += milliseconds;
+      for (const timer of monitorTimers) if (timer.active && timer.at <= now) {
+        timer.active = false; timer.callback();
+      }
+      await this.flush();
+    },
+    mutate(text) { pageDocument.body.innerText = text; observerCallback([{ type: 'childList' }]); },
+    deliverAck() { monitor.establishChallengeBarrier(delayedBarriers.shift()); },
+    rechecks: () => messages.filter(message => message.channel === 'campus-credential-recheck'),
+    navigate() { revision++; }, retireContext() { live = false; }, destroy() { destroyed = true; },
+    dispose() { monitor.stop(); state.controller.reset(); },
+  };
+  return f;
+}
+
+test('popup settlement requires a fresh retirement sample after an earlier owner report was blocked', async () => {
+  const f = popupBarrierFixture();
+  await f.beginChallenge();
+  assert.equal(f.messages.length, 1, 'challenge observation requests one owner barrier');
+  assert.equal(f.owner.pendingCredential.challengeObserved, true);
+  assert.equal(f.owner.pendingCredential.challengeReady, true);
+  const candidateTimer = f.owner.pendingCredentialTimer;
+  f.mutate('Signed in'); await f.advance(SPA_CREDENTIAL_SETTLE_MS);
+  assert.equal(f.prompts.length, 0, 'the active popup still blocks the settled owner');
+  const earlier = f.reports.at(-1);
+  assert.equal(earlier.rechecked, false);
+  f.controller.closeTab(f.popup); f.controller.closeTab(f.popup);
+  assert.equal(f.rechecks().length, 1);
+  assert.equal(f.owner.pendingCredentialTimer, candidateTimer, 'retirement never extends the candidate TTL');
+  assert.equal(await f.controller.confirmPageState(f.owner, earlier), false,
+    'an in-flight pre-retirement report is not a fresh recheck');
+  await f.advance(SPA_CREDENTIAL_SETTLE_MS - 1);
+  assert.equal(f.prompts.length, 0);
+  await f.advance(1);
+  assert.equal(f.prompts.length, 1); assert.equal(f.saved.length, 1);
+  assert.equal(f.owner.pendingCredential, null); f.dispose();
+});
+
+test('closing before the barrier ACK waits without relaxing immediate challenge protection', async () => {
+  const f = popupBarrierFixture(); f.delayAck = true;
+  await f.beginChallenge();
+  assert.equal(f.owner.pendingCredential.challengeObserved, true);
+  assert.equal(f.owner.pendingCredential.challengeReady, false);
+  f.controller.closeTab(f.popup);
+  assert.equal(f.rechecks().length, 0);
+  f.deliverAck(); await f.flush();
+  assert.equal(f.owner.pendingCredential.challengeReady, true);
+  assert.equal(f.rechecks().length, 1);
+  f.mutate('Signed in'); await f.advance(SPA_CREDENTIAL_SETTLE_MS);
+  assert.equal(f.prompts.length, 1); f.dispose();
+});
+
+test('a popup candidate can complete a real new owner challenge document without accepting old state', async () => {
+  const f = popupBarrierFixture(); await f.beginChallenge();
+  const oldAck = f.reports[0];
+  f.controller.closeTab(f.popup);
+  await f.newChallengeDocument(oldAck.captureToken);
+  assert.equal(f.owner.pendingCredential.challengeReady, true,
+    'a stale arm token cannot deduplicate away the real new document barrier');
+  const currentBarrier = f.controller.flowFor(f.owner).barrier;
+  await f.controller.confirmPageState(f.owner, { origin: f.owner.origin,
+    hasLoginForm: false, hasChallengeForm: true, captureToken: oldAck.captureToken });
+  assert.equal(f.controller.flowFor(f.owner).barrier, currentBarrier,
+    'a late old challenge state cannot replace the acknowledged current barrier');
+  const retained = f.owner.pendingCredential;
+  for (const hasLoginForm of [false, true]) {
+    assert.equal(await f.controller.confirmPageState(f.owner, { ...oldAck, hasLoginForm,
+      hasChallengeForm: false, transition: 'same-document', domRevision: oldAck.domRevision + 1,
+      rechecked: true }), false);
+    assert.equal(f.owner.pendingCredential, retained);
+  }
+  f.mutate('Signed in'); await f.advance(SPA_CREDENTIAL_SETTLE_MS);
+  assert.equal(f.prompts.length, 1, 'a fresh committed challenge document can complete its own SPA transition');
+  assert.equal(f.saved.length, 1); assert.equal(f.owner.pendingCredential, null);
+  f.dispose();
+});
+
+test('a delayed old document state cannot replace a current barrier while its ACK is in flight', async () => {
+  const f = popupBarrierFixture(); await f.beginChallenge();
+  const oldCaptureToken = f.reports[0].captureToken;
+  f.controller.closeTab(f.popup); f.delayAck = true;
+  await f.newChallengeDocument();
+  await f.controller.confirmPageState(f.owner, { origin: f.owner.origin,
+    hasLoginForm: false, hasChallengeForm: true, captureToken: oldCaptureToken });
+  f.deliverAck(); await f.flush();
+  assert.equal(f.owner.pendingCredential.challengeReady, true,
+    'the real current document ACK must remain admissible after an old document state arrives');
+  f.mutate('Signed in'); await f.advance(SPA_CREDENTIAL_SETTLE_MS);
+  assert.equal(f.prompts.length, 1); assert.equal(f.saved.length, 1);
+  f.dispose();
+});
+
+test('all retired owner monitor identities remain ineligible across successive challenge documents', async () => {
+  const f = popupBarrierFixture(); await f.beginChallenge();
+  const firstToken = f.reports[0].captureToken;
+  f.controller.closeTab(f.popup); await f.newChallengeDocument();
+  const secondToken = f.monitor.captureToken;
+  f.delayAck = true; await f.newChallengeDocument();
+  const current = f.controller.flowFor(f.owner).barrier, candidate = f.owner.pendingCredential;
+  for (const captureToken of [firstToken, secondToken]) {
+    for (const state of [
+      { hasLoginForm: false, hasChallengeForm: true },
+      { hasLoginForm: true, hasChallengeForm: false },
+      { hasLoginForm: false, hasChallengeForm: false },
+    ]) {
+      assert.equal(await f.controller.confirmPageState(f.owner, {
+        origin: f.owner.origin, captureToken, ...state,
+      }), false);
+      assert.equal(f.controller.flowFor(f.owner).barrier, current);
+      assert.equal(f.owner.pendingCredential, candidate);
+    }
+  }
+  assert.equal(f.prompts.length, 0); f.deliverAck(); await f.flush();
+  f.mutate('Signed in'); await f.advance(SPA_CREDENTIAL_SETTLE_MS);
+  assert.equal(f.prompts.length, 1); assert.equal(f.saved.length, 1);
+  f.dispose();
+});
+
+test('cancelled neutral, early-complete and unchanged challenge pages cannot become successful through recheck', async () => {
+  for (const text of ['Please wait', 'Signed in', 'Second-factor verification']) {
+    const f = popupBarrierFixture(); f.pageDocument.body.innerText = text;
+    await f.beginChallenge();
+    f.controller.closeTab(f.popup);
+    f.mutate(`${text}.`); await f.advance(SPA_CREDENTIAL_SETTLE_MS);
+    assert.equal(f.prompts.length, 0); assert.equal(f.saved.length, 0);
+    assert.ok(f.owner.pendingCredential);
+    assert.equal(f.rechecks().length, text === 'Second-factor verification' ? 1 : 0);
+    f.dispose();
+  }
+});
+
+test('only the last popup or reservation retirement requests a sample and transfer has no empty gap', async () => {
+  const f = popupBarrierFixture(); await f.beginChallenge();
+  const reservation = f.controller.reservePopup(f.owner);
+  f.controller.closeTab(f.popup);
+  assert.equal(f.rechecks().length, 0);
+  const otherPopup = { origin: 'https://mfa.example.edu' };
+  assert.equal(f.controller.linkPopup(reservation, otherPopup), true);
+  assert.equal(f.rechecks().length, 0, 'reservation transfer must remain continuously outstanding');
+  f.controller.closeTab(otherPopup); f.controller.releasePopup(reservation);
+  assert.equal(f.rechecks().length, 1);
+  f.dispose();
+});
+
+test('old reservations cannot attach to or decrement a replacement candidate flow', () => {
+  const f = fixture(), owner = {}, stalePopup = {};
+  f.controller.stage(owner, candidate());
+  const stale = f.controller.reservePopup(owner);
+  f.controller.stage(owner, candidate({ password: 'replacement-secret' }));
+  const current = f.controller.reservePopup(owner);
+  assert.equal(f.controller.linkPopup(stale, stalePopup), false);
+  assert.equal(f.controller.flowFor(owner).reservations, 1);
+  assert.equal(f.controller.ownerTab(stalePopup), stalePopup);
+  assert.equal(f.controller.releasePopup(stale), false);
+  assert.equal(f.controller.releasePopup(current), true);
+  assert.equal(f.controller.flowFor(owner).reservations, 0);
+  f.controller.reset();
+});
+
+test('expired, navigated, replaced, destroyed and retired owners reject stale barriers and success reports', async () => {
+  for (const reason of ['ttl', 'navigation', 'replacement', 'destroyed', 'context', 'clear']) {
+    const f = popupBarrierFixture(); await f.beginChallenge();
+    const ack = f.reports[0], retained = f.owner.pendingCredential;
+    if (reason === 'ttl') f.timers[0].callback();
+    else if (reason === 'navigation') f.navigate();
+    else if (reason === 'replacement') f.controller.stage(f.owner, candidate({ password: 'replacement-secret' }));
+    else if (reason === 'destroyed') f.destroy();
+    else if (reason === 'context') f.retireContext();
+    else f.controller.clear(f.owner);
+    f.controller.closeTab(f.popup);
+    assert.equal(await f.controller.confirmPageState(f.owner, ack), false);
+    assert.equal(await f.controller.confirmPageState(f.owner, { ...ack,
+      hasLoginForm: false, hasChallengeForm: false, transition: 'same-document',
+      domRevision: ack.domRevision + 1, rechecked: true }), false);
+    assert.equal(f.rechecks().length, 0, reason);
+    assert.equal(f.prompts.length, 0, reason); assert.equal(f.saved.length, 0, reason);
+    if (['ttl', 'replacement', 'clear'].includes(reason)) assert.equal(retained.password, '');
+    f.dispose();
+  }
+});
+
+test('barrier ACK is non-completing and malformed or duplicate evidence cannot alter its floor', async () => {
+  const f = popupBarrierFixture(); f.delayAck = true; await f.beginChallenge();
+  const request = f.messages[0].payload;
+  const ack = { origin: f.owner.origin, hasLoginForm: true, hasChallengeForm: false,
+    transition: 'challenge-barrier-ack', barrierToken: request.token, domRevision: 4,
+    captureToken: request.captureToken };
+  for (const invalid of [ { ...ack, barrierToken: request.token + 1 },
+    { ...ack, origin: 'https://other.example.edu' }, { ...ack, domRevision: -1 } ]) {
+    assert.equal(await f.controller.confirmPageState(f.owner, invalid), false);
+    assert.equal(f.owner.pendingCredential.challengeReady, false);
+  }
+  assert.equal(await f.controller.confirmPageState(f.owner, ack), false);
+  assert.equal(f.owner.pendingCredential.challengeReady, true);
+  assert.ok(f.owner.pendingCredential, 'a login-form ACK must not enter the ordinary rejection branch');
+  assert.equal(await f.controller.confirmPageState(f.owner, { ...ack, domRevision: 0 }), false);
+  f.controller.closeTab(f.popup);
+  const retained = f.owner.pendingCredential;
+  for (const invalid of [
+    { ...ack, transition: 'same-document', barrierToken: request.token + 1, domRevision: 5, rechecked: true },
+    { ...ack, hasLoginForm: false, transition: 'same-document', domRevision: 4, rechecked: true },
+    { ...ack, hasLoginForm: false, transition: 'same-document', domRevision: 5, rechecked: false },
+  ]) {
+    assert.equal(await f.controller.confirmPageState(f.owner, invalid), false);
+    assert.equal(f.owner.pendingCredential, retained, 'stale evidence cannot consume or clear the candidate');
+  }
+  assert.equal(f.prompts.length, 0); f.dispose();
 });
 
 test('missing challenge classification is never accepted as post-login evidence', async () => {
