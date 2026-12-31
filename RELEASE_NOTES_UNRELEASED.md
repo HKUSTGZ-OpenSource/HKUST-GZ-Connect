@@ -1,19 +1,25 @@
 # 发布与修复索引 / Release and fix index
 
-- Status: Current release-history index
+- Status: Current release-history index; historical entries retain their original scope
 - Owner: Project maintainers
-- Last verified: 2026-12-27
-- Applies to: 2.0.5 through 2.1.2 and pending changes
+- Last verified: 2026-12-28
+- Applies to: the 2.2.0 year-end release series and the dated history below
 
-## 待发布 · 更新检查反馈 / Unreleased · Update check feedback
+## 2.2.0 · 2026 Final（程序版本 2.2.1）
 
-- 手动检查更新时立即显示检查进度，并在按钮附近保留发现新版、已是最新或检查失败的结果。用户已滚动或切换操作后，迟到的结果不会把页面拉回；后台检查不移动滚动位置或键盘焦点。重复点击只发起一次检查，中英文提示支持辅助技术播报。关联 [#407](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/issues/407)。
-- Manual update checks show progress immediately and keep the available, up-to-date or failed result near the button. A late reply does not pull the page back after you scroll or move to another control. Background checks preserve scroll position and keyboard focus. Repeated activation starts one check, and the Chinese and English feedback exposes status updates to assistive technology. See [#407](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/issues/407).
+[年末版说明](RELEASE_NOTES_2.2.1.md)记录本次修复、安装方式和验证范围。发行标题为 **2.2.0 · 2026 Final**，程序和安装包使用 **2.2.1**，以便已安装 2.2.0 的客户端识别更新。正式分发以[本次发布页](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/releases/tag/v2.2.1)实际列出的安装包为准。
 
-## 待发布 · 更新请求时限 / Unreleased · Update request deadline
+The [year-end release notes](RELEASE_NOTES_2.2.1.md) describe the changes, installation and evidence scope. The public title is **2.2.0 · 2026 Final** and the application version is **2.2.1** so existing 2.2.0 installations can detect an update. Distribution is established by the assets actually listed on [the release page](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/releases/tag/v2.2.1).
 
-- 更新检查的单次网络请求总时限为 8 秒；仓库确认和版本查询顺序执行，合计最多约 16 秒。连接停滞或响应持续未结束时会显示检查失败，退出时立即取消未完成请求。
-- Each update-check request has an 8-second total deadline; sequential repository and release queries can take about 16 seconds in total. Stalled connections or unfinished responses produce failed-check feedback, and quitting cancels pending requests immediately.
+[原版 2.2.0](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/releases/tag/v2.2.0)已独立发布，其标签和安装包保持不变。更新检查反馈、请求时限及后续修复以新版本源码和验收记录为准。
+
+[The original 2.2.0](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/releases/tag/v2.2.0) is a separate release with unchanged tags and assets. Update feedback, request deadlines and later changes are evaluated against the new version's source and acceptance records.
+
+## 历史记录 / Historical entries
+
+下方原始条目保留当时的“候选版”“待发布”和验证范围表述，只描述各自记录时的状态。它们不替代上方版本说明，也不证明年末版已构建、签名或发布。
+
+The entries below retain their original candidate, unreleased and verification wording. They describe their recorded point in time, do not override the versioned notes above and do not establish that the year-end build, signing or publication has completed.
 
 ## 2.2.0 候选版 / 2.2.0 candidate
 

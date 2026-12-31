@@ -15,7 +15,7 @@ Access HKUST(GZ) websites and servers from off campus
 
 HKUST(GZ) Connect 是面向香港科技大学（广州）的非官方开源客户端。在电脑上，你可以直接用**校园浏览器**查课表、找服务，也可以让**自己的 AI 助手**为常用软件配置校内访问，日常上网仍走原来的路径。
 
-> **AI 配置和 Android 预览版需要 [2.2.0](RELEASE_NOTES_2.2.0.md) 或更新版本。** 请在[发布页](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/releases)选择对应安装包，尚未列出时请等待发布。此前的 [2.1.0 桌面版](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/releases/tag/v2.1.0) 提供校园浏览器，不含这两项新功能。
+> **年末版：[2.2.0 · 2026 Final](RELEASE_NOTES_2.2.1.md)。** 程序与安装包版本为 **2.2.1**，供旧版识别更新；原版 2.2.0 保持不变。从[本次发布页](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/releases/tag/v2.2.1)选择对应平台的安装包。
 
 <p align="center">
   <img src="docs/engineering/assets/2026-12-28/desktop/workspace-after.png" alt="校园工作台，含搜索栏与常用服务 / Campus Workspace with search and services" width="100%" /><br />
@@ -32,7 +32,7 @@ HKUST(GZ) Connect 是面向香港科技大学（广州）的非官方开源客�
 
 安装不需要你提供开发者密钥或证书。先核对发布页列出的文件名、架构和 SHA-256 摘要，再按这台设备的实际提示处理。
 
-| 系统 | 2.2.0 安装与首次打开 |
+| 系统 | 安装与首次打开 |
 | --- | --- |
 | macOS | 从 DMG 将应用拖入“应用程序”。本版仅使用 ad hoc 签名，未经过 Apple 公证。若提示无法验证开发者或 Apple 无法检查应用，尝试打开后，按 [Apple 指南](https://support.apple.com/zh-cn/102445)在**系统设置 → 隐私与安全性 → 仍要打开**中为此应用确认。 |
 | Windows | 本版未使用受信任的发布者证书签名。打开 EXE；若普通 SmartScreen 提示“Windows 已保护你的电脑”，确认来源后可选**更多信息 → 仍要运行**（系统提供此选项时）。参见 [Microsoft 说明](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)。 |
@@ -44,7 +44,7 @@ HKUST(GZ) Connect 是面向香港科技大学（广州）的非官方开源客�
 <summary>复制给 AI：分析这台设备的安装步骤</summary>
 
 ```text
-请根据以下信息，帮我安装 HKUST(GZ) Connect 2.2.0：
+请根据以下信息，帮我安装 HKUST(GZ) Connect 2.2.0 · 2026 Final（程序版本 2.2.1）：
 系统及版本：[填写]
 芯片 / CPU 架构：[填写；不清楚时先教我查看]
 安装包文件名与下载地址：[填写]
@@ -61,7 +61,7 @@ HKUST(GZ) Connect 是面向香港科技大学（广州）的非官方开源客�
 
 </details>
 
-## 让 AI 配置常用软件 · 2.2.0
+## 让 AI 配置常用软件
 
 想在日常浏览器打开校内网页，或用 VS Code 通过 SSH 连接校内服务器？连接后打开**控制塔 → 在其他软件中访问校园网络**，点**复制 AI 配置提示词**，粘贴给你信任、能读取本机文件并操作这台电脑的 AI 助手。
 
@@ -69,7 +69,7 @@ HKUST(GZ) Connect 是面向香港科技大学（广州）的非官方开源客�
 
 你可以先点**查看本地文档**。Connect 不会自动发送内容给 AI。请勿分享密码或验证码。切换学校或移动应用后重新复制提示词。
 
-## Android 预览版 · 2.2.0
+## Android 预览版
 
 在手机上搜索服务，用常用浏览器打开。直连服务无需连接。访问校内服务时，按提示授权 Android VPN 并登录。首页的**指南**可离线阅读、复制或保存。
 
@@ -89,7 +89,7 @@ HKUST(GZ) Connect 是面向香港科技大学（广州）的非官方开源客�
 
 HKUST(GZ) Connect is an unofficial open-source client for the Hong Kong University of Science and Technology (Guangzhou). On desktop, use **Campus Browser** to check your timetable and find services, or ask **your own AI assistant** to set up campus access in the apps you already use. Keep your everyday internet traffic on its usual route.
 
-> **AI setup and the Android preview require [2.2.0](RELEASE_NOTES_2.2.0.md) or later.** Choose your installer from [Releases](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/releases). If it is missing, wait for publication. The earlier [2.1.0 desktop release](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/releases/tag/v2.1.0) includes Campus Browser and predates both features.
+> **Year-end release: [2.2.0 · 2026 Final](RELEASE_NOTES_2.2.1.md).** The application and installer version is **2.2.1** so earlier installations can recognize the update. The original 2.2.0 remains unchanged. Choose your installer from [this release](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/releases/tag/v2.2.1).
 
 ## Get started on desktop
 
@@ -101,7 +101,7 @@ HKUST(GZ) Connect is an unofficial open-source client for the Hong Kong Universi
 
 You do not need developer keys or certificates to install the app. Check the filename, architecture and SHA-256 digest listed in the release, then follow the prompt shown on your device.
 
-| Platform | Installing and first opening 2.2.0 |
+| Platform | Installation and first opening |
 | --- | --- |
 | macOS | Drag the app from the DMG into Applications. This version uses an ad hoc signature and is not notarized by Apple. If macOS cannot verify the developer or check the app, try opening it first, then follow [Apple's guide](https://support.apple.com/102445) to approve this app in **System Settings → Privacy & Security → Open Anyway**. |
 | Windows | This version is not signed with a trusted publisher certificate. Open the EXE. If the ordinary SmartScreen “Windows protected your PC” prompt appears, verify the source and choose **More info → Run anyway**, when that option is available. See [Microsoft's explanation](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation). |
@@ -113,7 +113,7 @@ These confirmations apply to developer identity or reputation prompts. For a dam
 <summary>Copy to an AI assistant: work out the installation steps for this device</summary>
 
 ```text
-Help me install HKUST(GZ) Connect 2.2.0 using these details:
+Help me install HKUST(GZ) Connect 2.2.0 · 2026 Final (application version 2.2.1) using these details:
 Operating system and version: [fill in]
 Chip / CPU architecture: [fill in, or first show me how to check]
 Installer filename and download URL: [fill in]
@@ -132,7 +132,7 @@ Do not ask for passwords, verification codes or private keys.
 
 </details>
 
-## Ask your AI assistant to set up other apps · 2.2.0
+## Ask your AI assistant to set up other apps
 
 To open campus sites in your usual browser or connect to a campus server over SSH in VS Code, open **Control Tower → Access the campus network in other apps** while connected. Select **Copy AI setup prompt** and paste it into a trusted AI assistant that can read local files and configure this computer.
 
@@ -140,7 +140,7 @@ The prompt points to this computer’s copy of the [bundled guide](desktop/netwo
 
 Select **View local guide** to review it first. Connect never sends the guide to an AI service automatically. Keep passwords and verification codes private. Copy a fresh prompt after switching schools or moving the app.
 
-## Android preview · 2.2.0
+## Android preview
 
 Find services on your phone and open them in your usual browser. Direct services work without a VPN. For campus services, grant Android VPN permission and sign in. Open **Guide** on the home screen to read, copy or save the instructions offline.
 
