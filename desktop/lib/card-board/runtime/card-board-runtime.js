@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { CardBoardStore } = require('./card-board-store');
 const {
   BOARD_IDS,
   MAX_CARD_BOARD_DECKS,
@@ -454,6 +455,7 @@ class CardBoardRuntime {
 
 module.exports = {
   CardBoardRuntime,
+  CardBoardStore,
   MAX_CARD_BOARD_OPERATIONS,
   applyCardBoardOperations,
   validateCardBoardOperation: validateOperation,

@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { validateBuiltinResourceDocument } = require('../../../lib/resources/schema/campus-resource-contract');
-const { projectCampusResources } = require('../../../lib/resources/runtime/campus-resources');
+const { projectCampusResources } = require('../../../lib/resources/schema/campus-resource-projection');
 const {
   createControlStateSnapshot,
   maskedAccountLabel,

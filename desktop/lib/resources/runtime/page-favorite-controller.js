@@ -4,7 +4,7 @@ const crypto = require('node:crypto');
 const {
   MAX_CUSTOM_RESOURCES,
   normalizeCustomResources,
-} = require('./campus-resources');
+} = require('../schema/campus-resource-projection');
 const { normalizePageFavoriteCandidate } = require('../schema/campus-resource-contract');
 
 function capturedResource(existing, candidate) {

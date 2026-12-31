@@ -1,7 +1,7 @@
 'use strict';
 
 const path = require('node:path');
-const { resolveResourceById } = require('./campus-resources');
+const { resolveResourceById } = require('../schema/campus-resource-projection');
 const { projectResourceActivity } = require('./resource-activity');
 const { ResourceActivityStore } = require('./resource-activity-store');
 const { localizeResources } = require('../presentation/localized-resource-view');

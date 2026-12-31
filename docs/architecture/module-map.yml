@@ -131,6 +131,7 @@ modules:
     publicEntrypoints:
       - desktop/lib/resources/schema/campus-resource-contract.js
       - desktop/lib/resources/schema/resource-activity-contract.js
+      - desktop/lib/resources/schema/campus-resource-projection.js
     allowedDependencies: [desktop-routing]
     risk: high
     requiredChecks: [desktop, upgrade-compatibility, architecture]

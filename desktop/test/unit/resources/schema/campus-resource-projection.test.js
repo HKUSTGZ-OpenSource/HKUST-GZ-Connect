@@ -13,7 +13,7 @@ const {
   projectCampusResources,
   projectWebResourceLibrary,
   resourceActivityAliases,
-} = require('../../../../lib/resources/runtime/campus-resources');
+} = require('../../../../lib/resources/schema/campus-resource-projection');
 const {
   MAX_BUILTIN_RESOURCES,
   parseBuiltinResourceDocument,

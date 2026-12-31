@@ -13,6 +13,13 @@ const {
 } = require('../../../lib/card-board/runtime/card-board-migration');
 const { validateCardBoardLayoutDocument } = require('../../../lib/card-board/schema/card-board-contract');
 
+test('public Card Board runtime composes the original private store constructor', () => {
+  const runtime = require('../../../lib/card-board/runtime/card-board-runtime');
+  const store = require('../../../lib/card-board/runtime/card-board-store');
+  assert.equal(typeof runtime.CardBoardStore, 'function');
+  assert.equal(runtime.CardBoardStore, store.CardBoardStore);
+});
+
 const authority = (overrides = {}) => ({
   officialCategoryIds: ['courses', 'research', 'laboratories'],
   userCollectionIds: ['group_abcdefghijkl'],

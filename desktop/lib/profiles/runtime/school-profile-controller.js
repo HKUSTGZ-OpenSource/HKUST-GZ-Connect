@@ -11,7 +11,7 @@ const {
   projectCampusResources,
   projectWebResourceLibrary,
   resourceActivityAliases,
-} = require('../../resources/runtime/campus-resources');
+} = require('../../resources/schema/campus-resource-projection');
 const { createActiveSchoolProfileContext } = require('./school-profile-runtime');
 const { ProfileCandidateDirectory } = require('../registry/profile-candidate-directory');
 const { validateGlobalSettingsDocument } = require('../../persistence/schema/profile-workspace-documents');
