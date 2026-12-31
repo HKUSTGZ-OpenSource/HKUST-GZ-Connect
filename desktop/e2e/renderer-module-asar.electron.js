@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const asar = require('@electron/asar');
 const { app, BrowserWindow } = require('electron');
+const { exerciseBrowserHomeAsar } = require('./support/browser-home-asar');
 
 const desktop = path.resolve(__dirname, '..');
 const root = process.argv[2];
@@ -244,6 +245,7 @@ async function run() {
     authEmpty:true, authDisabled:true, authListeners:0, legacyAuth:false,
     integrationOpen:false,integrationRows:0,integrationPreview:'' },
     'the registered owners retire their DOM and dialog on pagehide');
+  await exerciseBrowserHomeAsar({ window, archive, locale });
   await window.loadFile(path.join(archive, 'renderer/campus-browser.html'), {query:{lang:locale}});
   const chrome = await window.webContents.executeJavaScript(`({
     language:document.documentElement.lang,

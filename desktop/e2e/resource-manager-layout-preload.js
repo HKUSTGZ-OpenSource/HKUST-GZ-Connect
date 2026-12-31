@@ -563,3 +563,40 @@ contextBridge.exposeInMainWorld('api', {
     else pending.resolve(outcome === 'failure' ? { ok: false, error: 'Synthetic failed request' } : null);
   },
 });
+
+// Isolated, synthetic Browser Home publisher used by the existing ASAR fixture.
+// These test-only methods are never exposed by the production workspace preload.
+const homeStates = new Set(), homeFocus = new Set(), homeLayouts = new Set();
+const homeHeldRequests = [];
+let homeHoldFavorite = false, homeRequests = 0;
+const homeSnapshot = () => ({
+  locale: fixtureLocale, schoolName: 'Synthetic School', unverified: false, bundledAssetKey: 'hkustgz-logo',
+  officialPortalResourceId: 'synthetic-course', groups: [],
+  resources: [{ id: 'synthetic-course', name: 'Synthetic Course', category: 'courses',
+    route: 'campus', builtin: true, favorite: true, lastOpenedAt: null }],
+});
+const homeSubscribe = set => callback => { set.add(callback); return () => set.delete(callback); };
+const homePublish = () => { for (const callback of homeStates) callback(homeSnapshot()); };
+const homeEmptyLayout = () => ({ document: { schemaVersion: 1, revision: 0, placements: [], decks: [] } });
+contextBridge.exposeInMainWorld('campusWorkspace', {
+  command(name) { if (name === 'ready') homePublish(); return true; },
+  request(name) {
+    homeRequests += 1;
+    if (homeHoldFavorite && name === 'toggle-favorite') {
+      return new Promise(resolve => homeHeldRequests.push(resolve));
+    }
+    return Promise.resolve({ ok: true });
+  },
+  onState: homeSubscribe(homeStates), onFocus: homeSubscribe(homeFocus),
+  onLayoutChanged: homeSubscribe(homeLayouts),
+  getLayout: async () => homeEmptyLayout(), commitLayout: async () => homeEmptyLayout(),
+  resetLayout: async () => homeEmptyLayout(),
+  testEmitState: () => { homePublish(); return homeStates.size; },
+  testEmitFocus: payload => { for (const callback of homeFocus) callback(payload); return homeFocus.size; },
+  testHoldFavorite: () => { homeHoldFavorite = true; },
+  testReleaseRequests: () => {
+    for (const resolve of homeHeldRequests.splice(0)) resolve({ ok: false, error: 'Synthetic late favorite result' });
+  },
+  testLifecycle: () => ({ state: homeStates.size, focus: homeFocus.size, layout: homeLayouts.size,
+    requests: homeRequests, held: homeHeldRequests.length }),
+});

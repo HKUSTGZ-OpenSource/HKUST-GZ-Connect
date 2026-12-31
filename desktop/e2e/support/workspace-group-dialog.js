@@ -18,10 +18,8 @@ async function exerciseWorkspaceGroupDialog({ window, controller, capture }) {
   const inspect = () => run(`({open:document.getElementById('groupDialog').open,
     name:document.getElementById('groupName').value,error:document.getElementById('groupError').textContent,
     busy:document.getElementById('saveGroup').disabled,focus:document.activeElement.id})`);
-  const open = async (name = 'Synthetic category', rename = false) => {
-    await run(`${rename
-      ? `openGroupDialog({id:'group_abcdefghijkl',name:'Existing category'})`
-      : `document.getElementById('primaryWorkspace').click();document.getElementById('quickCreateGroup').focus();document.getElementById('quickCreateGroup').click()`};
+  const open = async (name = 'Synthetic category') => {
+    await run(`document.getElementById('primaryWorkspace').click();document.getElementById('quickCreateGroup').focus();document.getElementById('quickCreateGroup').click();
       document.getElementById('groupName').value=${JSON.stringify(name)};document.getElementById('groupName').focus();`);
   };
   const key = async keyCode => {
@@ -81,14 +79,13 @@ async function exerciseWorkspaceGroupDialog({ window, controller, capture }) {
         assert.equal(current.error, ''); assert.equal(current.busy, true);
         await finish('success'); assert.equal((await inspect()).open, false);
       }
-      // The existing rename owner uses this form; it has no new visible entrypoint.
-      before = calls.length; await open('Renamed category', true); await key('Return');
-      assert.deepEqual(calls.slice(before), [{ command: 'rename-group', groupId: 'group_abcdefghijkl', name: 'Renamed category' }]);
+      // Rename has no product UI entrypoint; its payload and queued identity are
+      // exercised by the bilingual browser-home owner unit regression.
       await open();
-      await run(`document.getElementById('groupDialog').close();openGroupDialog({id:'group_abcdefghijkl',name:'Queued rename'});`);
+      await run(`document.getElementById('groupDialog').close();document.getElementById('quickCreateGroup').click();document.getElementById('groupName').value='Queued category';`);
       await wait(); before = calls.length; await key('Return');
-      assert.deepEqual(calls.slice(before), [{ command: 'rename-group', groupId: 'group_abcdefghijkl', name: 'Queued rename' }],
-        'queued old close event retired the newer rename identity');
+      assert.deepEqual(calls.slice(before), [{ command: 'create-group', name: 'Queued category' }],
+        'queued old close event retired the newer create identity');
       for (const [label, width, height, zoom] of [
         ['narrow', 660, 720, 1], ['standard', 1040, 740, 1], ['wide', 1400, 900, 1], ['zoom125', 1000, 760, 1.25],
       ]) {

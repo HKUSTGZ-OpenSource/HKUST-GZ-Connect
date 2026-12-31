@@ -8,10 +8,11 @@
   <title>校园工作台</title>
   <link rel="stylesheet" href="design-tokens.css" />
   <link rel="stylesheet" href="campus-workspace.css" />
+  <link rel="stylesheet" href="features/browser-home/view.css" />
   <link rel="stylesheet" href="components/card-board/card-board.css" />
   <link rel="stylesheet" href="components/workspace-glass.css" />
 </head>
-<body data-workspace-surface="home">
+<body class="browser-home" data-workspace-surface="home">
   <main class="workspace-shell">
     <section id="searchScreen" class="workspace-screen" hidden>
       <section class="workspace-panel surface">
@@ -88,6 +89,6 @@
   <script src="components/card-board/card-board-motion.js"></script>
   <script src="components/card-board/card-board-controller.js"></script>
   <script src="components/card-board/campus-workspace-board.js"></script>
-  <script src="campus-workspace.js"></script>
+  <script type="module" src="campus-workspace.js"></script>
 </body>
 </html>
