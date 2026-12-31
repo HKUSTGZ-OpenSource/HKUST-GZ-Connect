@@ -433,6 +433,33 @@ test('Profile onboarding and switching have explicit lifecycle entries with priv
     .filter(edge => / -> desktop\/lib\/(?:profiles|switching)\//u.test(edge)), []);
 });
 
+test('Integration IPC consumes original public runtime operations while schema and context leaves stay private', () => {
+  const root = path.resolve(__dirname, '../../..'), desktop = path.join(root, 'desktop');
+  const runtime = require('../../lib/integrations/integration-center-runtime');
+  const schema = require('../../lib/integrations/integration-schema');
+  const context = require('../../lib/integrations/integration-runtime-context');
+  for (const name of ['ACTIVE_INTEGRATION_ADAPTER_IDS', 'INTEGRATION_ACTIONS', 'validateIntegrationRoutingMode']) {
+    assert.notEqual(runtime[name], undefined, name);
+    assert.equal(runtime[name], schema[name], name);
+  }
+  for (const name of ['createIntegrationRuntimeContext', 'createNetworkGuideSnapshot']) {
+    assert.equal(typeof runtime[name], 'function', name);
+    assert.equal(runtime[name], context[name], name);
+  }
+  const source = fs.readFileSync(path.join(root, 'docs/architecture/module-map.yml'), 'utf8');
+  const graph = buildDependencyGraph(filesInScope(collectJavaScriptFiles(desktop), desktop, JAVASCRIPT_SCOPE.PRODUCTION));
+  const imports = [...graph].flatMap(([from, targets]) => targets.map(to =>
+    [from, to].map(file => path.relative(root, file).split(path.sep).join('/'))));
+  assert.deepEqual(moduleImportViolations(source, imports).violations
+    .filter(edge => edge.includes(' -> desktop/lib/integrations/')), []);
+  const ipc = 'desktop/lib/ipc/integration-center-ipc.js';
+  for (const leaf of ['desktop/lib/integrations/integration-schema.js',
+    'desktop/lib/integrations/integration-runtime-context.js']) {
+    assert.deepEqual(moduleImportViolations(source, [[ipc, leaf]]).violations,
+      [`${ipc} -> ${leaf} [private-entrypoint]`]);
+  }
+});
+
 test('shared schema owners expose data contracts without granting runtime access', () => {
   const root = path.resolve(__dirname, '../../..'), desktop = path.join(root, 'desktop');
   const source = fs.readFileSync(path.join(root, 'docs/architecture/module-map.yml'), 'utf8');
@@ -568,7 +595,7 @@ test('the actual shared i18n file is public for its three existing consumers, no
   assert.equal(moduleImportViolations(JSON.stringify(map), imports).violations.length, 3,
     'removing the declaration must reveal all old edges rather than silently exempting them');
   const debt = JSON.parse(fs.readFileSync(path.join(root, 'desktop/scripts/module-edge-debt.json'), 'utf8'));
-  assert.equal(debt.exceptions.length, 5);
+  assert.equal(debt.exceptions.length, 3);
   assert.equal(debt.exceptions.includes('desktop/lib/browser/session/campus-browser.js -> desktop/lib/routing/rules/routing-rule-store.js [private-entrypoint]'), false);
   assert.ok(debt.exceptions.every(edge => !edge.includes('platform/i18n/i18n.js')));
 });

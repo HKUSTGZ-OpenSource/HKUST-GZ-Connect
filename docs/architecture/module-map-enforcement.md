@@ -205,6 +205,16 @@ sibling rejection, operation identity and actual-graph tests cover the boundary.
 exceptions retire, reducing the inventory and cap from 14 to 5. This does not promote Custom
 Profiles to reviewed support or change provisioning, deletion, recovery or credential policy.
 
+## Integration request and context operations
+
+IPC consumes the existing Integration Center public runtime for its original adapter/action
+constants, routing-mode validator, runtime-context constructor and network-guide snapshot.
+The runtime exports those five exact existing values by name; no export schema, confirmation
+handle, clipboard/file effect, credential reference or integration authority changes. The private
+schema and context files remain private, and there is no new public path or dependency direction.
+Identity and actual-graph negative tests retire the two Integration exceptions, reducing the
+inventory and cap from 5 to 3. The complete dependency graph stays acyclic.
+
 ## Main zero-exception contract
 
 Main direct imports have a separate zero-private/undeclared-exception rule. The architecture
@@ -270,7 +280,7 @@ dependency enforcement on.
 
 `dependencyEnforcement: inventory-only` is an explicit schema field. The path-coverage checker
 validates referenced module IDs, while the separate architecture ratchet rejects new resolved
-static-JS violations and records 5 legacy exceptions. The Browser route-command change retired
+static-JS violations and records 3 legacy exceptions. The Browser route-command change retired
 one private rule-store edge through the Session entrypoint, reducing the cap from 90 to 89.
 Moving two Persistence consumers off a private profile schema reduced it to 87; the Platform
 public-operation change above retires another 26 without adding a public path or allowed direction.
@@ -282,6 +292,7 @@ Persistence contracts and startup composition retire fourteen more while retaini
 credential, journal and implementation boundaries.
 Profile lifecycle entrypoints retire nine more without publishing registry, materializer or
 active-context storage implementation files.
+The existing Integration Center entrypoint retires two private schema/context imports.
 The checker does not resolve computed `require()`/`import()` targets or Rust visibility and cannot
 prove full cross-module enforcement.
 Do not change the field to claim otherwise. The existing Renderer feature checks cover their
