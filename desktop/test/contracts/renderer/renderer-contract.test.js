@@ -253,7 +253,7 @@ test('personal categories drive the card board with ID-only resource actions', (
   assert.match(categoryStacksJs, /cardBoardController\.create/u);
   assert.match(appJs, /getCardBoardLayout/u);
   assert.match(appJs, /commitCardBoardLayout/u);
-  assert.ok(scriptIndex('campus-workspace-model.js') > 0);
+  assert.equal(scriptIndex('campus-workspace-model.js'), -1);
   for (const file of ['card-board-model', 'card-board-icons', 'card-board-view', 'card-board-drag',
     'card-board-adapter', 'card-board-motion', 'card-board-controller']) {
     assert.equal(scriptIndex('components/card-board/' + file + '.js'), -1);
@@ -311,7 +311,7 @@ test('Campus Workspace is a real local renderer with ID-only actions and modular
   const workspaceHtml = fs.readFileSync(path.join(rendererDir, 'campus-workspace.html'), 'utf8');
   const workspaceBootstrap = fs.readFileSync(path.join(rendererDir, 'campus-workspace.js'), 'utf8');
   const workspaceJs = ['index.mjs', 'view.mjs', 'mutations.mjs'].map(name => fs.readFileSync(path.join(rendererDir, 'features/browser-home', name), 'utf8')).join('\n');
-  const workspaceModel = fs.readFileSync(path.join(rendererDir, 'campus-workspace-model.js'), 'utf8');
+  const workspaceModel = fs.readFileSync(path.join(rendererDir, 'components/workspace-model/index.mjs'), 'utf8');
   const workspaceCss = ['campus-workspace.css', 'features/browser-home/view.css'].map(name => fs.readFileSync(path.join(rendererDir, name), 'utf8')).join('\n');
   for (const id of [
     'homeScreen', 'servicePanel', 'primaryTabs', 'primaryWorkspace',

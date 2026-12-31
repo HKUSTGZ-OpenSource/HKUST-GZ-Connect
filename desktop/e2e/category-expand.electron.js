@@ -43,7 +43,7 @@ async function main() {
       if (await window.api.testCardBoardSubscriptions() !== 0) throw new Error('application Card Board subscription survived retirement');
       const { createControlBoard } = await import('./components/card-board/index.mjs');
       window.testCardBoardModel = await import('./components/card-board/card-board-model.mjs');
-      window.testCategoryBoard = createControlBoard({ window, document, workspaceModel: window.campusWorkspaceModel,
+      window.testCategoryBoard = createControlBoard({ window, document,
         layout: { get: () => window.api.getCardBoardLayout(), commit: payload => window.api.commitCardBoardLayout(payload),
           reset: payload => window.api.resetCardBoardLayout(payload), onChanged: callback => window.api.onCardBoardLayoutChanged(callback) } });
       window.testCategoryBoard.start();

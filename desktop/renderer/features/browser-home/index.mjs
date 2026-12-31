@@ -1,12 +1,13 @@
+import * as model from '../../components/workspace-model/index.mjs';
 import { I18N } from './locales.mjs';
 import { createMutations } from './mutations.mjs';
 import { createView } from './view.mjs';
 
 export function create({
-  window, document, workspaceModel: model, createBoard, siteIcon,
+  window, document, createBoard, siteIcon,
   command: sendCommand, request, onState, onFocus, layout = {},
 } = {}) {
-  if (!window || !document || !model ||
+  if (!window || !document ||
       [createBoard, siteIcon, sendCommand, request, onState, onFocus].some(value => typeof value !== 'function')) {
     throw new TypeError('browser home dependencies are incomplete');
   }
@@ -178,7 +179,7 @@ export function create({
   function start() {
     if (started || disposed) return false;
     started = true;
-    workspaceBoardFeature = createBoard({ window, document, workspaceModel: model,
+    workspaceBoardFeature = createBoard({ window, document,
       getState: () => state, getText: text, categoryLabel, mutate, command, layout });
     workspaceFeedback = document.createElement('p');
     workspaceFeedback.id = 'workspaceMutationFeedback';

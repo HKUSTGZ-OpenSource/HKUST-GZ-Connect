@@ -2,7 +2,7 @@
 
 const { create } = require('../../../renderer/features/browser-home/index.mjs');
 const { createBrowserHomeBoard: createBoard } = require('../../../renderer/components/card-board/index.mjs');
-const workspaceModel = require('../../../renderer/campus-workspace-model');
+const workspaceModel = require('../../../renderer/components/workspace-model/index.mjs');
 const { siteIcon } = require('../../../renderer/components/card-board/card-board-icons.mjs');
 
 function harness(request = async () => ({ ok: true }), overrides = {}, { start = true } = {}) {

@@ -1,3 +1,4 @@
+import { searchNavigation } from '../../components/workspace-model/index.mjs';
 import * as searchPresenter from './search.mjs';
 import { createView } from './view.mjs';
 export { highlight, normalized, scoreEntry, taskTerms } from './search.mjs';
@@ -25,7 +26,7 @@ export function create({
   onCreateCategory,
   onToggleOrganize,
   focusPersonalCard,
-  searchNavigation, siteIcon, animateSwitch,
+  siteIcon, animateSwitch,
 } = {}) {
   for (const dependency of [translate, escapeHtml, getServiceDesk, getPersonalCategories,
     openEntryUrl, openDeepLink, isEntryFavorite, onFavoriteEntry, onCreateCategory,

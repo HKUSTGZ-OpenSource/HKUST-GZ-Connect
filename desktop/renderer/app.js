@@ -22,7 +22,7 @@ let usabilityFeature = null, serviceWorkspace = null, groupDialogFeature = null,
 let proxyAuthFeature = null, browserNewTabSettings = null, addWebsiteFeature = null, connectionOverviewFeature = null;
 let controlTowerFeature = null, accountFeature = null;
 const controlBoard = rendererFeatures.mount('card-board', {
-  window, document, workspaceModel: window.campusWorkspaceModel,
+  window, document,
   layout: {
     get: () => window.api.getCardBoardLayout(),
     commit: payload => window.api.commitCardBoardLayout(payload),
@@ -374,7 +374,6 @@ serviceWorkspace = rendererFeatures.mount('service-workspace', {
   onCreateCategory: () => groupDialogFeature.open(),
   onToggleOrganize: () => controlBoard.toggleEdit(),
   focusPersonalCard: controlBoard.focusCard,
-  searchNavigation: window.campusWorkspaceModel.searchNavigation,
   siteIcon: siteIcon,
   animateSwitch: animateSwitch,
 });

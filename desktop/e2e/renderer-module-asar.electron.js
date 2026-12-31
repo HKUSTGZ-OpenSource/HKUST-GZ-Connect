@@ -49,7 +49,7 @@ async function run() {
     entry.replaceAll('\\', '/') === '/renderer/school-profile-selector.js'), false);
   assert.equal(asar.listPackage(archive).some(entry =>
     entry.replaceAll('\\', '/') === '/lib/browser/auth/login-flow.js'), false);
-  for (const retired of ['campus-service-workspace.js', 'campus-search-presenter.js']) {
+  for (const retired of ['campus-service-workspace.js', 'campus-search-presenter.js', 'campus-workspace-model.js']) {
     assert.equal(asar.listPackage(archive).some(entry =>
       entry.replaceAll('\\', '/') === '/renderer/' + retired), false);
   }
@@ -97,6 +97,7 @@ async function run() {
     return { dashboard: !document.getElementById('dash').hidden,
       days: document.querySelectorAll('#scheduleBody .week-day-head').length,
       legacyGlobal: Object.hasOwn(window, 'campusDataModules'),
+      legacyWorkspaceModel: Object.hasOwn(window, 'campusWorkspaceModel'),
       legacyResourceView: Object.hasOwn(window, 'resourceView'), authListeners: auth.listeners,
       legacyUsability: Object.hasOwn(window, 'usabilityController'), usabilityActive,
       legacyProxyAuth: Object.hasOwn(window, 'proxyAuthMigration'),
@@ -112,7 +113,7 @@ async function run() {
       favoriteFactoryGlobal: typeof window.officialFavoriteDialog?.create,
       archive: location.pathname.includes('app.asar') };
   })()`);
-  assert.deepEqual(state, { dashboard: true, days: 7, legacyGlobal: false,
+  assert.deepEqual(state, { dashboard: true, days: 7, legacyGlobal: false, legacyWorkspaceModel: false,
     legacyResourceView: false, authListeners: 1,
     legacyUsability: false, usabilityActive: true,
     legacyProxyAuth: false,
