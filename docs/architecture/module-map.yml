@@ -1,9 +1,9 @@
 schemaVersion: 2
-status: proposed
+status: accepted
 owner: maintainers
 lastVerified: 2026-12-28
 enforcement: path-coverage-and-entrypoint-ownership
-dependencyEnforcement: inventory-only
+dependencyEnforcement: javascript-and-rust-source-edges
 
 modules:
   - id: desktop-main

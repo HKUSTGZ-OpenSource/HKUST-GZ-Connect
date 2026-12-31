@@ -72,7 +72,7 @@ test('module map requires unique, complete module records', () => {
     allowedDependencies: [], risk: 'low', requiredChecks: ['desktop'] });
   const complete = { schemaVersion: 2, status: 'proposed', owner: 'maintainers',
     lastVerified: '2026-09-07', enforcement: 'path-coverage-and-entrypoint-ownership',
-    dependencyEnforcement: 'inventory-only', modules: [record('first'), record('second')] };
+    dependencyEnforcement: 'javascript-and-rust-source-edges', modules: [record('first'), record('second')] };
   assert.deepEqual(moduleMapErrors(JSON.stringify(complete)), []);
   complete.modules = [record('same'), record('same')];
   assert.ok(moduleMapErrors(JSON.stringify(complete)).includes(

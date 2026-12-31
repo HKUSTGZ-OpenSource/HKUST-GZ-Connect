@@ -30,7 +30,7 @@ function fixture() {
   const owner = (id, paths, publicEntrypoints, allowedDependencies) => ({ id, paths, publicEntrypoints,
     allowedDependencies, risk: 'high', requiredChecks: ['engine'] });
   const map = { schemaVersion: 2, status: 'proposed', owner: 'maintainers', lastVerified: '2026-12-28',
-    enforcement: 'path-coverage-and-entrypoint-ownership', dependencyEnforcement: 'inventory-only', modules: [
+    enforcement: 'path-coverage-and-entrypoint-ownership', dependencyEnforcement: 'javascript-and-rust-source-edges', modules: [
       owner('protocol', [ROOT, CONFIG], [ROOT], []),
       owner('engine', ['independent/src/engine/**'], [ENGINE], ['protocol']),
       owner('lab', [LAB], [], ['protocol', 'engine']),
@@ -41,6 +41,24 @@ function fixture() {
 }
 function valid(f) { assert.deepEqual(validateFacts(f.facts, f.files), []); }
 function rejected(f) { assert.ok(f.check().errors.length > 0); }
+
+test('Rust source enforcement cannot be disabled through policy metadata or empty facts', () => {
+  const f = fixture();
+  for (const status of ['proposed', 'accepted']) {
+    f.map.status = status;
+    f.map.dependencyEnforcement = 'javascript-and-rust-source-edges';
+    f.facts.references = [f.reference];
+    assert.deepEqual(f.check().errors, []);
+    assert.equal(f.check().violations.length, 1);
+    for (const value of ['inventory-only', 'disabled', 'skip', 'javascript-only', 'rust-only', 'all-languages', '', null, false, {}, []]) {
+      f.map.dependencyEnforcement = value;
+      f.facts.references = [];
+      rejected(f);
+    }
+    delete f.map.dependencyEnforcement;
+    rejected(f);
+  }
+});
 
 for (const namespace of ['type', 'value', 'macro']) test(`external ${namespace} reexport preserves its forbidden local owner`, () => {
   const f = fixture(); f.reference.namespace = namespace;

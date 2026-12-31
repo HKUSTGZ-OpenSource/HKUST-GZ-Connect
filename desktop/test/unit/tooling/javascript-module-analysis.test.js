@@ -206,7 +206,7 @@ test('cjs sources are inventoried and AST edges still reach the sole YAML bounda
       publicEntrypoints: [`desktop/lib/${id}/index.js`], allowedDependencies: id === 'a' ? ['b'] : [],
       risk: 'high', requiredChecks: ['desktop'] });
     const map = { schemaVersion: 2, status: 'proposed', owner: 'maintainers', lastVerified: '2026-12-28',
-      enforcement: 'path-coverage-and-entrypoint-ownership', dependencyEnforcement: 'inventory-only',
+      enforcement: 'path-coverage-and-entrypoint-ownership', dependencyEnforcement: 'javascript-and-rust-source-edges',
       modules: [module('a'), module('b')] };
     const edge = file => `desktop/${path.relative(root, file).replaceAll(path.sep, '/')}`;
     const imports = [...graph].flatMap(([from, targets]) => targets.map(to => [edge(from), edge(to)]));

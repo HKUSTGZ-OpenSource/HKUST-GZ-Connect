@@ -35,7 +35,10 @@ instruction file from the root down. For a change spanning two owners, check bot
 | Documentation | [Documentation](docs/AGENTS.md) and [index](docs/README.md) | Relative links and dated evidence |
 | Actions, agent contracts or releases | [GitHub](.github/AGENTS.md) and [release procedure](RELEASING.md) | Security/Release review and separate release authority |
 
-The module map checks paths and public entrypoints. Its dependency inventory still needs review.
+The module map is the sole path, public-entrypoint and allowed-dependency policy. The mandatory
+JavaScript AST architecture gate and Rust source-boundary gate enforce that policy; metadata
+cannot disable either language. Java/Kotlin/shell/configuration paths receive ownership coverage,
+not an inferred dependency graph. See the source contracts before extending their grammar.
 For a new owner, trace imports in both directions and check the runtime entrypoints in the package.
 
 ## Scope discipline
