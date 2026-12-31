@@ -30,6 +30,7 @@ test('syntax gate argument and tracked-path schemas are exact', () => {
   assert.throws(() => parseArguments(['--tree', '--bad']), /invalid/u);
   assert.equal(safeTrackedPath('desktop/lib/example.js'), 'desktop/lib/example.js');
   assert.equal(safeTrackedPath('desktop/renderer/model.mjs'), 'desktop/renderer/model.mjs');
+  assert.equal(safeTrackedPath('desktop/lib/model.cjs'), 'desktop/lib/model.cjs');
   for (const value of ['/absolute.js', '../escape.js', 'x/../escape.js', 'x\\bad.js',
     'x:bad.js', 'x\nbad.js']) {
     assert.throws(() => safeTrackedPath(value), /invalid/u);
@@ -51,6 +52,7 @@ test('syntax gate excludes generated dependency/output trees and retains exact t
     'desktop/main.js',
     'desktop/renderer/model.mjs',
     'desktop/lib/space name.js',
+    'desktop/lib/model.cjs',
     'desktop/node_modules/ignored.js',
     'desktop/release/ignored.js',
     '',
@@ -59,7 +61,7 @@ test('syntax gate excludes generated dependency/output trees and retains exact t
     repoRoot: '/repo', tree: 'HEAD',
     execute: () => ({ status: 0, stdout }),
   });
-  assert.deepEqual(files, ['desktop/lib/space name.js', 'desktop/main.js', 'desktop/renderer/model.mjs']);
+  assert.deepEqual(files, ['desktop/lib/model.cjs', 'desktop/lib/space name.js', 'desktop/main.js', 'desktop/renderer/model.mjs']);
 });
 
 test('syntax gate invokes the real Node parser and rejects invalid JavaScript', () => {

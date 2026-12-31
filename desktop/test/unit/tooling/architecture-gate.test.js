@@ -32,6 +32,20 @@ test('dependency parser accepts only static relative CommonJS imports', () => {
   `), ['./local', '../shared.js']);
 });
 
+test('dependency graph ignores commented and quoted examples while decoding real string literals', () => {
+  const source = [
+    "// require('./comment-only');",
+    "const documentation = \"require('./string-only')\";",
+    'require("./actual\\x2ejs");',
+  ].join('\n');
+  assert.deepEqual(relativeRequires(source), ['./actual.js']);
+});
+
+test('module-loading analysis failures cannot be omitted from the architecture decision', () => {
+  const errors = ['lib/example.js:1: dynamic module path is unsupported'];
+  assert.deepEqual(architectureErrors({ cycles: [], moduleLoadingErrors: errors }), errors);
+});
+
 test('Browser orchestration cannot regrow and the native tab owner stays below 600 lines', () => {
   assert.equal(BASELINE.campusBrowserLines, 751);
   assert.equal(BASELINE.browserTabOwnerLines, 600);
@@ -172,6 +186,7 @@ test('current production graph has no cycle and stays within debt growth caps', 
   assert.equal(snapshot.allCycles.length, 0);
   assert.deepEqual(snapshot.layerErrors, []);
   assert.deepEqual(snapshot.unresolvedRequireErrors, []);
+  assert.deepEqual(snapshot.moduleLoadingErrors, []);
   assert.equal(
     snapshot.productionFileCount + snapshot.testFileCount + snapshot.supportFileCount,
     snapshot.fileCount,

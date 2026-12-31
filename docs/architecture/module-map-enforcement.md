@@ -1,12 +1,13 @@
 # Module map coverage contract
 
-- Status: Path coverage and zero-exception static-JS boundary for M5; dynamic/Rust enforcement remains incomplete
+- Status: Path coverage and zero-exception JavaScript AST boundary for M5; Rust enforcement remains incomplete
 - Owner: architecture and repository maintainers
-- Last verified: 2026-12-28 (Android ownership and M5 domain boundaries)
+- Last verified: 2026-12-28 (Android ownership, M5 domain boundaries and JavaScript loader grammar)
 - Applies to: `module-map.yml` schema 2, `desktop/scripts/module-map-coverage.js`,
-  `desktop/scripts/check-architecture.js` and `desktop/scripts/module-edge-debt.json`
+  `desktop/scripts/check-architecture.js`, `desktop/scripts/javascript-module-analysis.js`
+  and `desktop/scripts/module-edge-debt.json`
 - Scope: path coverage, ownership uniqueness, schema, public-entrypoint existence and
-  no-growth checking for resolved static Desktop JavaScript imports
+  AST-derived Desktop JavaScript edges and rejection of unsupported module loaders
 
 ## What is enforced
 
@@ -74,10 +75,44 @@ persistence stays private; consent is unchanged.
 This is an explicit migration ratchet, not a claim that all current imports already respect the
 module map. A reviewed policy change can alter the debt manifest, so its diff and the resulting
 edge inventory must be inspected rather than treating a green check as self-authenticating proof.
-Quoted specifiers and no-substitution template-literal specifiers are included in the static graph;
-computed template substitutions remain outside this ratchet.
-The map keeps `dependencyEnforcement: inventory-only` until the old debt is eliminated and the
-dynamic Renderer and Rust visibility boundaries are separately covered.
+The original textual ratchet included quoted and no-substitution template specifiers but omitted
+computed targets. The JavaScript AST contract below now rejects those targets explicitly. The
+map keeps `dependencyEnforcement: inventory-only` until Rust visibility and dependency edges are
+also enforced; the zero JavaScript exception list alone cannot establish that result.
+
+## JavaScript module loading contract
+
+The architecture graph uses the existing locked development dependency `acorn` to parse real
+JavaScript syntax. Production files under Main, Preload, `lib/` and `renderer/` are checked in
+`.js`, `.mjs` and `.cjs` form. The exact-tree Node syntax gate covers the same extensions. Comments,
+quoted examples and regular-expression text do not create edges; escaped string literals are
+decoded by the parser. Test/support files still contribute actual literal edges and cycles, while
+synthetic test loaders do not receive production runtime permissions.
+
+| Form | Boundary behavior |
+| --- | --- |
+| `require('./owner')`, literal `import()` and no-substitution template arguments | Resolve the target, then apply the same YAML allowed-dependency and public-entrypoint policy. |
+| ESM imports and named/wildcard re-exports with a literal source | Record the source edge, including re-exports; another domain's private implementation stays private. |
+| Computed arguments, interpolated paths, extra/spread call arguments, import attributes/options | Fail explicitly; no unresolved loader is treated as an empty dependency set. |
+| Aliased, passed, rebound or shadowed `require`; loader member access | Fail explicitly. `require` is reserved for the direct one-literal form. |
+| CommonJS `module.exports` and ordinary lexically bound business values named `module` | Keep their distinct meanings across functions, default parameters, classes, blocks, catches and `var` scopes. Other global CommonJS-module capabilities fail. |
+| Node `module`, `vm`, `repl`, worker/cluster loaders, direct code generation or reflective constructor access | Unsupported in production; a future legitimate use needs a reviewed bounded analysis contract. |
+| Unknown bare packages, package aliases, URLs, absolute paths, invalid characters or unresolved relative targets | Fail rather than silently escaping repository ownership. Node built-ins and Electron's `electron`/`original-fs` remain explicit external runtime capabilities. |
+
+Node loader roots are followed through lexical aliases, local function arguments and returns.
+Their export, mutable-member storage, container storage and opaque-call escape are rejected.
+DOM `window`/`self` remains a valid injected UI/event target for the existing feature host;
+literal or computed loader-member access on that target is still checked. The separate Renderer
+registry, global-capability policy, Preload contract and sandbox configuration continue to apply.
+This is a source dependency contract, not a JavaScript security sandbox or a proof about arbitrary
+runtime effects performed by external/native dependencies.
+
+The parser bounds each source and alias fixed point, reports parse/analysis failures, and returns
+immutable cached facts. Negative fixtures exercise syntax decoys, escaped specifiers, CJS/ESM
+edges, aliases, ambiguous targets, default-parameter and class-static scope, global-root escape,
+missing targets and the actual YAML rejection of a private entrypoint. The dependency manifest
+keeps zero exceptions and no budget changes. No application dependency, production file or
+GitHub required context is added by this development-only gate.
 
 ## Platform public operations
 
@@ -258,8 +293,9 @@ The final static-JS exception retires. Both the exact exception list and its har
 every currently resolved production edge is allowed and uses a public target entrypoint. The
 negative graph still rejects App importing either the public Control suite or the private guard,
 and a nonempty grandfathered exception list is invalid. Main retains 660 lines, 20 direct / 35
-effective / 169 transitive dependencies with no raised budget. Dynamic JavaScript and Rust must
-still be closed before `dependencyEnforcement` can change from `inventory-only`.
+effective / 169 transitive dependencies with no raised budget. The JavaScript AST contract covers
+computed-loader rejection; Rust must still close before `dependencyEnforcement` can change from
+`inventory-only`.
 
 ## Main zero-exception contract
 
@@ -342,10 +378,11 @@ The existing Integration Center entrypoint retires two private schema/context im
 The bounded Browser resource-editing entrypoint retires its sole remaining private edge.
 The class-only diagnostic enumeration service retires one further private edge.
 IPC-owned Card Board registration retires the final App exception; no grandfathered edges remain.
-The checker does not resolve computed `require()`/`import()` targets or Rust visibility and cannot
-prove full cross-module enforcement.
-Do not change the field to claim otherwise. The existing Renderer feature checks cover their
-separately documented subset; complete M5 enforcement remains outstanding alongside M1.
+The JavaScript AST gate now rejects computed `require()`/`import()` targets and unsupported
+loader aliases; it does not infer permission from an unresolvable expression. Rust visibility,
+aliases, re-export routes, conditional modules and embedded-asset dependencies remain separate
+work. Do not change the field before that enforcement exists. The existing Renderer feature
+checks retain their separately documented policy; final M5 acceptance remains outstanding.
 The Main zero-exception subset is enforced independently; whole M3 semantic acceptance is a
 separate receipt, not inferred from this map. M4's process-composition outcome is closed;
 broader Rust visibility/config/tunnel boundaries
