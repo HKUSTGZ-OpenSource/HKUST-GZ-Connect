@@ -48,11 +48,9 @@ test('locale key mismatch is detected in either direction', () => {
   }
 });
 
-test('legacy facade shares the native API and preserves effective weekly labels and fallback', () => {
-  assert.ok(fs.readFileSync(path.resolve(root,'../../i18n.js'),'utf8').trimEnd().split('\n').length <= 8,
-    'the compatibility bridge must not regain a feature-wide dictionary');
-  const bridge = require('../../../../renderer/i18n');
-  for (const key of ['applyStatic','createT','dictionaries','resolveLocale']) assert.equal(bridge[key],native[key]);
+test('native public localization retires the facade and preserves effective weekly labels and fallback', () => {
+  assert.equal(fs.existsSync(path.resolve(root,'../../i18n.js')), false);
+  assert.deepEqual(Object.keys(native).sort(), ['applyStatic','createT','dictionaries','resolveLocale']);
   assert.equal(native.createT('zh')('workspace.scheduleToday'),'本周');
   assert.equal(native.createT('en')('workspace.scheduleToday'),'This week');
   assert.equal(native.createT('unknown')('dialog.editing',{name:'测试'}),'正在编辑：测试');

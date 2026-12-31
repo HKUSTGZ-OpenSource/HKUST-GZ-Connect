@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
-const rendererI18n = require('../../../renderer/i18n');
+const rendererI18n = require('../../../renderer/features/localization/index.mjs');
 const { buildUnderlayOptions, networkPathSummary, sparkline } = require('../../../renderer/features/connection-overview/index.mjs');
 
 test('latency sparkline is bounded and stable for empty and noisy samples', () => {

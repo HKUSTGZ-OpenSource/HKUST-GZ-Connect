@@ -50,7 +50,7 @@ async function run() {
     entry.replaceAll('\\', '/') === '/renderer/school-profile-selector.js'), false);
   assert.equal(asar.listPackage(archive).some(entry =>
     entry.replaceAll('\\', '/') === '/lib/browser/auth/login-flow.js'), false);
-  for (const retired of ['campus-service-workspace.js', 'campus-search-presenter.js', 'campus-workspace-model.js']) {
+  for (const retired of ['campus-service-workspace.js', 'campus-search-presenter.js', 'campus-workspace-model.js', 'i18n.js']) {
     assert.equal(asar.listPackage(archive).some(entry =>
       entry.replaceAll('\\', '/') === '/renderer/' + retired), false);
   }
@@ -125,15 +125,20 @@ async function run() {
       ? '网关要求一次性验证码。请输入当前验证响应。'
       : 'The gateway requires a one-time code. Enter the current verification response.',
     favoriteChooser: true, favoriteFactoryGlobal: 'undefined', archive: true });
-  const localization = await window.webContents.executeJavaScript(`({
+  const localization = await window.webContents.executeJavaScript(`(async () => {
+    const i18n = await import('./features/localization/index.mjs');
+    return {
+    legacyI18N: 'I18N' in window,
     language: document.documentElement.lang,
     schoolStarted: document.getElementById('schoolProfileSelect').options.length === 1 && document.getElementById('schoolProfileSelect').value === 'hkustgz',
     integrationStarted: document.querySelectorAll('[data-integration-adapter]').length === 2,
     legacyIntegration: 'integrationCenterFeature' in window || 'integrationCenter' in window,
     label: document.querySelector('[data-i18n="nav.browser"]')?.textContent,
-    weeklyLabel: window.I18N.createT(document.documentElement.lang === 'en' ? 'en' : 'zh')('workspace.scheduleToday')
-  })`);
+    weeklyLabel: i18n.createT(document.documentElement.lang === 'en' ? 'en' : 'zh')('workspace.scheduleToday')
+    };
+  })()`);
   assert.equal(localization.language, locale === 'zh' ? 'zh-CN' : 'en');
+  assert.equal(localization.legacyI18N, false);
   assert.equal(localization.schoolStarted,true,'deferred school initialization must not be skipped');
   assert.equal(localization.integrationStarted,true,'deferred integration initialization must not be skipped');
   assert.equal(localization.legacyIntegration,false);

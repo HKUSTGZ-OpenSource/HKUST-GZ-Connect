@@ -19,7 +19,7 @@ const main = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'main.js'), 
 const integrationSuite = fs.readFileSync(
   path.join(__dirname, '..', '..', '..', 'lib', 'ipc', 'integration-center-suite.js'), 'utf8',
 );
-const i18n = require('../../../renderer/i18n');
+const i18n = require('../../../renderer/features/localization/index.mjs');
 
 test('strict proxy authentication is settings-driven rather than hardcoded in markup', () => {
   assert.match(html, /<label class="sw" for="strictProxyAuth">/);

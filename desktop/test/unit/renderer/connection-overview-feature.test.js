@@ -469,7 +469,7 @@ test('network changes repaint selection, public status and current language with
   const options = f.ids.get('underlayTreeOptions');
   const environment = environmentFixture();
   for (const lang of ['zh', 'en']) {
-    const t = require('../../../renderer/i18n').createT(lang);
+    const t = require('../../../renderer/features/localization/index.mjs').createT(lang);
     const render = () => owner.renderStatus({ connected: false, networkEnvironment: environment }, t);
     render();
     const before = options.replaceChildrenCount;
