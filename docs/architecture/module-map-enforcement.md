@@ -162,6 +162,29 @@ These three exceptions retire, reducing the exact inventory and cap from 31 to 2
 no production file, and only the named pure projection becomes a new file-level public entrypoint.
 The map now has 26 owners and 57 entrypoints; no runtime direction or Main budget is expanded.
 
+## Persistence contracts and startup composition
+
+Persistence has three additional explicit file-level contracts: the canonical opaque-key layout
+builder, persisted document validators, and verified runtime authority loader. Profiles already
+consume these exact interfaces for workspace provisioning, activation and candidate verification.
+Declaring them does not change their exported helpers or allow a new dependency direction.
+Authority loading still applies its existing bounded reads, no-follow/owner-only checks and
+complete Profile/Account/Workspace binding validation. This is file-level visibility of existing
+exports, not a symbol allowlist or a credential-storage bypass.
+
+App startup now imports the original storage-path, pre-ready selection, startup runtime, relaunch
+and fixture-marker operations through `desktop-persistence-runtime.js`. IPC imports the original
+`applySettingsPatch` from that same public owner. Each is a named identity-preserving export;
+arguments, injected effects, startup sequencing and defaults are unchanged. The public owner's
+fan-out is 12, within the unchanged cap of 14, and the complete dependency graph has no cycle.
+
+Direct imports of private credentials, migration journals, pre-ready selection, startup
+implementation and settings-update leaves still fail. Tests cover those negative boundaries,
+public declaration removal, the six original operation identities, and all actual Persistence
+edges. Fourteen exact exceptions retire, reducing the inventory and cap from 28 to 14. Main
+composition still has 16 members and 20 direct / 35 effective dependencies. No persisted schema,
+credential scope, migration acceptance, permission or runtime algorithm changes.
+
 ## Main zero-exception contract
 
 Main direct imports have a separate zero-private/undeclared-exception rule. The architecture
@@ -227,7 +250,7 @@ dependency enforcement on.
 
 `dependencyEnforcement: inventory-only` is an explicit schema field. The path-coverage checker
 validates referenced module IDs, while the separate architecture ratchet rejects new resolved
-static-JS violations and records 28 legacy exceptions. The Browser route-command change retired
+static-JS violations and records 14 legacy exceptions. The Browser route-command change retired
 one private rule-store edge through the Session entrypoint, reducing the cap from 90 to 89.
 Moving two Persistence consumers off a private profile schema reduced it to 87; the Platform
 public-operation change above retires another 26 without adding a public path or allowed direction.
@@ -235,6 +258,8 @@ The narrow shared-data owners retire a further 21 without opening runtime access
 The public Routing policy operations retire nine more while keeping effectful leaves private.
 Resource data ownership and Card Board construction retire three more without allowing Profiles
 to access resource runtime effects.
+Persistence contracts and startup composition retire fourteen more while retaining private
+credential, journal and implementation boundaries.
 The checker does not resolve computed `require()`/`import()` targets or Rust visibility and cannot
 prove full cross-module enforcement.
 Do not change the field to claim otherwise. The existing Renderer feature checks cover their

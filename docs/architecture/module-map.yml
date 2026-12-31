@@ -89,6 +89,9 @@ modules:
     paths: [desktop/lib/persistence/**]
     publicEntrypoints:
       - desktop/lib/persistence/runtime/desktop-persistence-runtime.js
+      - desktop/lib/persistence/paths/profile-workspace-layout.js
+      - desktop/lib/persistence/schema/profile-workspace-documents.js
+      - desktop/lib/persistence/runtime/profile-workspace-runtime-authority.js
     allowedDependencies: [desktop-profiles, desktop-profile-core, desktop-resource-core, desktop-routing, desktop-platform]
     risk: critical
     requiredChecks: [desktop, migration-e2e, upgrade-compatibility, windows-private-file]

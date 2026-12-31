@@ -11,6 +11,25 @@ const {
 const { normalizeSettings } = require('../../../../lib/persistence/settings/settings-store');
 const { beginCredentialSettingsTransaction } = require('../../../../lib/persistence/credentials/credential-settings-transaction');
 
+test('public Persistence composition exposes the original startup and settings operations', () => {
+  const runtime = require('../../../../lib/persistence/runtime/desktop-persistence-runtime');
+  const sources = [
+    ['ProfileWorkspaceStartupRuntime', 'runtime/profile-workspace-startup-runtime'],
+    ['selectProfileWorkspacePreReadyStorage', 'runtime/profile-workspace-pre-ready-selection'],
+    ['createLegacyRuntimeStoragePaths', 'paths/runtime-storage-paths'],
+    ['relaunchAfterPersistenceMigration', 'migration/legacy-hkust/persistence-relaunch'],
+    ['writePersistenceE2EMarker', 'migration/legacy-hkust/persistence-relaunch'],
+    ['applySettingsPatch', 'settings/settings-update'],
+  ];
+  for (const [name, source] of sources) {
+    assert.equal(typeof runtime[name], 'function', name);
+    assert.equal(runtime[name], require(`../../../../lib/persistence/${source}`)[name], name);
+  }
+  for (const name of ['savePassword', 'readPrivateFileBounded', 'loadActiveProfileWorkspaceAuthority']) {
+    assert.equal(Object.hasOwn(runtime, name), false, name);
+  }
+});
+
 function owner(username = 'synthetic-user', password = 'synthetic-password') {
   let destroyed = false;
   return {

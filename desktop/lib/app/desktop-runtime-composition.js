@@ -3,19 +3,20 @@
 const path = require('path');
 const { ActiveContextLease } = require('../switching/active-context/active-context-lease');
 const { assertActiveContextSwitchStartupClear } = require('../switching/active-context/active-context-switch-startup');
-const { DesktopPersistenceRuntime } = require('../persistence/runtime/desktop-persistence-runtime');
+const {
+  DesktopPersistenceRuntime,
+  ProfileWorkspaceStartupRuntime,
+  createLegacyRuntimeStoragePaths,
+  relaunchAfterPersistenceMigration,
+  selectProfileWorkspacePreReadyStorage,
+  writePersistenceE2EMarker,
+} = require('../persistence/runtime/desktop-persistence-runtime');
 const { DesktopStartupRuntime, MultiSchoolStartupRuntime, customGatewayProductAvailability } = require('./startup/multi-school-startup-runtime');
 const {
   createMainProfileSwitchComposition,
 } = require('../switching/effects/main-profile-switch-composition');
-const { selectProfileWorkspacePreReadyStorage } =
-  require('../persistence/runtime/profile-workspace-pre-ready-selection');
-const { ProfileWorkspaceStartupRuntime } = require('../persistence/runtime/profile-workspace-startup-runtime');
-const { relaunchAfterPersistenceMigration, writePersistenceE2EMarker } =
-  require('../persistence/migration/legacy-hkust/persistence-relaunch');
 const { writeProfileSwitchE2EMarker } =
   require('../switching/runtime/profile-switch-relaunch');
-const { createLegacyRuntimeStoragePaths } = require('../persistence/paths/runtime-storage-paths');
 const {
   PageFavoriteController,
   ResourceLibraryRuntime,
