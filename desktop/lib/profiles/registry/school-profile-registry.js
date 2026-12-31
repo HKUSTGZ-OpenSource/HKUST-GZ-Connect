@@ -164,15 +164,17 @@ class PackagedFileReader {
       if (physical.isSymbolicLink() || !physical.isFile()) {
         throw new Error('profile registry ASAR root must be a real archive file');
       }
-      this.assertOwnerBoundary(physical, path.basename(rootPath));
+      // ASAR virtual Stats synthesize ownership. The physical archive itself
+      // is the package root, as a real directory is for an unpacked package.
+      this.assertOwnerBoundary(physical, path.basename(rootPath), physical);
       this.archiveStat = physical;
     }
   }
 
-  assertOwnerBoundary(stat, displayPath) {
+  assertOwnerBoundary(stat, displayPath, ownerStat = this.rootStat) {
     if (this.platform === 'win32') return;
-    if (Number.isInteger(this.rootStat?.uid) && Number.isInteger(stat?.uid) &&
-        stat.uid !== this.rootStat.uid) {
+    if (Number.isInteger(ownerStat?.uid) && Number.isInteger(stat?.uid) &&
+        stat.uid !== ownerStat.uid) {
       throw new Error(`packaged path owner differs from package root: ${displayPath}`);
     }
     if (modeIsWritableByOthers(stat)) {
@@ -187,7 +189,7 @@ class PackagedFileReader {
         !sameFileIdentity(this.archiveStat, current)) {
       throw new Error('packaged ASAR archive changed while loading the school profile');
     }
-    this.assertOwnerBoundary(current, path.basename(this.rootPath));
+    this.assertOwnerBoundary(current, path.basename(this.rootPath), this.archiveStat);
   }
 
   candidate(relativePath) {
