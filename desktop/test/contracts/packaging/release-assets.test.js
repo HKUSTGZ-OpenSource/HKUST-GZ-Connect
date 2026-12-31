@@ -18,6 +18,37 @@ const packageVerifier = fs.readFileSync(path.join(desktopRoot, 'build', 'verify-
 const repositoryAttributes = fs.readFileSync(path.join(desktopRoot, '..', '.gitattributes'), 'utf8');
 const releaseGuide = fs.readFileSync(path.join(desktopRoot, '..', 'RELEASING.md'), 'utf8');
 
+test('release macOS acceptance exercises upgrades and packaged renderer entrypoints', () => {
+  const steps = yaml.load(workflow).jobs.build.steps;
+  const step = steps.find(item => item.name === 'Exercise real Electron integration and browser soak');
+  assert.equal(step.if, "matrix.platform == 'mac'");
+  assert.equal(step['working-directory'], 'desktop');
+  assert.equal(step['continue-on-error'], undefined);
+  const commands = step.run.trim().split('\n').map(line => line.trim());
+  for (const name of ['test:upgrade-compatibility', 'test:profile-asar', 'test:renderer-asar',
+    'test:control-shell-layout', 'test:workspace-layout']) {
+    assert.ok(manifest.scripts[name], `missing package script ${name}`);
+    assert.equal(commands.filter(line => line === `npm run ${name}`).length, 1,
+      `release acceptance must execute ${name} once without suppressing failure`);
+  }
+});
+
+test('release Windows acceptance exercises renderer lifetimes after private-file helper setup', () => {
+  const steps = yaml.load(workflow).jobs.build.steps;
+  const matches = steps.filter(item => item.name === 'Exercise Windows renderer and packaged entrypoints');
+  assert.equal(matches.length, 1);
+  const step = matches[0];
+  assert.equal(step.if, "matrix.platform == 'win'");
+  assert.equal(step.shell, 'bash');
+  assert.equal(step['working-directory'], 'desktop');
+  assert.equal(step['continue-on-error'], undefined);
+  assert.ok(steps.indexOf(step) > steps.findIndex(item => item.name === 'Test desktop shell'));
+  assert.deepEqual(step.run.trim().split('\n').map(line => line.trim()), [
+    'npm run test:main-school-onboarding', 'npm run test:renderer-layout',
+    'npm run test:renderer-asar', 'npm run test:control-shell-layout', 'npm run test:workspace-layout',
+  ]);
+});
+
 test('cross-platform desktop checks use repository-owned source gates', () => {
   const start = workflow.indexOf('- name: Test desktop shell');
   const end = workflow.indexOf('- name: Test independent Rust engine', start);

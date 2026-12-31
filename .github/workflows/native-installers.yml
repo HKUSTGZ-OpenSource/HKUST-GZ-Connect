@@ -112,6 +112,17 @@ jobs:
           bash -n ../hkustgzconnect
           bash -n ../tools/mac-cli/proxy-credential.sh
 
+      - name: Exercise Windows renderer and packaged entrypoints
+        if: matrix.platform == 'win'
+        working-directory: desktop
+        shell: bash
+        run: |
+          npm run test:main-school-onboarding
+          npm run test:renderer-layout
+          npm run test:renderer-asar
+          npm run test:control-shell-layout
+          npm run test:workspace-layout
+
       - name: Test independent Rust engine
         shell: bash
         working-directory: independent
@@ -147,6 +158,11 @@ jobs:
           npm run test:campus-popup-mfa-safety
           npm run test:strict-proxy-auth
           npm run test:renderer-layout
+          npm run test:upgrade-compatibility
+          npm run test:profile-asar
+          npm run test:renderer-asar
+          npm run test:control-shell-layout
+          npm run test:workspace-layout
           npm run test:browser-performance
           npm run test:routing-restart
           npm run test:idle-performance
