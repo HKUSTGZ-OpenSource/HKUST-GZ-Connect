@@ -1,8 +1,8 @@
 const DEFAULT_URL = 'https://www.bing.com/';
 
-function create({ api, document, translate, getSettings, setSettings } = {}) {
+function create({ api, document, translate, getSettings, captureSettings, isSettingsCurrent, publishSettings } = {}) {
   if (typeof api?.save !== 'function' || typeof document?.getElementById !== 'function' ||
-      [translate, getSettings, setSettings].some(value => typeof value !== 'function')) {
+      [translate, getSettings, captureSettings, isSettingsCurrent, publishSettings].some(value => typeof value !== 'function')) {
     throw new TypeError('new-tab settings capabilities are incomplete');
   }
   const input = document.getElementById('browserNewTabUrl');
@@ -13,33 +13,38 @@ function create({ api, document, translate, getSettings, setSettings } = {}) {
     throw new TypeError('new-tab settings markup is incomplete');
   }
   let started = false;
-  let disposed = false;
+  let disposed = false, operation = null;
   const removals = [];
 
-  function render(settings) {
-    if (!disposed) input.value = settings?.browserNewTabUrl || DEFAULT_URL;
+  function render(settings, { committed = false } = {}) {
+    if (!disposed && (!operation || committed)) input.value = settings?.browserNewTabUrl || DEFAULT_URL;
   }
 
   async function save() {
-    if (!started || disposed) return;
+    if (!started || disposed || operation) return;
+    const intent = { browserNewTabUrl: input.value };
+    const request = { ticket: captureSettings(intent) };
+    if (!request.ticket) return;
+    operation = request;
+    const current = () => !disposed && operation === request && isSettingsCurrent(request.ticket);
     button.disabled = true;
     status.textContent = '';
     try {
-      const result = await api.save({ browserNewTabUrl: input.value });
+      const result = await api.save(intent);
       // The Main-owned write is not cancelled or undone. A retired feature
       // only stops projecting its late result into local settings/DOM.
-      if (disposed) return;
+      if (!current()) return;
       if (!result?.ok) {
         status.textContent = result?.error || translate('settings.newTabSaveFailed');
         return;
       }
-      setSettings(result.settings || getSettings());
-      render(getSettings());
+      if (!publishSettings(request.ticket, result)) return;
+      render(getSettings(), { committed:true });
       status.textContent = translate('settings.newTabSaved');
     } catch {
-      if (!disposed) status.textContent = translate('settings.newTabSaveFailed');
+      if (current()) status.textContent = translate('settings.newTabSaveFailed');
     } finally {
-      if (!disposed) button.disabled = false;
+      if (!disposed && operation === request) { operation = null; button.disabled = false; }
     }
   }
 
@@ -63,9 +68,15 @@ function create({ api, document, translate, getSettings, setSettings } = {}) {
     return true;
   }
 
+  function resetContext() {
+    if (disposed) return false;
+    operation = null; button.disabled = false; status.textContent = '';
+    render(getSettings()); return true;
+  }
+
   function dispose() {
     if (disposed) return false;
-    disposed = true;
+    disposed = true; operation = null;
     started = false;
     const errors = [];
     for (const remove of removals.splice(0).reverse()) {
@@ -75,7 +86,7 @@ function create({ api, document, translate, getSettings, setSettings } = {}) {
     return true;
   }
 
-  return Object.freeze({ start, dispose, render });
+  return Object.freeze({ start, dispose, render, resetContext });
 }
 
 export { create };

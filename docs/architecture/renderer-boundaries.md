@@ -2,14 +2,18 @@
 
 - Status: Static boundary policy merged in #110; not a runtime sandbox or release
 - Owner: Architecture and Desktop maintainers; policy changes require independent review
-- Last verified locally: 2026-09-25
-- Applies to: Renderer JavaScript, the two explicitly shared browser helpers and static Renderer HTML
+- Last verified: 2026-12-28 (source contract; release acceptance is separate)
+- Applies to: Renderer JavaScript, registered native owners and static Renderer HTML
 
 ## Enforcement
 
 `npm run check:architecture` now consumes `desktop/scripts/renderer-feature-registry.json`.
-The initial reviewed-source snapshot names 31 legacy owners and 109 exports/top-level bindings,
+The initial #110 reviewed-source snapshot named 31 legacy owners and 109 exports/top-level bindings,
 one application bootstrap, and the campus-data/official-favorites native feature entrypoints.
+Those are historical migration counts. The final M1 ownership candidate removes the last frozen
+legacy exception; its manifest has zero legacy owners, three document bootstraps and 28 native
+entries. The host has 25 actual lifecycle factories; pure localization/workspace-model helpers
+and the host itself are registered for dependency authority, not fabricated lifecycle mounts.
 Exceptions are existing migration debt: remove retired names/files and do not expand the list
 just to make new code pass. An instruction file is not a substitute for reviewing policy changes.
 
@@ -23,8 +27,10 @@ exceptions and import cycles fail the existing architecture command.
 Static HTML script tags may point only at registered bootstrap or existing legacy owners.
 The inventory discovers Renderer HTML recursively, including new nested pages. Classic and module
 entries must agree with source ownership and loading mode. A direct tag for a feature-private module
-or an unregistered Main-side helper cannot bypass the import policy. The manifest does not
-claim a runtime mount/dispose registry exists: that lifecycle work remains separate.
+or an unregistered Main-side helper cannot bypass the import policy. Each of the control window,
+Browser Home and browser toolbar documents has exactly one module bootstrap. The runtime feature
+host separately checks and retires its actual start/dispose owners; a static registry entry alone
+does not prove lifecycle behavior.
 
 ## Bounds and limitations
 
@@ -66,6 +72,7 @@ Use injected bounded APIs rather than reintroducing globals. Update public-expor
 as an intentional reviewed contract change. Run the architecture command plus
 `node --test test/unit/renderer/renderer-boundary-gate.test.js` from `desktop/`.
 
-This contribution builds on merged PR #109 and remains independently reviewable from the runtime
-extractions. Reverting the policy commit removes enforcement and the dev-only parser dependency;
-it must not undo the parent's application fixes or saved user data.
+The original policy contribution built on merged PR #109 and remains independently reviewable
+from the runtime extractions. Reverting policy enforcement must not undo application fixes or
+saved user data. The [M1 convergence contract](../engineering/renderer-m1-convergence-2026-12-28.md)
+separates final source ownership, independent review, merged state and native/package acceptance.

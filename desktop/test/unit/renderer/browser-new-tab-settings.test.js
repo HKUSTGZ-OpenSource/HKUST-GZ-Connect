@@ -14,7 +14,9 @@ test('Settings owns one persistent configurable new-tab address with a Bing defa
   const settings = read('lib/persistence/settings/settings-store.js');
   assert.match(html, /id="browserNewTabUrl"[^>]*maxlength="2048"/u);
   assert.match(html, /id="saveBrowserNewTabUrl"/u);
-  assert.match(renderer, /api\.save\(\{ browserNewTabUrl:/u);
+  assert.match(renderer, /const intent = \{ browserNewTabUrl: input\.value \}/u);
+  assert.match(renderer, /captureSettings\(intent\)/u);
+  assert.match(renderer, /api\.save\(intent\)/u);
   assert.match(settings, /DEFAULT_BROWSER_NEW_TAB_URL\s*=\s*'https:\/\/www\.bing\.com\/'/u);
   assert.match(html, /about:blank/u);
   assert.doesNotMatch(html, /src="browser-new-tab-settings\.js"/u);

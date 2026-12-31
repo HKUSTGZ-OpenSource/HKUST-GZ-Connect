@@ -202,3 +202,26 @@ test('pending logout closes power command admission until its result is reconcil
     f.owner.dispose();
   }
 });
+
+test('notification reconnect shares account admission and never disconnects an existing connection',async()=>{
+  const pending=deferred(),f=fixture({api:{connect:()=>{f.calls.push(['connect']);return pending.promise;}}});
+  await f.owner.reconnect();assert.equal(f.calls.length,0);
+  await f.start();f.state.connected=true;await f.owner.reconnect();
+  assert.equal(f.calls.some(([kind])=>kind==='connect'||kind==='disconnect'),false);
+  f.state.connected=false;f.state.connecting=true;await f.owner.reconnect();
+  assert.equal(f.calls.some(([kind])=>kind==='connect'),false);
+  f.state.connecting=false;const reconnecting=f.owner.reconnect();
+  await f.owner.reconnect();await f.node('power').emit('click');
+  assert.equal(f.calls.filter(([kind])=>kind==='connect').length,1);
+  f.owner.dispose();pending.resolve({ok:true});await reconnecting;await f.owner.reconnect();
+  assert.equal(f.calls.filter(([kind])=>kind==='connect').length,1);
+  assert.equal(f.calls.some(([kind])=>kind==='disconnect'),false);
+});
+
+test('pending logout blocks notification reconnect until the current account result settles',async()=>{
+  const pending=deferred(),f=fixture({api:{logout:()=>pending.promise}});await f.start();
+  f.state.loggedIn=true;const loggingOut=f.logout();await f.owner.reconnect();
+  assert.equal(f.calls.some(([kind])=>kind==='connect'),false);
+  pending.resolve({ok:false,error:'synthetic logout failure'});await loggingOut;
+  await f.owner.reconnect();assert.equal(f.calls.filter(([kind])=>kind==='connect').length,1);f.owner.dispose();
+});

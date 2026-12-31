@@ -28,7 +28,8 @@ function fixture(overrides = {}) {
     api: { save: async patch => { requests.push(patch); return { ok: true, settings: patch }; } },
     translate: key => key,
     getSettings: () => settings,
-    setSettings: next => { settings = next; },
+    captureSettings: intent => intent, isSettingsCurrent: () => true,
+    publishSettings: (intent, result) => { settings = result.settings || { ...settings, ...intent }; return true; },
     ...overrides,
   };
   return { feature: create(dependencies), input, button, status, requests,

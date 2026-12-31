@@ -1,5 +1,5 @@
-export function create({ api, document: doc, translate, getSettings, setSettings, isTowerBusy, flash } = {}) {
-  if ([api?.save, doc?.getElementById, translate, getSettings, setSettings, isTowerBusy, flash]
+export function create({ api, document: doc, translate, getSettings, captureSettings, isSettingsCurrent, publishSettings, isTowerBusy, flash } = {}) {
+  if ([api?.save, doc?.getElementById, translate, getSettings, captureSettings, isSettingsCurrent, publishSettings, isTowerBusy, flash]
     .some(dependency => typeof dependency !== 'function')) {
     throw new TypeError('proxy authentication migration capabilities are required');
   }
@@ -16,7 +16,7 @@ export function create({ api, document: doc, translate, getSettings, setSettings
   }
   let started = false, disposed = false, operation = null;
   const live = () => started && !disposed;
-  const current = request => live() && operation === request;
+  const current = request => live() && operation === request && isSettingsCurrent(request.ticket);
 
   function render() {
     if (!live()) return false;
@@ -27,8 +27,8 @@ export function create({ api, document: doc, translate, getSettings, setSettings
     return true;
   }
 
-  function begin() {
-    const request = { controls: controls.map(node => ({ node, disabled: node.disabled })) };
+  function begin(intent) {
+    const request = { ticket: captureSettings(intent), controls: controls.map(node => ({ node, disabled: node.disabled })) };
     operation = request;
     for (const node of controls) node.disabled = true;
     render();
@@ -55,7 +55,7 @@ export function create({ api, document: doc, translate, getSettings, setSettings
       return { ok: true, unchanged: true };
     }
 
-    const request = begin();
+    const request = begin({ strictProxyAuth: requested, proxyAuthMigrationPending: false });
     try {
       flash(translate('tower.proxyAuthSwitching'));
       if (!current(request)) return { ok: false, stale: true };
@@ -68,8 +68,8 @@ export function create({ api, document: doc, translate, getSettings, setSettings
         flash(result?.error || translate('tower.saveFailed'), true);
         return result || { ok: false };
       }
-      const next = result.settings || { ...settings, strictProxyAuth: requested };
-      setSettings(next);
+      if (!publishSettings(request.ticket, result)) return { ok:false, stale:true };
+      const next = getSettings();
       if (!current(request)) return { ok: false, stale: true };
       checkbox.checked = next.strictProxyAuth === true;
       const stateLabel = translate(checkbox.checked ? 'tower.proxyAuthOn' : 'tower.proxyAuthOff');
@@ -94,7 +94,7 @@ export function create({ api, document: doc, translate, getSettings, setSettings
     if (operation || isTowerBusy() || settings.proxyAuthMigrationPending !== true) {
       return { ok: false, unchanged: true };
     }
-    const request = begin();
+    const request = begin({ proxyAuthMigrationPending: false });
     try {
       const result = await api.save({ proxyAuthMigrationAcknowledged: true });
       if (!current(request)) return { ok: false, stale: true };
@@ -102,7 +102,7 @@ export function create({ api, document: doc, translate, getSettings, setSettings
         flash(result?.error || translate('tower.saveFailed'), true);
         return result || { ok: false };
       }
-      setSettings(result.settings || { ...settings, proxyAuthMigrationPending: false });
+      if (!publishSettings(request.ticket, result)) return { ok:false, stale:true };
       if (!current(request)) return { ok: false, stale: true };
       flash(translate('tower.proxyAuthOff'));
       return result;
@@ -123,6 +123,11 @@ export function create({ api, document: doc, translate, getSettings, setSettings
     return true;
   }
 
+  function resetContext() {
+    if (!live()) return false;
+    finish(operation); render(); return true;
+  }
+
   function dispose() {
     if (disposed) return false;
     disposed = true;
@@ -132,5 +137,5 @@ export function create({ api, document: doc, translate, getSettings, setSettings
     return true;
   }
 
-  return Object.freeze({ applyStrict, isBusy: () => operation !== null, keepCompatibility, render, start, dispose });
+  return Object.freeze({ applyStrict, isBusy: () => operation !== null, keepCompatibility, render, start, resetContext, dispose });
 }

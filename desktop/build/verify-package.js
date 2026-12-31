@@ -617,6 +617,9 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
     '/renderer/features/browser-data-settings/index.mjs',
     '/renderer/features/shell-navigation/index.mjs',
     '/renderer/features/resource-actions/index.mjs',
+    '/renderer/features/control-state/index.mjs',
+    '/renderer/features/control-state/snapshot.mjs',
+    '/renderer/features/control-state/view.mjs',
     '/renderer/features/localization/index.mjs',
     '/renderer/features/localization/compose.mjs',
     ...['zh','en'].flatMap(locale => ['account','browser','common','connection','control-tower','resources','settings','workspace']

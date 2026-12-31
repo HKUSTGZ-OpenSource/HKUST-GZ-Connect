@@ -76,8 +76,26 @@ contextBridge.exposeInMainWorld('api', {
     ipcRenderer.on('open-settings', listener);
     return () => ipcRenderer.removeListener('open-settings', listener);
   },
-  onStatus: (cb) => ipcRenderer.on('status', (_e, s) => cb(s)),
-  onTelemetry: (cb) => ipcRenderer.on('telemetry', (_e, t) => cb(t)),
+  onStatus: (cb) => {
+    if (typeof cb !== 'function') return () => {};
+    let active = true;
+    const listener = (_event, snapshot) => { if (active) cb(snapshot); };
+    ipcRenderer.on('status', listener);
+    return () => {
+      if (!active) return;
+      active = false; ipcRenderer.removeListener('status', listener);
+    };
+  },
+  onTelemetry: (cb) => {
+    if (typeof cb !== 'function') return () => {};
+    let active = true;
+    const listener = (_event, snapshot) => { if (active) cb(snapshot); };
+    ipcRenderer.on('telemetry', listener);
+    return () => {
+      if (!active) return;
+      active = false; ipcRenderer.removeListener('telemetry', listener);
+    };
+  },
   onNetworkEnvironment: (cb) => {
     if (typeof cb !== 'function') return () => {};
     const listener = (_event, snapshot) => cb(snapshot);
