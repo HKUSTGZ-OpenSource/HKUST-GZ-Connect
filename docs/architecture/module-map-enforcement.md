@@ -185,6 +185,26 @@ edges. Fourteen exact exceptions retire, reducing the inventory and cap from 28 
 composition still has 16 members and 20 direct / 35 effective dependencies. No persisted schema,
 credential scope, migration acceptance, permission or runtime algorithm changes.
 
+## Profile lifecycle operations
+
+The existing onboarding suite and Main profile-switch composition become explicit file-level
+lifecycle entrypoints. They already own the complete bounded onboarding construction and
+switch/recovery sequencing; journals, materializers, registry implementation and active-context
+storage remain private. No new module or generic index is introduced.
+
+App startup obtains the original provisioning class from the onboarding suite, the candidate
+directory from the public profile controller, and the packaged registry from the public profile
+runtime. IPC obtains the original deletion class from the controller. App switch composition
+obtains the original lease, startup guard and development fixture-marker functions from the
+switch composition entrypoint. These seven named exports retain their original identities;
+existing factories, injected effects, callback arguments and lifecycle ordering are unchanged.
+
+The public controller has seven direct module dependencies and switch composition has five;
+the whole graph remains acyclic within existing fan and Main budgets. Entry removal, private
+sibling rejection, operation identity and actual-graph tests cover the boundary. Nine exact
+exceptions retire, reducing the inventory and cap from 14 to 5. This does not promote Custom
+Profiles to reviewed support or change provisioning, deletion, recovery or credential policy.
+
 ## Main zero-exception contract
 
 Main direct imports have a separate zero-private/undeclared-exception rule. The architecture
@@ -250,7 +270,7 @@ dependency enforcement on.
 
 `dependencyEnforcement: inventory-only` is an explicit schema field. The path-coverage checker
 validates referenced module IDs, while the separate architecture ratchet rejects new resolved
-static-JS violations and records 14 legacy exceptions. The Browser route-command change retired
+static-JS violations and records 5 legacy exceptions. The Browser route-command change retired
 one private rule-store edge through the Session entrypoint, reducing the cap from 90 to 89.
 Moving two Persistence consumers off a private profile schema reduced it to 87; the Platform
 public-operation change above retires another 26 without adding a public path or allowed direction.
@@ -260,6 +280,8 @@ Resource data ownership and Card Board construction retire three more without al
 to access resource runtime effects.
 Persistence contracts and startup composition retire fourteen more while retaining private
 credential, journal and implementation boundaries.
+Profile lifecycle entrypoints retire nine more without publishing registry, materializer or
+active-context storage implementation files.
 The checker does not resolve computed `require()`/`import()` targets or Rust visibility and cannot
 prove full cross-module enforcement.
 Do not change the field to claim otherwise. The existing Renderer feature checks cover their

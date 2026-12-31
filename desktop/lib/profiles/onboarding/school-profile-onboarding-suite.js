@@ -40,4 +40,4 @@ function createSchoolProfileOnboardingRuntime({
   });
 }
 
-module.exports = { createSchoolProfileOnboardingRuntime };
+module.exports = { CustomProfileProvisioningRuntime, createSchoolProfileOnboardingRuntime };

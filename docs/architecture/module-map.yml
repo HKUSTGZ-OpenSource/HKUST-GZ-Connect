@@ -109,6 +109,8 @@ modules:
       - desktop/lib/profiles/runtime/school-profile-controller.js
       - desktop/lib/switching/runtime/profile-switch-runtime.js
       - desktop/lib/switching/effects/browser-engine-barrier.js
+      - desktop/lib/profiles/onboarding/school-profile-onboarding-suite.js
+      - desktop/lib/switching/effects/main-profile-switch-composition.js
     allowedDependencies: [desktop-profile-core, desktop-resource-core, desktop-persistence, desktop-connection, desktop-browser, desktop-routing]
     risk: high
     requiredChecks: [desktop, profile-e2e, migration-e2e, architecture]

@@ -382,6 +382,57 @@ test('Persistence exposes verified documents and authority without opening imple
     .filter(edge => edge.includes(' -> desktop/lib/persistence/')), []);
 });
 
+test('Profile lifecycle public owners retain the original operation identities', () => {
+  const library = path.resolve(__dirname, '../../lib');
+  const operations = [
+    ['SchoolProfileRegistry', 'profiles/runtime/school-profile-runtime', 'profiles/registry/school-profile-registry'],
+    ['ProfileCandidateDirectory', 'profiles/runtime/school-profile-controller', 'profiles/registry/profile-candidate-directory'],
+    ['CustomProfileDeletionRuntime', 'profiles/runtime/school-profile-controller', 'profiles/deletion/custom-profile-deletion-runtime'],
+    ['CustomProfileProvisioningRuntime', 'profiles/onboarding/school-profile-onboarding-suite', 'profiles/provisioning/custom-profile-provisioning-runtime'],
+    ['ActiveContextLease', 'switching/effects/main-profile-switch-composition', 'switching/active-context/active-context-lease'],
+    ['assertActiveContextSwitchStartupClear', 'switching/effects/main-profile-switch-composition', 'switching/active-context/active-context-switch-startup'],
+    ['writeProfileSwitchE2EMarker', 'switching/effects/main-profile-switch-composition', 'switching/runtime/profile-switch-relaunch'],
+  ];
+  for (const [name, publicPath, privatePath] of operations) {
+    const entry = require(path.join(library, publicPath)), implementation = require(path.join(library, privatePath));
+    assert.equal(typeof entry[name], 'function', name);
+    assert.equal(entry[name], implementation[name], name);
+  }
+});
+
+test('Profile onboarding and switching have explicit lifecycle entries with private implementation siblings', () => {
+  const root = path.resolve(__dirname, '../../..'), desktop = path.join(root, 'desktop');
+  const source = fs.readFileSync(path.join(root, 'docs/architecture/module-map.yml'), 'utf8');
+  const app = 'desktop/lib/app/desktop-runtime-composition.js';
+  const entries = ['desktop/lib/profiles/onboarding/school-profile-onboarding-suite.js',
+    'desktop/lib/switching/effects/main-profile-switch-composition.js'];
+  const map = parseModuleMap(source);
+  for (const entry of entries) {
+    assert.deepEqual(moduleImportViolations(source, [[app, entry]]), { errors: [], violations: [] });
+    const missing = structuredClone(map);
+    const profiles = missing.modules.find(module => module.id === 'desktop-profiles');
+    profiles.publicEntrypoints = profiles.publicEntrypoints.filter(file => file !== entry);
+    assert.deepEqual(moduleImportViolations(JSON.stringify(missing), [[app, entry]]).violations,
+      [`${app} -> ${entry} [private-entrypoint]`]);
+  }
+  for (const leaf of ['desktop/lib/profiles/registry/school-profile-registry.js',
+    'desktop/lib/profiles/registry/profile-candidate-directory.js',
+    'desktop/lib/profiles/provisioning/custom-profile-provisioning-runtime.js',
+    'desktop/lib/profiles/provisioning/custom-profile-provisioning-journal.js',
+    'desktop/lib/profiles/deletion/custom-profile-deletion-runtime.js',
+    'desktop/lib/switching/active-context/active-context-switch-store.js',
+    'desktop/lib/switching/active-context/active-context-lease.js',
+    'desktop/lib/switching/active-context/active-context-switch-startup.js']) {
+    assert.deepEqual(moduleImportViolations(source, [[app, leaf]]).violations,
+      [`${app} -> ${leaf} [private-entrypoint]`]);
+  }
+  const graph = buildDependencyGraph(filesInScope(collectJavaScriptFiles(desktop), desktop, JAVASCRIPT_SCOPE.PRODUCTION));
+  const imports = [...graph].flatMap(([from, targets]) => targets.map(to =>
+    [from, to].map(file => path.relative(root, file).split(path.sep).join('/'))));
+  assert.deepEqual(moduleImportViolations(source, imports).violations
+    .filter(edge => / -> desktop\/lib\/(?:profiles|switching)\//u.test(edge)), []);
+});
+
 test('shared schema owners expose data contracts without granting runtime access', () => {
   const root = path.resolve(__dirname, '../../..'), desktop = path.join(root, 'desktop');
   const source = fs.readFileSync(path.join(root, 'docs/architecture/module-map.yml'), 'utf8');
@@ -517,7 +568,7 @@ test('the actual shared i18n file is public for its three existing consumers, no
   assert.equal(moduleImportViolations(JSON.stringify(map), imports).violations.length, 3,
     'removing the declaration must reveal all old edges rather than silently exempting them');
   const debt = JSON.parse(fs.readFileSync(path.join(root, 'desktop/scripts/module-edge-debt.json'), 'utf8'));
-  assert.equal(debt.exceptions.length, 14);
+  assert.equal(debt.exceptions.length, 5);
   assert.equal(debt.exceptions.includes('desktop/lib/browser/session/campus-browser.js -> desktop/lib/routing/rules/routing-rule-store.js [private-entrypoint]'), false);
   assert.ok(debt.exceptions.every(edge => !edge.includes('platform/i18n/i18n.js')));
 });

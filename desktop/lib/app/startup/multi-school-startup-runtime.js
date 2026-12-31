@@ -1,8 +1,8 @@
 'use strict';
 
-const { CustomProfileProvisioningRuntime } = require('../../profiles/provisioning/custom-profile-provisioning-runtime');
-const { ProfileCandidateDirectory } = require('../../profiles/registry/profile-candidate-directory');
-const { SchoolProfileRegistry } = require('../../profiles/registry/school-profile-registry');
+const { CustomProfileProvisioningRuntime } = require('../../profiles/onboarding/school-profile-onboarding-suite');
+const { ProfileCandidateDirectory } = require('../../profiles/runtime/school-profile-controller');
+const { SchoolProfileRegistry } = require('../../profiles/runtime/school-profile-runtime');
 const { validateSchoolProfileDocument } = require('../../profiles/schema/school-profile-schema');
 
 function customGatewayProductAvailability({ environment = process.env } = {}) {

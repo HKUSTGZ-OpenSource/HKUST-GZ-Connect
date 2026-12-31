@@ -14,6 +14,7 @@ const {
 } = require('../../resources/schema/campus-resource-projection');
 const { createActiveSchoolProfileContext } = require('./school-profile-runtime');
 const { ProfileCandidateDirectory } = require('../registry/profile-candidate-directory');
+const { CustomProfileDeletionRuntime } = require('../deletion/custom-profile-deletion-runtime');
 const { validateGlobalSettingsDocument } = require('../../persistence/schema/profile-workspace-documents');
 const {
   createCapabilitySnapshot,
@@ -308,6 +309,8 @@ function createController(context, options) {
 }
 
 module.exports = {
+  CustomProfileDeletionRuntime,
+  ProfileCandidateDirectory,
   createSharedPortalCredentialProvider,
   createPreReadySchoolProfileController,
   createSchoolProfileController,

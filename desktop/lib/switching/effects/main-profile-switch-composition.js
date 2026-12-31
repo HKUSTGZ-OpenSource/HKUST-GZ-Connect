@@ -2,9 +2,12 @@
 
 const { createProfileSwitchBarrierEffects } = require('./profile-switch-main-effects');
 const { createMainProfileSwitchRuntime } = require('../runtime/profile-switch-main-runtime');
+const { ActiveContextLease } = require('../active-context/active-context-lease');
+const { assertActiveContextSwitchStartupClear } = require('../active-context/active-context-switch-startup');
 const {
   relaunchAfterProfileSwitch,
   scheduleProfileSwitchRelaunch,
+  writeProfileSwitchE2EMarker,
 } = require('../runtime/profile-switch-relaunch');
 
 function requiredFunction(value, name) {
@@ -145,4 +148,9 @@ function createMainProfileSwitchComposition({
   return Object.freeze({ runtime, recoverBeforeServices, switchProfile });
 }
 
-module.exports = { createMainProfileSwitchComposition };
+module.exports = {
+  ActiveContextLease,
+  assertActiveContextSwitchStartupClear,
+  createMainProfileSwitchComposition,
+  writeProfileSwitchE2EMarker,
+};

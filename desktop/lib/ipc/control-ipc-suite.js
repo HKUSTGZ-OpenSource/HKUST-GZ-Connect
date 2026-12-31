@@ -5,7 +5,7 @@ const { registerCoreControlIpc } = require('./core-control-ipc');
 const { registerSettingsCredentialIpc } = require('./settings-credential-ipc');
 const { createControlStateSnapshot } = require('./control-state-snapshot');
 const { registerTrustedIpcHandlers } = require('./ipc-handlers');
-const { CustomProfileDeletionRuntime } = require('../profiles/deletion/custom-profile-deletion-runtime');
+const { CustomProfileDeletionRuntime } = require('../profiles/runtime/school-profile-controller');
 const {
   createSchoolProfileOnboardingRuntime,
 } = require('../profiles/onboarding/school-profile-onboarding-suite');
