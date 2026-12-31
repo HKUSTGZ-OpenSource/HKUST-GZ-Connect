@@ -1,0 +1,85 @@
+name: diagnostic-browser-performance-macos
+# Disposable diagnosis only. Never merge or count as PR429 acceptance.
+on:
+  push:
+    branches: [diagnostic/browser-performance-20261231-once]
+permissions: {}
+jobs:
+  macos-browser-diagnostic:
+    # Only this source-to-diagnostic push can allocate the runner.
+    if: >-
+      ${{ github.repository == 'HKUSTGZ-OpenSource/HKUST-GZ-Connect' &&
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/diagnostic/browser-performance-20261231-once' &&
+          github.event.before == '07320a0a47e97dec54d74a68243dc39d7391604b' &&
+          github.event.repository.private == false && github.run_attempt == '1' }}
+    runs-on: macos-15-intel
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: product/desktop
+    steps:
+      - name: Check out diagnostic control only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: control
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check out the frozen original product source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 07320a0a47e97dec54d74a68243dc39d7391604b
+          path: product
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: product/desktop/package-lock.json
+      - name: Verify the source and single-push boundary
+        working-directory: .
+        run: python3 control/.github/scripts/browser-performance-macos.py --check-only
+      - name: Install pinned Rust toolchain as in the original job
+        working-directory: product/independent
+        run: rustup show active-toolchain
+      - name: Install packaging dependencies as in the original job
+        run: npm ci
+      - name: Run the exact original pre-performance fixtures once
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/browser-performance-diagnostic"
+          {
+            npm ci
+            npm run test:main-integration
+            npm run test:main-custom-profile
+            npm run test:main-school-onboarding
+            npm run test:main-profile-switch
+            npm run test:control-renderer-recovery
+            npm run test:main-engine-lifecycle
+            npm run test:main-network-startup
+            npm run test:upgrade-compatibility
+            npm run test:profile-asar
+            ./node_modules/.bin/electron e2e/campus-browser-toolbar.electron.js
+            npm run test:campus-mfa-safety
+            npm run test:campus-popup-mfa-safety
+            npm run test:strict-proxy-auth
+            npm run test:renderer-layout
+          } 2>&1 | tee "$RUNNER_TEMP/browser-performance-diagnostic/fixtures.log"
+      - name: Observe exactly O1 S1 O2 S2 without retries
+        timeout-minutes: 7
+        shell: bash
+        run: python3 "$GITHUB_WORKSPACE/control/.github/scripts/browser-performance-macos.py"
+      - name: Retain bounded diagnostic evidence even after a failure
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-browser-diagnostic-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/browser-performance-diagnostic/
+          if-no-files-found: warn
+          retention-days: 7
