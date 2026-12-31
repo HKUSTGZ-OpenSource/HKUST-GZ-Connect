@@ -43,6 +43,8 @@ async function run() {
     entry.replaceAll('\\', '/') === '/renderer/add-website-dialog.js'), false);
   assert.equal(asar.listPackage(archive).some(entry =>
     entry.replaceAll('\\', '/') === '/renderer/certificate-manager.js'), false);
+  assert.equal(asar.listPackage(archive).some(entry =>
+    entry.replaceAll('\\', '/') === '/renderer/routing-manager.js'), false);
   await app.whenReady();
   for (const locale of ['zh','en']) {
   process.env.HKUSTGZ_E2E_LOCALE = locale;
@@ -92,6 +94,7 @@ async function run() {
       legacyProxyAuth: Object.hasOwn(window, 'proxyAuthMigration'),
       legacyAddWebsite: Object.hasOwn(window, 'addWebsiteDialog'),
       legacyCertificate: Object.hasOwn(window, 'certificateManager'),
+      legacyRouting: Object.hasOwn(window, 'routingManager'),
       authOpen, inputCleared, authClosed, responseCount:submitted.responseCount,
       initialAuthOpen, initialAuthDescription, initialIntegrationRows,
       favoriteChooser: chooser.open,
@@ -103,7 +106,7 @@ async function run() {
     legacyUsability: false, usabilityActive: true,
     legacyProxyAuth: false,
     legacyAddWebsite: false,
-    legacyCertificate: false,
+    legacyCertificate: false, legacyRouting: false,
     authOpen:true, inputCleared:true, authClosed:true, responseCount:1,
     initialAuthOpen:true, initialIntegrationRows:2, initialAuthDescription:locale === 'zh'
       ? '网关要求一次性验证码。请输入当前验证响应。'
@@ -183,6 +186,9 @@ async function run() {
       expiresAtUnixMs:Date.now()+30000,resendAfterUnixMs:null,resendAvailable:true});
     document.getElementById('authChallengeResponse').value = 'synthetic-response';
     document.getElementById('authChallengeForm').dispatchEvent(new Event('submit',{cancelable:true}));
+    document.getElementById('manageRoutingRules').click();
+    if (!document.getElementById('routingRulesDialog').open) throw new Error('routing retirement fixture did not open');
+    document.getElementById('routingRuleHost').value = 'retired.example.edu';
     window.dispatchEvent(new Event('pagehide'));
     window.dispatchEvent(new Event('pagehide'));
     document.dispatchEvent(new CustomEvent('app-state-refreshed',{detail:{loggedIn:true}}));
@@ -195,6 +201,10 @@ async function run() {
       usabilityRetired: document.querySelector('.nav.active')?.dataset.page === activePage,
       addWebsiteOpen: document.getElementById('addWebsiteDialog').open,
       addWebsiteDraft: document.getElementById('addWebsiteUrl').value + document.getElementById('addWebsiteName').value,
+      routingOpen: document.getElementById('routingRulesDialog').open,
+      routingDraft: document.getElementById('routingRuleHost').value,
+      routingMarkup: document.getElementById('routingRuleStacks').innerHTML,
+      routingListeners: await window.api.testEmitOpenRoutingRules(),
       certificateOpen: document.getElementById('certificatePinsDialog').open,
       certificateMetadata: document.getElementById('certificatePinList').innerHTML,
       favoriteOpen: document.getElementById('officialFavoriteDialog').open,
@@ -210,6 +220,7 @@ async function run() {
     usabilityRetired:true,
     addWebsiteOpen:false, addWebsiteDraft:'',
     certificateOpen:false, certificateMetadata:'',
+    routingOpen:false, routingDraft:'', routingMarkup:'', routingListeners:0,
     authEmpty:true, authDisabled:true, authListeners:0, legacyAuth:false,
     integrationOpen:false,integrationRows:0,integrationPreview:'' },
     'the registered owners retire their DOM and dialog on pagehide');

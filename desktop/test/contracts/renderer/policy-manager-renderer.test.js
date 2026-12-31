@@ -9,7 +9,8 @@ const renderer = path.join(__dirname, '..', '..', '..', 'renderer');
 const html = fs.readFileSync(path.join(renderer, 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(renderer, 'styles.css'), 'utf8');
 const app = fs.readFileSync(path.join(renderer, 'app.js'), 'utf8');
-const routing = fs.readFileSync(path.join(renderer, 'routing-manager.js'), 'utf8');
+const routing = ['model.mjs', 'stack-view.mjs', 'index.mjs']
+  .map(file => fs.readFileSync(path.join(renderer, 'features/routing-manager', file), 'utf8')).join('\n');
 const certificates = fs.readFileSync(path.join(renderer, 'features/certificate-manager/index.mjs'), 'utf8');
 
 test('routing-rule manager is bounded, accessible, local-only CRUD UI', () => {
@@ -30,10 +31,12 @@ test('routing-rule manager is bounded, accessible, local-only CRUD UI', () => {
     'editing a host or scope must carry its previous stable identity');
   assert.match(routing, /pendingDeleteKey/,
     'destructive deletion must require an explicit second click');
-  assert.match(routing, /\$\('manageRoutingRules'\)\.addEventListener\('click', \(\) => openNew\(\)\)/,
+  assert.match(routing, /listen\(\$\('manageRoutingRules'\), 'click', \(\) => openNew\(\)\)/,
     'Control Tower must open the same routing manager directly');
-  assert.match(routing, /api\.onOpenRoutingRules\?\.\(\(\) => \{[\s\S]{0,120}openTower\(\);[\s\S]{0,120}load\(\)/,
+  assert.match(routing, /function openFromBrowser\(\)[\s\S]{0,300}openTower\(\);[\s\S]{0,120}load\(\)/,
     'the campus browser opens the same inline rule stacks without sending page data');
+  assert.match(routing, /api\.onOpenRoutingRules\(openFromBrowser\)/u);
+  assert.match(routing, /cleanups\.push\(unsubscribe\)/u);
   assert.match(routing, /function balancedPartitions\(/u,
     'routing rule stacks keep their bounded local partition helper');
   assert.match(routing, /role="region" aria-labelledby="\$\{headingId\}"/u,
@@ -44,7 +47,7 @@ test('routing-rule manager is bounded, accessible, local-only CRUD UI', () => {
     'routing-card activation must move focus without resetting the scroll position');
   assert.match(routing, /renderSignature !== nextSignature/u,
     'stable ResizeObserver notifications must not rebuild routing-card markup');
-  assert.match(app, /routingManager\.start\(\{[\s\S]{0,120}setPage\('tower'\)/);
+  assert.match(app, /rendererFeatures\.mount\('routing-manager',[\s\S]{0,700}setPage\('tower'\)/);
   assert.doesNotMatch(html, /id="routeDomains"/,
     'the legacy bulk domain editor must not compete with the routing manager');
   assert.doesNotMatch(app, /\$\('routeDomains'\)/,
@@ -93,4 +96,19 @@ test('all server-provided policy values are escaped before dynamic markup', () =
   assert.match(pinRenderer, /esc\(pin\.origin\)/);
   assert.match(pinRenderer, /esc\(pin\.fingerprint\)/);
   assert.match(pinRenderer, /esc\(translate\('certificates\.updated'/);
+});
+
+
+test('routing has one injected native owner and no legacy script or feature global', () => {
+  const desktop = path.dirname(renderer);
+  const registry = require('../../../scripts/renderer-feature-registry.json');
+  assert.equal(fs.existsSync(path.join(renderer, 'routing-manager.js')), false);
+  assert.equal(Object.hasOwn(registry.legacyGlobals, 'renderer/routing-manager.js'), false);
+  assert.doesNotMatch(html, /src="routing-manager\.js"/u);
+  assert.doesNotMatch(app, /window\.routingManager/u);
+  assert.doesNotMatch(routing, /window\.|globalThis\.|root\.|\.I18N/u);
+  const entry = registry.features.find(feature => feature.id === 'routing-manager');
+  assert.equal(entry.entrypoint, 'renderer/features/routing-manager/index.mjs');
+  assert.ok(fs.existsSync(path.join(desktop, entry.entrypoint)));
+  assert.deepEqual(entry.allowedDependencies, []);
 });

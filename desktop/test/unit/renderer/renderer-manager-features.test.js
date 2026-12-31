@@ -7,14 +7,14 @@ const {
   routeStackSlots,
   routingGroups,
   routingRulesForView,
-} = require('../../../renderer/routing-manager');
+} = require('../../../renderer/features/routing-manager/index.mjs');
 const { certificatePinsForView } = require('../../../renderer/features/certificate-manager/index.mjs');
 
 const translate = (key) => key;
 
 test('routing and certificate managers carry their own bounded view helpers', () => {
   const routing = require('node:fs').readFileSync(
-    require('node:path').join(__dirname, '..', '..', '..', 'renderer', 'routing-manager.js'), 'utf8');
+    require('node:path').join(__dirname, '..', '..', '..', 'renderer', 'features', 'routing-manager', 'model.mjs'), 'utf8');
   const certificates = require('node:fs').readFileSync(
     require('node:path').join(__dirname, '..', '..', '..', 'renderer', 'features', 'certificate-manager', 'index.mjs'), 'utf8');
   for (const source of [routing, certificates]) {

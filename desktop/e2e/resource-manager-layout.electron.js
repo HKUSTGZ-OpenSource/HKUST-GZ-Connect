@@ -101,7 +101,7 @@ async function exerciseRoutingResize(window) {
       stacks.getBoundingClientRect = () => { throw new Error('measured a hidden routing stack'); };
       try {
         stacks.style.width = '440px';
-        window.routingManager.start().renderStacks();
+        document.dispatchEvent(new Event('app-locale-changed'));
         await settle();
         slots.push(stacks.dataset.stackColumns);
       } finally { delete stacks.getBoundingClientRect; }
@@ -162,7 +162,9 @@ async function exerciseIntegrationCenter(window) {
     document.querySelector('[data-routing-stack-activate]')?.click();
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const focusedHeading = document.activeElement;
-    const stableRenderChanged = window.routingManager.start().renderStacks();
+    const firstStack = document.getElementById('routingRuleStacks').firstElementChild;
+    document.dispatchEvent(new Event('app-locale-changed'));
+    const stableRenderChanged = firstStack !== document.getElementById('routingRuleStacks').firstElementChild;
     return {
       groups: accessibleGroups(),
       initialGroup,
