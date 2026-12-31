@@ -146,12 +146,12 @@ class CampusBrowser {
       t: (key, vars) => this.t(key, vars),
     });
     this.credentialController = new CredentialController({
-      vault: credentialVault,
-      dialog,
-      originForTab: (tab) => this.tabOrigin(tab),
-      windowForPrompt: () => this.window,
+      vault: credentialVault, dialog,
+      originForTab: (tab) => this.tabOrigin(tab), windowForPrompt: () => this.window,
       isContextCurrent: () => this.windowOwner?.contextRetired !== true,
       isTabCurrent: tab => this.tabManager?.contains(tab) === true,
+      captureAdmission: tab => this.pagePresentationOwner?.captureAdmission(tab) || null,
+      admissionCurrent: admission => this.pagePresentationOwner?.admissionCurrent(admission) === true,
       t: (key, vars) => this.t(key, vars),
       onError: (message) => this.onError?.(message),
     });

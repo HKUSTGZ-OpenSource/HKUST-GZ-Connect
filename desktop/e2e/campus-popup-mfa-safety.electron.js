@@ -169,6 +169,10 @@ async function run() {
     () => owner.pendingCredential?.challengeObserved === true,
     'popup challenge observation',
   );
+  await waitFor(
+    () => owner.pendingCredential?.challengeReady === true,
+    'owner challenge barrier readiness',
+  );
   assert.equal(prompts.length, 0, 'the waiting opener cannot prompt during popup MFA');
 
   const popupState = await popupContents.executeJavaScript(`({

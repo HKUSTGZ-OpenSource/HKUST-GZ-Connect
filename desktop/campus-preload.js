@@ -198,13 +198,22 @@ function createSpaCredentialMonitor({
   setTimer = setTimeout,
   clearTimer = clearTimeout,
   settleMs = SPA_CREDENTIAL_SETTLE_MS,
+  createCaptureToken = () => globalThis.crypto?.randomUUID?.(),
 } = {}) {
   let armedOrigin = '';
   let emitted = false;
   let timer = null;
   let observer = null;
+  let epoch = 0;
+  let mutationRevision = 0;
+  let barrier = null;
+  let lastBarrierToken = 0;
+  let captureToken = null;
+  const validCaptureToken = value => typeof value === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u.test(value);
 
   const cancelTimer = () => {
+    epoch++;
     if (!timer) return;
     clearTimer(timer);
     timer = null;
@@ -213,22 +222,28 @@ function createSpaCredentialMonitor({
     const state = pageCredentialState(pageDocument, pageLocation);
     return state && state.origin === armedOrigin ? state : null;
   };
+  const barrierEligible = () => !barrier ||
+    (barrier.blockedAtBarrier && mutationRevision > barrier.floor);
   const evaluate = () => {
     if (!armedOrigin || emitted) return false;
     const state = matchingState();
-    if (!state || state.hasLoginForm || state.hasChallengeForm) {
+    if (!state || state.hasLoginForm || state.hasChallengeForm || !barrierEligible()) {
       cancelTimer();
       return false;
     }
     if (timer) return true;
+    const scheduledEpoch = epoch;
     timer = setTimer(() => {
+      if (scheduledEpoch !== epoch) return;
       timer = null;
       const settled = matchingState();
-      if (!settled || settled.hasLoginForm || settled.hasChallengeForm || emitted) return;
+      if (!settled || settled.hasLoginForm || settled.hasChallengeForm || emitted || !barrierEligible()) return;
       emitted = true;
       armedOrigin = '';
       if (typeof onState === 'function') {
-        onState({ ...settled, transition: 'same-document' });
+        onState({ ...settled, transition: 'same-document', captureToken, ...(barrier ? {
+          barrierToken: barrier.token, domRevision: mutationRevision, rechecked: barrier.rechecked,
+        } : {}) });
       }
     }, Math.max(0, Number(settleMs) || SPA_CREDENTIAL_SETTLE_MS));
     timer?.unref?.();
@@ -238,7 +253,10 @@ function createSpaCredentialMonitor({
     if (observer || typeof MutationObserverClass !== 'function') return !!observer;
     const target = pageDocument?.documentElement || pageDocument;
     if (!target) return false;
-    observer = new MutationObserverClass(evaluate);
+    observer = new MutationObserverClass(records => {
+      if (Array.isArray(records) && records.length > 0) mutationRevision++;
+      evaluate();
+    });
     observer.observe(target, {
       attributes: true,
       attributeFilter: [
@@ -251,15 +269,56 @@ function createSpaCredentialMonitor({
     });
     return true;
   };
+  const validRequest = request => request && typeof request === 'object' &&
+    Number.isSafeInteger(request.token) && request.token > 0 &&
+    validCaptureToken(captureToken) && request.captureToken === captureToken &&
+    typeof request.origin === 'string' && pageLocation?.protocol === 'https:' &&
+    request.origin === pageLocation.origin;
 
   return {
+    get captureToken() { return captureToken; },
     arm(origin) {
       cancelTimer();
       emitted = false;
       armedOrigin = '';
+      barrier = null;
+      captureToken = null;
       if (typeof origin !== 'string' || pageLocation?.protocol !== 'https:' ||
           origin !== pageLocation.origin || !ensureObserver()) return false;
+      try { captureToken = createCaptureToken(); } catch { return false; }
+      if (!validCaptureToken(captureToken)) { captureToken = null; return false; }
       armedOrigin = origin;
+      evaluate();
+      return true;
+    },
+    establishChallengeBarrier(request) {
+      if (!validRequest(request) || request.token <= lastBarrierToken || !ensureObserver() ||
+          typeof observer.takeRecords !== 'function') return false;
+      // Drain pre-barrier mutations before sampling. Callback delivery time is
+      // not evidence that an earlier DOM change happened after the challenge.
+      observer.takeRecords();
+      cancelTimer();
+      armedOrigin = request.origin;
+      emitted = false;
+      const state = matchingState();
+      const blockedAtBarrier = !!state && (state.hasLoginForm || state.hasChallengeForm);
+      lastBarrierToken = request.token;
+      barrier = { token: request.token, origin: request.origin, floor: mutationRevision,
+        blockedAtBarrier, rechecked: false };
+      if (state && typeof onState === 'function') onState({ ...state,
+        transition: 'challenge-barrier-ack', barrierToken: barrier.token, domRevision: barrier.floor,
+        captureToken });
+      return blockedAtBarrier;
+    },
+    requestChallengeRecheck(request) {
+      if (!validRequest(request) || !barrier?.blockedAtBarrier || barrier.rechecked ||
+          request.token !== barrier.token || request.origin !== barrier.origin) return false;
+      // Retirement requests a fresh full settling interval, retaining the
+      // original mutation floor and never replaying the prior page state.
+      barrier.rechecked = true;
+      cancelTimer();
+      armedOrigin = barrier.origin;
+      emitted = false;
       evaluate();
       return true;
     },
@@ -268,6 +327,8 @@ function createSpaCredentialMonitor({
       cancelTimer();
       armedOrigin = '';
       emitted = false;
+      barrier = null;
+      captureToken = null;
       observer?.disconnect?.();
       observer = null;
     },
@@ -280,13 +341,18 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined' && ipcRende
     const spaCredentialMonitor = createSpaCredentialMonitor({
       onState: (state) => ipcRenderer.send('campus-credential-page-state', state),
     });
+    const establishBarrier = (_event, request) => spaCredentialMonitor.establishChallengeBarrier(request);
+    const recheck = (_event, request) => spaCredentialMonitor.requestChallengeRecheck(request);
+    ipcRenderer.on('campus-credential-challenge-barrier', establishBarrier);
+    ipcRenderer.on('campus-credential-recheck', recheck);
     document.addEventListener('submit', (event) => {
       if (!(event.target instanceof HTMLFormElement)) return;
       if (automaticSubmissions.delete(event.target)) return;
       const credential = credentialFromForm(event.target, globalThis.location, document);
       if (credential) {
-        ipcRenderer.send('campus-credential-candidate', credential);
         spaCredentialMonitor.arm(credential.origin);
+        credential.captureToken = spaCredentialMonitor.captureToken;
+        ipcRenderer.send('campus-credential-candidate', credential);
       }
     }, true);
 
@@ -300,9 +366,13 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined' && ipcRende
       // exact origin so its later disappearance is reported; the main process
       // independently decides whether a bounded password candidate exists.
       if (state.hasChallengeForm) spaCredentialMonitor.arm(state.origin);
-      ipcRenderer.send('campus-credential-page-state', state);
+      ipcRenderer.send('campus-credential-page-state', { ...state, captureToken: spaCredentialMonitor.captureToken });
     }
-    window.addEventListener('pagehide', () => spaCredentialMonitor.stop(), { once: true });
+    window.addEventListener('pagehide', () => {
+      ipcRenderer.removeListener('campus-credential-challenge-barrier', establishBarrier);
+      ipcRenderer.removeListener('campus-credential-recheck', recheck);
+      spaCredentialMonitor.stop();
+    }, { once: true });
   });
 
   ipcRenderer.on('campus-credential-fill', (_event, credential) => {

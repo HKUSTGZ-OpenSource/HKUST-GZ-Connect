@@ -169,6 +169,11 @@ class BrowserCredentialCommandOwner {
   }
 }
 
+function validCaptureToken(value) {
+  return typeof value === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u.test(value);
+}
+
 class CredentialController {
   constructor({
     vault,
@@ -182,6 +187,8 @@ class CredentialController {
     clearTimer = clearTimeout,
     isContextCurrent = () => true,
     isTabCurrent = () => true,
+    captureAdmission = () => null,
+    admissionCurrent = () => false,
   } = {}) {
     this.vault = vault;
     this.dialog = dialog;
@@ -194,11 +201,15 @@ class CredentialController {
       : CREDENTIAL_CANDIDATE_TTL_MS;
     this.setTimer = setTimer;
     this.clearTimer = clearTimer;
-    if (typeof isContextCurrent !== 'function' || typeof isTabCurrent !== 'function') {
+    if ([isContextCurrent, isTabCurrent, captureAdmission, admissionCurrent]
+      .some(port => typeof port !== 'function')) {
       throw new TypeError('credential lifecycle dependencies are invalid');
     }
     this.isContextCurrent = isContextCurrent;
     this.isTabCurrent = isTabCurrent;
+    this.captureAdmission = captureAdmission;
+    this.admissionCurrent = admissionCurrent;
+    this.challengeBarrierSequence = 0;
     this.prompts = new Set();
     this.offers = new Map();
     this.stagedTabs = new Set();
@@ -224,6 +235,10 @@ class CredentialController {
         challengeObserved: false,
         challengeRevision: 0,
         challengeTab: null,
+        popupChallengeObserved: false,
+        barrier: null,
+        captureToken: null,
+        retiredCaptureTokens: new Set(),
       };
       this.popupFlows.set(owner, flow);
     }
@@ -240,6 +255,9 @@ class CredentialController {
     flow.popups.clear();
     flow.reservations = 0;
     flow.challengeTab = null;
+    flow.barrier = null;
+    flow.captureToken = null;
+    flow.retiredCaptureTokens.clear();
     this.popupFlows.delete(owner);
   }
 
@@ -247,26 +265,33 @@ class CredentialController {
     const owner = this.ownerTab(tab);
     if (!owner?.pendingCredential) return null;
     const flow = this.flowFor(owner, true);
+    if (flow.barrier?.retired) {
+      flow.barrier = null;
+      owner.pendingCredential.challengeReady = false;
+    }
     flow.reservations += 1;
-    return { owner, active: true };
+    return { owner, flow, active: true };
   }
 
   releasePopup(reservation) {
     if (!reservation?.active) return false;
     reservation.active = false;
-    const flow = this.flowFor(reservation.owner);
-    if (flow) flow.reservations = Math.max(0, flow.reservations - 1);
+    const flow = reservation.flow;
+    if (flow && this.flowFor(reservation.owner) === flow) {
+      flow.reservations = Math.max(0, flow.reservations - 1);
+      this.recheckAfterPopupRetirement(reservation.owner, flow);
+    }
     return true;
   }
 
   linkPopup(reservation, popup) {
-    if (!reservation?.active || !popup || !reservation.owner?.pendingCredential) {
+    if (!reservation?.active || !popup || !reservation.owner?.pendingCredential ||
+        this.flowFor(reservation.owner) !== reservation.flow) {
       this.releasePopup(reservation);
       return false;
     }
     const owner = reservation.owner;
-    const flow = this.flowFor(owner, true);
-    this.releasePopup(reservation);
+    const flow = reservation.flow;
     this.popupOwners.set(popup, owner);
     this.popupNavigation.set(popup, {
       navigationCommitted: false,
@@ -275,6 +300,9 @@ class CredentialController {
       revision: 0,
     });
     flow.popups.add(popup);
+    // Ownership transfer stays continuously outstanding: releasing the
+    // reservation must not look like the final popup's retirement.
+    this.releasePopup(reservation);
     return true;
   }
 
@@ -289,6 +317,54 @@ class CredentialController {
     if (flow?.challengeTab === tab) flow.challengeTab = null;
     this.popupOwners.delete(tab);
     this.popupNavigation.delete(tab);
+    if (flow) this.recheckAfterPopupRetirement(owner, flow);
+  }
+
+  challengeBarrierCurrent(owner, flow) {
+    const barrier = flow?.barrier;
+    try {
+      return !!barrier && this.popupFlows.get(owner) === flow &&
+        owner.pendingCredential === barrier.candidate && this.isContextCurrent() &&
+        this.isTabCurrent(owner) && owner.view?.webContents === barrier.contents &&
+        !barrier.contents.isDestroyed() && this.originForTab(owner) === barrier.origin &&
+        this.admissionCurrent(barrier.admission) === true;
+    } catch { return false; }
+  }
+
+  beginChallengeBarrier(owner, flow, challengeTab, challengeRevision, captureToken = flow.captureToken) {
+    if (!validCaptureToken(captureToken)) return;
+    const previous = flow.barrier;
+    if (previous?.challengeTab === challengeTab && previous.challengeRevision === challengeRevision &&
+        (previous.captureToken === captureToken ||
+          (previous.acknowledged && this.challengeBarrierCurrent(owner, flow)))) return;
+    const pending = owner.pendingCredential;
+    pending.challengeReady = false;
+    flow.barrier = null;
+    try {
+      const origin = canonicalHttpsOrigin(this.originForTab(owner));
+      const contents = owner.view?.webContents;
+      const admission = this.captureAdmission(owner);
+      if (!origin || !contents || typeof contents.send !== 'function' ||
+          !admission || !Number.isSafeInteger(this.challengeBarrierSequence + 1)) return;
+      flow.barrier = { candidate: pending, contents, origin, admission,
+        token: ++this.challengeBarrierSequence, captureToken, challengeTab, challengeRevision,
+        acknowledged: false, ready: false, floor: null,
+        retired: flow.reservations === 0 && flow.popups.size === 0, recheckSent: false };
+      if (!this.challengeBarrierCurrent(owner, flow)) { flow.barrier = null; return; }
+      contents.send('campus-credential-challenge-barrier', { origin, token: flow.barrier.token, captureToken });
+    } catch { flow.barrier = null; }
+  }
+
+  recheckAfterPopupRetirement(owner, flow) {
+    if (flow.reservations > 0 || flow.popups.size > 0 || !this.challengeBarrierCurrent(owner, flow)) return;
+    const barrier = flow.barrier;
+    barrier.retired = true;
+    if (!barrier.ready || barrier.recheckSent) return;
+    barrier.recheckSent = true;
+    try { barrier.contents.send('campus-credential-recheck', {
+      origin: barrier.origin, token: barrier.token, captureToken: barrier.captureToken,
+    }); }
+    catch { /* A failed delivery cannot authorize a replay or another attempt. */ }
   }
 
   clear(tab) {
@@ -353,8 +429,9 @@ class CredentialController {
       navigationSuccessful: false,
       destinationOrigin: '',
       challengeObserved: false,
+      challengeReady: false,
     };
-    this.flowFor(tab, true);
+    this.flowFor(tab, true).captureToken = validCaptureToken(candidate.captureToken) ? candidate.captureToken : null;
     this.stagedTabs.add(tab);
     const staged = tab.pendingCredential;
     tab.pendingCredentialTimer = this.setTimer(() => {
@@ -384,6 +461,15 @@ class CredentialController {
       evidence.navigationSuccessful = true;
       evidence.destinationOrigin = parsed.origin;
       evidence.revision = ++this.navigationSequence;
+      if (tab === owner) {
+        const flow = this.flowFor(owner);
+        for (const token of [flow.captureToken, flow.barrier?.captureToken]) {
+          if (validCaptureToken(token)) flow.retiredCaptureTokens.add(token);
+        }
+        flow.barrier = null;
+        flow.captureToken = null;
+        pending.challengeReady = false;
+      }
       return true;
     } catch {
       this.clear(owner);
@@ -408,8 +494,30 @@ class CredentialController {
     const isPopup = tab !== owner;
     const evidence = isPopup ? this.popupNavigation.get(tab) : pending;
     if (!evidence) return false;
+    // A known former document cannot nominate a replacement barrier while
+    // the current ACK is in flight, or reach any clear/offer branch. These
+    // value-free identities live only for this candidate's unchanged TTL.
+    if (!isPopup && flow.retiredCaptureTokens.has(pageState.captureToken)) return false;
+    if (pageState.transition === 'challenge-barrier-ack') {
+      const barrier = flow.barrier;
+      if (isPopup || !this.challengeBarrierCurrent(owner, flow) || barrier.acknowledged ||
+          pageOrigin !== barrier.origin || pageState.barrierToken !== barrier.token ||
+          pageState.captureToken !== barrier.captureToken ||
+          !Number.isSafeInteger(pageState.domRevision) || pageState.domRevision < 0) return false;
+      barrier.acknowledged = true;
+      barrier.floor = pageState.domRevision;
+      barrier.ready = pageState.hasLoginForm || pageState.hasChallengeForm;
+      pending.challengeReady = barrier.ready;
+      flow.captureToken = barrier.captureToken;
+      if (barrier.retired) this.recheckAfterPopupRetirement(owner, flow);
+      // An ACK is only a baseline. In particular a login-form ACK must not
+      // enter the ordinary failed-login branch and clear the staged password.
+      return false;
+    }
     const sameDocument = pageState.transition === 'same-document';
     if (pageState.transition != null && !sameDocument) return false;
+    if (pageState.barrierToken != null && (!sameDocument || isPopup || !flow.popupChallengeObserved)) return false;
+    if (!isPopup && sameDocument && flow.captureToken && pageState.captureToken !== flow.captureToken) return false;
     // A stale document can report state after a newer navigation. Ignore it;
     // the bounded candidate timer will clean up if no matching page arrives.
     if (!pageOrigin || pageOrigin !== currentOrigin) return false;
@@ -425,6 +533,13 @@ class CredentialController {
       if (!originalPasswordDocument && !committedChallengeDocument) return false;
     } else if (!evidence.navigationCommitted || !evidence.navigationSuccessful ||
         evidence.destinationOrigin !== pageOrigin) return false;
+    if (!isPopup && sameDocument && flow.popupChallengeObserved) {
+      const barrier = flow.barrier;
+      if (!this.challengeBarrierCurrent(owner, flow) || !barrier.ready || !barrier.recheckSent ||
+          pageState.barrierToken !== barrier.token || pageState.rechecked !== true ||
+          pageState.captureToken !== barrier.captureToken ||
+          !Number.isSafeInteger(pageState.domRevision) || pageState.domRevision <= barrier.floor) return false;
+    }
     if (pageState.hasLoginForm) {
       this.clear(owner);
       return false;
@@ -437,6 +552,17 @@ class CredentialController {
       flow.challengeObserved = true;
       flow.challengeRevision = evidence.revision || this.navigationSequence;
       flow.challengeTab = tab;
+      if (isPopup) {
+        flow.popupChallengeObserved = true;
+        this.beginChallengeBarrier(owner, flow, tab, evidence.revision || 0);
+      } else if (!sameDocument && validCaptureToken(pageState.captureToken)) {
+        // A committed owner challenge is a new document, not completion of
+        // the former popup document. Bind its own monitor before accepting
+        // a later SPA state; never borrow the old document's arm identity.
+        if (flow.popupChallengeObserved) {
+          this.beginChallengeBarrier(owner, flow, tab, evidence.revision || 0, pageState.captureToken);
+        } else flow.captureToken = pageState.captureToken;
+      }
       return false;
     }
 
