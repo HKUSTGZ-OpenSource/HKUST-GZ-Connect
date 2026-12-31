@@ -4,7 +4,28 @@ const {
   MAX_CARD_BOARD_OPERATIONS,
   validateCardBoardOperation,
 } = require('../card-board/runtime/card-board-runtime');
-const { allowedKeys } = require('./ipc-guard');
+const { allowedKeys, assertTrustedIpcSender } = require('./ipc-guard');
+
+const CARD_BOARD_CHANNELS = new Set([
+  'get-card-board-layout', 'commit-card-board-layout', 'reset-card-board-layout',
+]);
+
+function createCardBoardRegistrar({ ipcMain, allowedFiles } = {}) {
+  if (!ipcMain || typeof ipcMain.handle !== 'function' || !Array.isArray(allowedFiles) ||
+      !allowedFiles.length || allowedFiles.some(file => typeof file !== 'string' || !file)) {
+    throw new TypeError('card board IPC registrar dependencies are incomplete');
+  }
+  const files = Object.freeze([...allowedFiles]);
+  return (channel, handler) => {
+    if (!CARD_BOARD_CHANNELS.has(channel) || typeof handler !== 'function') {
+      throw new TypeError('card board IPC handler is invalid');
+    }
+    ipcMain.handle(channel, (event, ...args) => {
+      assertTrustedIpcSender(event, { allowedFiles: files });
+      return handler(event, ...args);
+    });
+  };
+}
 
 function baseRevision(value) {
   if (!Number.isSafeInteger(value) || value < 0) {
@@ -54,6 +75,7 @@ function registerCardBoardIpc({
 }
 
 module.exports = {
+  createCardBoardRegistrar,
   cardBoardCommitRequestFromIpc,
   cardBoardResetRequestFromIpc,
   registerCardBoardIpc,

@@ -7,6 +7,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const test = require('node:test');
 const { createCardBoardMainRuntime } = require('../../../lib/app/card-board-main-runtime');
+const { createCardBoardRegistrar } = require('../../../lib/ipc/control-ipc-suite');
 
 test('Main composition derives layout authority and commits through one context transaction', async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hkustgz-card-main-'));
@@ -17,8 +18,9 @@ test('Main composition derives layout authority and commits through one context 
   const runtime = createCardBoardMainRuntime({
     favoritesFile: path.join(root, 'favorites.json'),
     platform: process.platform,
-    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
-    allowedFiles: [allowedFile],
+    register: createCardBoardRegistrar({
+      ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) }, allowedFiles: [allowedFile],
+    }),
     getResources: () => [
       { id: 'portal', category: 'gateway', reviewed: true, favorite: true },
       { id: 'sis', category: 'courses', reviewed: true, favorite: true },
@@ -50,13 +52,22 @@ test('Main composition derives layout authority and commits through one context 
   assert.equal(committed.changed, true);
   assert.deepEqual(notifications, [1]);
 
-  runtime.register('card-board-fixture', () => true);
+  runtime.register('get-card-board-layout', () => true);
   const event = {
     sender: {},
     senderFrame: { url: pathToFileURL(allowedFile).href },
   };
-  assert.equal(await handlers.get('card-board-fixture')(event), true);
-  assert.throws(() => handlers.get('card-board-fixture')({
+  assert.equal(await handlers.get('get-card-board-layout')(event), true);
+  assert.throws(() => handlers.get('get-card-board-layout')({
     sender: {}, senderFrame: { url: pathToFileURL(path.join(root, 'other.html')).href },
   }));
+});
+
+test('Card Board App composition requires an injected registrar before constructing storage', () => {
+  const options = { favoritesFile: path.resolve('/fixture/favorites.json'), platform: process.platform,
+    getResources: () => [], getGroups: () => [], runTransaction: () => {}, onChanged: () => {} };
+  for (const register of [undefined, null, {}]) {
+    assert.throws(() => createCardBoardMainRuntime({ ...options, register }),
+      /card board Main runtime dependencies are incomplete/u);
+  }
 });
