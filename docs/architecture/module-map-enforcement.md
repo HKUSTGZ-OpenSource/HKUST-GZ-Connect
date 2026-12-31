@@ -406,11 +406,12 @@ cross-platform packaging or real-school evidence.
 
 ## Dependency and rollback
 
-The implementation uses `js-yaml@4.3.2`, already present in the Desktop lockfile, now explicitly
-declared as a development dependency. No package version or transitive graph is upgraded. The
-installed package metadata declares MIT licensing. Node's standard library has no YAML parser;
-using the existing locked parser avoids a partial hand-written YAML interpreter. It is used only
-by build/governance scripts and does not become an application runtime dependency.
+The parser was initially declared as a development dependency using the existing
+`js-yaml@4.3.2` lock entry; that introduction did not upgrade the package version or transitive
+graph. The current Desktop manifest and lockfile use `js-yaml@4.3.3`. The package metadata declares
+MIT licensing. Node's standard library has no YAML parser; using the locked parser avoids a
+partial hand-written YAML interpreter. It is used only by build/governance scripts and does
+not become an application runtime dependency.
 
 Rollback the schema/checker/map changes together. There is no user-data migration, runtime logic
 change, system-network mutation or installed application replacement. The former textual inventory
