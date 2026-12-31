@@ -46,35 +46,8 @@
       "@binding:tabs",
       "campusBrowserUI"
     ],
-    "renderer/campus-category-stacks.js": [
-      "campusCategoryStacks"
-    ],
     "renderer/campus-workspace-model.js": [
       "campusWorkspaceModel"
-    ],
-    "renderer/components/card-board/campus-workspace-board.js": [
-      "campusWorkspaceCardBoard"
-    ],
-    "renderer/components/card-board/card-board-adapter.js": [
-      "cardBoardAdapter"
-    ],
-    "renderer/components/card-board/card-board-controller.js": [
-      "cardBoardController"
-    ],
-    "renderer/components/card-board/card-board-drag.js": [
-      "cardBoardDrag"
-    ],
-    "renderer/components/card-board/card-board-icons.js": [
-      "cardBoardIcons"
-    ],
-    "renderer/components/card-board/card-board-model.js": [
-      "cardBoardModel"
-    ],
-    "renderer/components/card-board/card-board-motion.js": [
-      "cardBoardMotion"
-    ],
-    "renderer/components/card-board/card-board-view.js": [
-      "cardBoardView"
     ],
     "renderer/i18n.js": [
       "I18N"
@@ -107,7 +80,7 @@
       "root": "renderer/features/feature-host",
       "entrypoint": "renderer/features/feature-host/index.mjs",
       "exports": ["FEATURE_DEFINITIONS", "createRendererFeatures"],
-      "allowedDependencies": ["campus-data", "official-favorites", "auth-challenge", "integration-center", "connection-overview", "update-notices", "notifications", "control-tower", "browser-new-tab-settings", "browser-data-settings", "category-dialog", "usability", "proxy-auth-migration", "add-website-dialog", "certificate-manager", "routing-manager", "school-selector", "account", "service-workspace", "browser-home"]
+      "allowedDependencies": ["campus-data", "official-favorites", "auth-challenge", "integration-center", "connection-overview", "update-notices", "notifications", "control-tower", "browser-new-tab-settings", "browser-data-settings", "category-dialog", "usability", "proxy-auth-migration", "add-website-dialog", "certificate-manager", "routing-manager", "school-selector", "account", "service-workspace", "browser-home", "card-board"]
     },
     {
       "id": "service-workspace",
@@ -233,6 +206,13 @@
       "root": "renderer/features/browser-home",
       "entrypoint": "renderer/features/browser-home/index.mjs",
       "exports": ["create"],
+      "allowedDependencies": []
+    },
+    {
+      "id": "card-board",
+      "root": "renderer/components/card-board",
+      "entrypoint": "renderer/components/card-board/index.mjs",
+      "exports": ["createControlBoard", "createBrowserHomeBoard", "siteIcon", "animateSwitch"],
       "allowedDependencies": []
     }
   ]

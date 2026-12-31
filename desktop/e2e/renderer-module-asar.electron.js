@@ -8,6 +8,8 @@ const path = require('node:path');
 const asar = require('@electron/asar');
 const { app, BrowserWindow } = require('electron');
 const { exerciseBrowserHomeAsar } = require('./support/browser-home-asar');
+const { exerciseAppCardBoard } = require('./support/card-board-app');
+const { assertCardBoardPackageEntries } = require('../build/verify-package');
 
 const desktop = path.resolve(__dirname, '..');
 const root = process.argv[2];
@@ -30,6 +32,7 @@ async function run() {
   }
   const archive = path.join(root, 'app.asar');
   await asar.createPackage(staging, archive);
+  assertCardBoardPackageEntries(new Set(asar.listPackage(archive).map(entry => entry.replaceAll("\\", "/"))));
   assert.equal(asar.listPackage(archive).some(entry =>
     entry.replaceAll('\\', '/') === '/lib/resources/presentation/resource-view.js'), false);
   assert.equal(asar.listPackage(archive).some(entry =>
@@ -134,6 +137,7 @@ async function run() {
   assert.equal(localization.legacyIntegration,false);
   assert.equal(localization.label,locale === 'zh' ? '校园工作台' : 'Workspace');
   assert.equal(localization.weeklyLabel,locale === 'zh' ? '本周' : 'This week');
+  await exerciseAppCardBoard(window);
   const integration = await window.webContents.executeJavaScript(`(async () => {
     document.getElementById('officialFavoriteDialog').close();
     document.querySelector('.nav[data-page="tower"]').click();
@@ -209,7 +213,10 @@ async function run() {
     const auth = await window.api.testEmitAuthChallenge({kind:'otp',expiresAtUnixMs:null});
     const activePage = document.querySelector('.nav.active')?.dataset.page;
     document.dispatchEvent(new KeyboardEvent('keydown', {key:'1',ctrlKey:true,cancelable:true}));
+    const retiredBoardSubscriptions = await window.api.testEmitCardBoardLayout();
     return { calendarEmpty: document.getElementById('scheduleBody').innerHTML === '',
+      boardEmpty: ['campusResources','connectCardBoardHost'].every(id => document.getElementById(id).innerHTML === ''),
+      retiredBoardSubscriptions,
       usabilityRetired: document.querySelector('.nav.active')?.dataset.page === activePage,
       addWebsiteOpen: document.getElementById('addWebsiteDialog').open,
       addWebsiteDraft: document.getElementById('addWebsiteUrl').value + document.getElementById('addWebsiteName').value,
@@ -235,7 +242,7 @@ async function run() {
       integrationRows:document.querySelectorAll('[data-integration-adapter]').length,
       integrationPreview:document.getElementById('integrationPreviewName').textContent };
   })()`);
-  assert.deepEqual(retired, { calendarEmpty:true, favoriteOpen:false, authOpen:false,
+  assert.deepEqual(retired, { calendarEmpty:true, boardEmpty:true, retiredBoardSubscriptions:0, favoriteOpen:false, authOpen:false,
     usabilityRetired:true,
     addWebsiteOpen:false, addWebsiteDraft:'',
     certificateOpen:false, certificateMetadata:'',

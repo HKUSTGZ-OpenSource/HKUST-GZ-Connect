@@ -16,6 +16,7 @@ async function exerciseBrowserHomeAsar({ window, archive, locale }) {
       personal: Boolean(document.querySelector('#workspacePersonalBoardHost .cb-card')),
       catalog: Boolean(document.querySelector('#workspaceCatalogBoardHost .cb-card')),
       retiredLexical: typeof workspaceBoardFeature === 'undefined' && typeof openGroupDialog === 'undefined',
+      retiredBoards: !['campusWorkspaceCardBoard', 'cardBoardController', 'cardBoardModel', 'cardBoardIcons'].some(name => name in window),
       subscriptions: await window.campusWorkspace.testLifecycle(),
     };
     await window.campusWorkspace.testEmitFocus({ target: 'search', query: 'Synthetic Course' });
@@ -46,7 +47,7 @@ async function exerciseBrowserHomeAsar({ window, archive, locale }) {
   })()`);
   assert.deepEqual(result.initial, {
     language: locale === 'zh' ? 'zh-CN' : 'en', archive: true, personal: true, catalog: true,
-    retiredLexical: true, subscriptions: { state: 1, focus: 1, layout: 1, requests: 0, held: 0 },
+    retiredLexical: true, retiredBoards: true, subscriptions: { state: 1, focus: 1, layout: 1, requests: 0, held: 0 },
   });
   assert.deepEqual(result.pending, { state: 1, focus: 1, layout: 1, requests: 1, held: 1 });
   assert.deepEqual(result.retired, {

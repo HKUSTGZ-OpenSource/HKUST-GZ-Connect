@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const icons = require('../../../../renderer/components/card-board/card-board-icons');
+const icons = require('../../../../renderer/components/card-board/card-board-icons.mjs');
 
 test('official task categories use distinct local semantic icons', () => {
   const ids = [

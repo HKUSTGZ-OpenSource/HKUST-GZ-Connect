@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const motion = require('../../../../renderer/components/card-board/card-board-motion');
+const motion = require('../../../../renderer/components/card-board/card-board-motion.mjs');
 
 test('service-style switches share a bounded soft animation and respect Reduced Motion', async () => {
   const { animations, makeCard, container } = fixture();
@@ -100,4 +100,38 @@ test('a drawn card scrolls into the nearest visible area and respects Reduced Mo
   assert.equal(motion.scrollPlacementIntoView(container, 'placement-a'), true);
   assert.deepEqual(card.options, { block: 'nearest', behavior: 'auto' });
   assert.equal(motion.scrollPlacementIntoView(container, 'missing'), false);
+});
+
+test('responsive frames and delayed measurements reject obsolete generations and disposal', () => {
+  const frames = new Map(), timers = new Map(), captured = [], changes = [];
+  let id = 0, resize, disconnected = 0;
+  const ownerWindow = {
+    requestAnimationFrame(callback) {
+      const handle = ++id, delivered = () => { frames.delete(handle); callback(); };
+      frames.set(handle, delivered); captured.push(delivered); return handle;
+    },
+    cancelAnimationFrame(handle) { frames.delete(handle); },
+    setTimeout(callback) {
+      const handle = ++id, delivered = () => { timers.delete(handle); callback(); };
+      timers.set(handle, delivered); captured.push(delivered); return handle;
+    },
+    clearTimeout(handle) { timers.delete(handle); },
+    addEventListener(type, callback) { resize = callback; }, removeEventListener() { resize = null; },
+    ResizeObserver: class { constructor(callback) { this.callback = callback; } observe() {} disconnect() { disconnected++; } },
+  };
+  const owner = motion.observeResponsive({ container: { clientWidth: 800, ownerDocument: { defaultView: ownerWindow } },
+    model: { columnsForWidth: width => width >= 980 ? 2 : 1 }, current: () => ({ columns: 1 }), onChange: value => changes.push(value) });
+  owner.schedule(800); const oldFrame = captured.at(-1);
+  owner.schedule(1200); oldFrame(); captured.at(-1)();
+  assert.deepEqual(changes, [{ columns: 2, animate: false }]);
+  owner.schedule(800); captured.at(-1)(); const oldTimer = captured.at(-1);
+  owner.schedule(1200); oldTimer();
+  assert.equal(changes.length, 1);
+  const capturedResize = resize;
+  assert.equal(owner.destroy(), true); assert.equal(owner.destroy(), false);
+  for (const callback of captured) callback();
+  capturedResize(); owner.schedule(500);
+  assert.equal(changes.length, 1);
+  assert.equal(disconnected, 1); assert.equal(resize, null);
+  assert.equal(frames.size + timers.size, 0);
 });

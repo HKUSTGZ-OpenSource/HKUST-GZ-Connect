@@ -22,7 +22,7 @@ const updateNoticesJs = fs.readFileSync(
   path.join(rendererDir, 'features/update-notices/index.mjs'), 'utf8',
 );
 const accountJs = fs.readFileSync(path.join(rendererDir, 'features/account/index.mjs'), 'utf8');
-const categoryStacksJs = fs.readFileSync(path.join(rendererDir, 'campus-category-stacks.js'), 'utf8');
+const categoryStacksJs = fs.readFileSync(path.join(rendererDir, 'components/card-board/control-board.mjs'), 'utf8');
 const serviceWorkspaceJs = fs.readFileSync(path.join(rendererDir, 'features/service-workspace/index.mjs'), 'utf8')
   + fs.readFileSync(path.join(rendererDir, 'features/service-workspace/view.mjs'), 'utf8');
 const campusDataModulesJs = fs.readFileSync(path.join(rendererDir, 'features/campus-data/controller.mjs'), 'utf8')
@@ -41,7 +41,7 @@ test('login fields keep native keyboard and password-manager semantics', () => {
   assert.equal(scriptIndex('../lib/browser/auth/login-flow.js'), -1);
   assert.match(appJs, /accountFeature\?\.renderStatus\(s\)/);
   assert.match(accountJs, /import \{ evaluateLoginProgress \} from '\.\/model\.mjs'/);
-  assert.match(appJs, /window\.campusCategoryStacks\.render/u);
+  assert.match(appJs, /controlBoard\.render/u);
   assert.doesNotMatch(appJs, /function evaluateLoginProgress\(/);
   assert.doesNotMatch(appJs, /function visibleResources\(|function routeLabel\(/);
   assert.doesNotMatch(appJs, /saved\.ok[\s\S]{0,180}lgPass'\)\.value\s*=\s*''[\s\S]{0,80}show\('dash'\)/);
@@ -251,15 +251,17 @@ test('personal categories drive the card board with ID-only resource actions', (
   assert.match(categoryStacksJs, /officialCategoryProjection/u);
   assert.match(categoryStacksJs, /personalCategoryProjection/u);
   assert.match(categoryStacksJs, /cardBoardController\.create/u);
-  assert.match(categoryStacksJs, /getCardBoardLayout/u);
-  assert.match(categoryStacksJs, /commitCardBoardLayout/u);
-  const workspaceModelScript = scriptIndex('campus-workspace-model.js');
-  const cardModelScript = scriptIndex('components/card-board/card-board-model.js');
-  const cardControllerScript = scriptIndex('components/card-board/card-board-controller.js');
-  const categoryStacksScript = scriptIndex('campus-category-stacks.js');
-  assert.ok(workspaceModelScript > 0 && workspaceModelScript < cardModelScript &&
-    cardModelScript < cardControllerScript && cardControllerScript < categoryStacksScript,
-  'taxonomy and shared Card Board must load before category composition');
+  assert.match(appJs, /getCardBoardLayout/u);
+  assert.match(appJs, /commitCardBoardLayout/u);
+  assert.ok(scriptIndex('campus-workspace-model.js') > 0);
+  for (const file of ['card-board-model', 'card-board-icons', 'card-board-view', 'card-board-drag',
+    'card-board-adapter', 'card-board-motion', 'card-board-controller']) {
+    assert.equal(scriptIndex('components/card-board/' + file + '.js'), -1);
+  }
+  assert.equal(scriptIndex('campus-category-stacks.js'), -1);
+  assert.ok(appJs.includes("from './components/card-board/index.mjs'"));
+  assert.match(appJs, /rendererFeatures[.]mount\('card-board',/u);
+  assert.doesNotMatch(appJs, /window[.](?:campusCategoryStacks|cardBoardIcons|cardBoardMotion)/u);
   assert.equal(scriptIndex('group-dialog.js'), -1);
   assert.ok(appJs.includes("rendererFeatures.mount('category-dialog',"));
   assert.doesNotMatch(appJs, /window[.]categoryGroupDialog/u);

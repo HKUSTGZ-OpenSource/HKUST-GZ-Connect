@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const { attach, dropPosition } = require('../../../../renderer/components/card-board/card-board-drag');
+const { attach, dropPosition } = require('../../../../renderer/components/card-board/card-board-drag.mjs');
 
 function classList() {
   const values = new Set();
@@ -139,4 +139,23 @@ test('keyboard pickup supports movement and Escape with live announcements', () 
   assert.equal(source.handle.getAttribute('aria-pressed'), 'false');
   assert.match(messages[0], /拿起/u);
   assert.match(messages.at(-1), /取消/u);
+});
+
+test('captured drag and keyboard events cannot restart a retired drag owner', () => {
+  const board = makeBoard({ editing: true }), source = board.addCard('source'), target = board.addCard('target');
+  const actions = [];
+  const owner = attach({ container: board.container, onDrop: value => actions.push(value),
+    onKeyboardMove: value => actions.push(value), announce: value => actions.push(value) });
+  const handlers = new Map(board.listeners);
+  const event = { target: source.handle, dataTransfer: dataTransfer(), preventDefault() {} };
+  handlers.get('dragstart')(event);
+  handlers.get('dragover')({ ...event, target: target.card, clientY: 150 });
+  assert.equal(source.card.dataset.dragging, 'true');
+  assert.equal(owner.destroy(), true); assert.equal(owner.destroy(), false);
+  assert.equal(source.card.dataset.dragging, 'false');
+  assert.equal(target.card.dataset.cardDropTarget, undefined);
+  for (const callback of handlers.values()) callback({ ...event, key: ' ' });
+  assert.deepEqual(actions, []);
+  assert.equal(board.listeners.size, 0);
+  assert.equal(source.card.dataset.dragging, 'false');
 });

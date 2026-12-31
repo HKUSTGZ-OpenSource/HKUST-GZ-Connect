@@ -5,9 +5,9 @@ const path = require('node:path');
 const test = require('node:test');
 const { pathToFileURL } = require('node:url');
 const renderer = path.join(__dirname, '../../../../renderer');
-const boardModel = require('../../../../renderer/components/card-board/card-board-model');
-const boardView = require('../../../../renderer/components/card-board/card-board-view');
-const { localeStrings } = require('../../../../renderer/components/card-board/card-board-controller');
+const boardModel = require('../../../../renderer/components/card-board/card-board-model.mjs');
+const boardView = require('../../../../renderer/components/card-board/card-board-view.mjs');
+const { localeStrings } = require('../../../../renderer/components/card-board/card-board-controller.mjs');
 const { harness } = require('../browser-home-fixture.cjs');
 
 test('only simultaneous favorite requests for the same site share a promise', async () => {

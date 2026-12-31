@@ -944,9 +944,8 @@ async function main() {
       if (width >= 980) {
         const reached = await window.webContents.executeJavaScript(`(async () => {
           const pager = document.getElementById('personalCategoryPager');
-          const controller = window.campusCategoryStacks.activeController();
-          const before = JSON.stringify(controller.snapshot());
-          const expected = controller.snapshot().placements.filter(p =>
+          const before = JSON.stringify(window.api.testState().cardBoardDocument);
+          const expected = window.api.testState().cardBoardDocument.placements.filter(p =>
             p.boardId === 'browser-personal' && !p.hidden).map(p => p.placementId).sort();
           const ids = new Set();
           const count = pager.querySelectorAll('[data-card-page-index]').length;
@@ -958,7 +957,7 @@ async function main() {
           }
           pager.querySelector('[data-card-page-index="0"]').click();
           return { ids: [...ids].sort(), expected,
-            stable: before === JSON.stringify(controller.snapshot()) };
+            stable: before === JSON.stringify(window.api.testState().cardBoardDocument) };
         })()`);
         assert.equal(reached.expected.length, 6, `${label}: fixture category identity changed`);
         assert.deepEqual(reached.ids, reached.expected, `${label}: wide pagination lost a category`);

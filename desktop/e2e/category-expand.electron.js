@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
+const { exerciseAppCardBoard } = require('./support/card-board-app');
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'hkustgz-category-fixture-')));
 
 async function resizeCategories(window, width) {
@@ -35,10 +36,19 @@ async function main() {
     }
     assert.equal(await window.webContents.executeJavaScript('window.api.testState().cardBoardRequests.get'), 1,
       'the control window shares one layout read for personal and pinned cards');
+    await exerciseAppCardBoard(window);
     await window.webContents.executeJavaScript(`(async()=>{
       document.querySelector('.nav[data-page="browser"]').click(); document.getElementById('serviceTabPersonal').click();
+      window.dispatchEvent(new Event('pagehide'));
+      if (await window.api.testCardBoardSubscriptions() !== 0) throw new Error('application Card Board subscription survived retirement');
+      const { createControlBoard } = await import('./components/card-board/index.mjs');
+      window.testCardBoardModel = await import('./components/card-board/card-board-model.mjs');
+      window.testCategoryBoard = createControlBoard({ window, document, workspaceModel: window.campusWorkspaceModel,
+        layout: { get: () => window.api.getCardBoardLayout(), commit: payload => window.api.commitCardBoardLayout(payload),
+          reset: payload => window.api.resetCardBoardLayout(payload), onChanged: callback => window.api.onCardBoardLayoutChanged(callback) } });
+      window.testCategoryBoard.start();
       await new Promise(r=>setTimeout(r,100));
-      window.campusCategoryStacks.render({
+      window.testCategoryBoard.render({
         resources:[1,2,3].map(id=>({id:'fixture-'+id,name:'Example Resource '+id,url:'https://example.invalid/'+id,favorite:true})),
         groups:[{id:'fixture-one',name:'学习资料',resourceIds:['fixture-1','fixture-2']},{id:'fixture-two',name:'常用网站',resourceIds:['fixture-3']}],
         translate:key=>({'workspace.more':'查看更多','resources.favorite':'收藏','resources.unfavorite':'取消收藏'}[key]||key),
@@ -66,7 +76,7 @@ async function main() {
         // Exercise delayed compositor start without changing the production motion.
         for (const animation of dialog.getAnimations()) animation.effect.updateTiming({ delay: 300, fill: 'backwards' });
         const focus = document.activeElement;
-        window.campusCategoryStacks.activeController().render();
+        window.testCategoryBoard.activeController().render();
         return { count, connected: dialog.isConnected, open: dialog.open,
           focusRetained: document.activeElement === focus };
       })()`);
@@ -144,14 +154,14 @@ async function main() {
     assert.ok(reduced.duration<100);
     await window.webContents.executeJavaScript(`(()=>{
       const groups=Array.from({length:6},(_,i)=>({id:'many-'+i,name:'Collection '+i,resourceIds:[]}));
-      window.campusCategoryStacks.render({resources:[],groups,translate:key=>key,escapeHtml:String});
-      const controller=window.campusCategoryStacks.activeController();
+      window.testCategoryBoard.render({resources:[],groups,translate:key=>key,escapeHtml:String});
+      const controller=window.testCategoryBoard.activeController();
       controller.setDocument({schemaVersion:1,revision:0,placements:[],decks:[]});
       window.savedCategoryLayout=JSON.stringify(controller.snapshot());
     })()`);
     await resizeCategories(window, 1200);
     await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
-    assert.equal(await window.webContents.executeJavaScript(`window.campusCategoryStacks.focusCard('user-collection','many-5')`),true);
+    assert.equal(await window.webContents.executeJavaScript(`window.testCategoryBoard.focusCard('user-collection','many-5')`),true);
     assert.equal(await window.webContents.executeJavaScript(`
       document.querySelector('#campusResources .cb-card.is-front[data-card-ref-id="many-5"]') !== null
     `), true, 'focus must reveal the requested later-page category, not just report success');
@@ -165,22 +175,22 @@ async function main() {
     assert.equal(widePager.count,3,'six wide cards form three two-card pages');
     assert.equal(widePager.focus,'0','paging retains keyboard focus');
     assert.ok(widePager.animations.includes(240),'wide pagination uses service-style motion too');
-    await window.webContents.executeJavaScript(`window.campusCategoryStacks.focusCard('user-collection','many-5')`);
+    await window.webContents.executeJavaScript(`window.testCategoryBoard.focusCard('user-collection','many-5')`);
     for(const width of [1200,440,1200]) {
       await resizeCategories(window, width);
       const selection=await window.webContents.executeJavaScript(`(()=>{
         const host=document.querySelector('#campusResources .cb-board-host');
         return {ids:[...host.querySelectorAll('.cb-card.is-front')].map(card=>card.dataset.cardRefId),
-          stable:window.savedCategoryLayout===JSON.stringify(window.campusCategoryStacks.activeController().snapshot())};
+          stable:window.savedCategoryLayout===JSON.stringify(window.testCategoryBoard.activeController().snapshot())};
       })()`);
       assert.ok(selection.ids.includes('many-5'),'selected category stays visible across paging and resize');
       assert.equal(selection.stable,true,'responsive projection must not mutate persisted layout');
     }
     await window.webContents.executeJavaScript(`(()=>{
-      const controller=window.campusCategoryStacks.activeController();
+      const controller=window.testCategoryBoard.activeController();
       const before=controller.snapshot();
       const ids=['many-0','many-1'].map(id=>before.placements.find(p=>p.card.id===id).placementId);
-      const manual=window.cardBoardModel.applyDraftOperation(before,{type:'create-deck',boardId:'browser-personal',placementIds:ids,index:0});
+      const manual=window.testCardBoardModel.applyDraftOperation(before,{type:'create-deck',boardId:'browser-personal',placementIds:ids,index:0});
       window.manualDeckId=manual.decks.find(deck=>deck.deckId.startsWith('deck_')).deckId;
       controller.setDocument(manual);controller.focusCard('user-collection','many-1');
       window.savedCategoryLayout=JSON.stringify(controller.snapshot());
@@ -190,13 +200,13 @@ async function main() {
       const manual=await window.webContents.executeJavaScript(`(()=>{
         const slot=[...document.querySelectorAll('#campusResources .cb-deck')].find(el=>el.dataset.cardDeckId===window.manualDeckId);
         return {count:slot?.querySelectorAll('.cb-card').length,
-          stable:window.savedCategoryLayout===JSON.stringify(window.campusCategoryStacks.activeController().snapshot())};
+          stable:window.savedCategoryLayout===JSON.stringify(window.testCategoryBoard.activeController().snapshot())};
       })()`);
       assert.equal(manual.count,2,'a user-created deck is never automatically unstacked');
       assert.equal(manual.stable,true);
     }
     assert.deepEqual(await window.webContents.executeJavaScript(`(()=>{
-      const controller=window.campusCategoryStacks.activeController();
+      const controller=window.testCategoryBoard.activeController();
       controller.setData({categories:[{kind:'user-collection',id:'many-1',name:'Detail retirement',
         items:[{id:'retirement-site',name:'Synthetic site',url:'https://example.invalid/retire',favorite:true}]}]});
       controller.focusCard('user-collection','many-1');
@@ -211,7 +221,37 @@ async function main() {
       return { wasOpen, layoutRetired, retired: !replacement.isConnected && !replacement.open,
         focused: controller.focusCard('user-collection','many-1') };
     })()`),{wasOpen:true,layoutRetired:true,retired:true,focused:false},'context changes retire detail actions and cannot report focus success');
-    process.stdout.write('personal category: PASS (small-list expansion, all rows, Escape, narrow/wide, deck and pager shared motion, reduced motion)\n');
+    const retirement = await window.webContents.executeJavaScript(`(async () => {
+      const controller = window.testCategoryBoard.activeController();
+      controller.setData({ categories: [{ kind: 'user-collection', id: 'retire', name: 'Retired category',
+        items: [{ id: 'retire-site', name: 'Retired site', favorite: true }] }] });
+      controller.focusCard('user-collection', 'retire');
+      const button = document.querySelector('#campusResources [data-card-action="expand"]');
+      button.click();
+      const overlay = document.querySelector('.cb-service-overlay');
+      const owned = overlay.getAnimations();
+      const foreign = document.getElementById('campusResources').animate(
+        [{ opacity: .9 }, { opacity: 1 }], { duration: 60000 });
+      const wasOpen = overlay.open;
+      window.testCategoryBoard.dispose(); window.testCategoryBoard.dispose();
+      button.click();
+      const subscriptions = await window.api.testEmitCardBoardLayout();
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const result = { wasOpen, owned: owned.length,
+        ownedCancelled: owned.every(animation => animation.playState === 'idle'),
+        foreignRunning: foreign.playState === 'running', subscriptions,
+        empty: ['campusResources', 'connectCardBoardHost'].every(id => !document.getElementById(id).innerHTML),
+        dialogRetired: !overlay.isConnected && !overlay.open };
+      foreign.cancel();
+      return result;
+    })()`);
+    assert.equal(retirement.wasOpen, true);
+    assert.ok(retirement.owned > 0);
+    assert.equal(retirement.ownedCancelled, true);
+    assert.equal(retirement.foreignRunning, true);
+    assert.equal(retirement.subscriptions, 0);
+    assert.equal(retirement.empty, true); assert.equal(retirement.dialogRetired, true);
+    process.stdout.write('personal category: PASS (actual app, isolated component, small-list expansion, all rows, Escape, narrow/wide, deck and pager shared motion, reduced motion, owned-effect retirement)\n');
   } finally { if(window.webContents.debugger.isAttached())window.webContents.debugger.detach();window.destroy(); }
 }
 main().then(()=>app.quit(),error=>{process.stderr.write(`${error.stack}\n`);app.exit(1);});

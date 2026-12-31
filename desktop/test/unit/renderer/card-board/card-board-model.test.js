@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const boardModel = require('../../../../renderer/components/card-board/card-board-model');
+const boardModel = require('../../../../renderer/components/card-board/card-board-model.mjs');
 
 function card(kind, id) {
   return Object.freeze({ kind, id });

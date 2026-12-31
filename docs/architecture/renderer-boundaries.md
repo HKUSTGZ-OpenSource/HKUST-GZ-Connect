@@ -51,6 +51,16 @@ Existing required GitHub status names are preserved; local runs do not manufactu
 
 ## Contributor workflow
 
+Native owners use exactly one of two canonical locations:
+`renderer/features/<matching-id>/index.mjs` for a feature, or
+`renderer/components/<matching-id>/index.mjs` for a shared component. Both shapes
+retain the same exact registry keys, unique owner IDs, explicit dependency edges,
+public exports, private-import checks, HTML-entry restrictions and cycle checks.
+Arbitrary component paths and roots whose final segment differs from the owner ID
+are rejected. Card Board is shared by the application and browser home; only its
+real control-window adapter has a lifecycle factory in the feature host. Its pure
+model, icon and view modules remain private implementation modules.
+
 Add a native feature only with one registered owner/public entrypoint and explicit dependency edges.
 Use injected bounded APIs rather than reintroducing globals. Update public-export expectations only
 as an intentional reviewed contract change. Run the architecture command plus

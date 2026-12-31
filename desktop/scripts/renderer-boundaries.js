@@ -31,7 +31,7 @@ function validateRegistry(value) {
   for (const feature of value.features) {
     if (!exactKeys(feature, ['id', 'root', 'entrypoint', 'exports', 'allowedDependencies']) ||
         typeof feature.id !== 'string' || !/^[a-z][a-z0-9-]{0,63}$/u.test(feature.id) || ids.has(feature.id) ||
-        feature.root !== `renderer/features/${feature.id}` || feature.entrypoint !== `${feature.root}/index.mjs` ||
+        !([`renderer/features/${feature.id}`, `renderer/components/${feature.id}`].includes(feature.root)) || feature.entrypoint !== `${feature.root}/index.mjs` ||
         !strings(feature.exports) || !feature.exports.length ||
         feature.exports.some(name => !/^[A-Za-z_$][\w$]*$/u.test(name)) || !strings(feature.allowedDependencies)) {
       throw new TypeError('Renderer feature ownership entry is invalid');
