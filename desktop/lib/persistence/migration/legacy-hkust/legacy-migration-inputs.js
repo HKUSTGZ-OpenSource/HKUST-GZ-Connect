@@ -8,7 +8,10 @@ const {
   LEGACY_SOURCE_MAX_BYTES,
   collectPrivateFileReceipt,
 } = require('./legacy-flat-source-receipts');
-const { readPrivateFileBounded } = require('../../../platform/storage/private-file');
+const {
+  readPrivateFileBounded,
+  verifyWindowsFileOwnerOnly,
+} = require('../../../platform/storage/private-file');
 const {
   LEGACY_SOURCE_IDS,
   legacySourceReceiptDigest,
@@ -16,7 +19,7 @@ const {
 const { createLegacyFlatSourcePaths } = require('../../paths/profile-workspace-layout');
 const { normalizeSettings } = require('../../settings/settings-store');
 const { parseCredentialField } = require('../../settings/settings-update');
-const { verifyWindowsFileOwnerOnly } = require('../../../platform/storage/windows-private-file');
+
 const { sameReceipt } = require('../../schema/profile-workspace-documents');
 
 const EMPTY_REGENERABLE_SOURCE_IDS = new Set([

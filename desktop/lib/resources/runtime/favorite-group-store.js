@@ -3,9 +3,13 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { atomicWritePrivateFile } = require('../../platform/storage/atomic-private-file');
-const { readPrivateFileBounded } = require('../../platform/storage/private-file');
-const { protectWindowsFileOwnerOnly, verifyWindowsFileOwnerOnly } = require('../../platform/storage/windows-private-file');
+const {
+  atomicWritePrivateFile,
+  readPrivateFileBounded,
+  protectWindowsFileOwnerOnly,
+  verifyWindowsFileOwnerOnly,
+} = require('../../platform/storage/private-file');
+
 const { validateResourceId } = require('../schema/resource-activity-contract');
 
 const MAX_GROUPS = 16;

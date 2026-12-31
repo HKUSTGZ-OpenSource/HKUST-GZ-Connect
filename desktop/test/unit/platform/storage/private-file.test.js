@@ -12,6 +12,17 @@ const {
 } = require('../../../../lib/platform/storage/private-file');
 const { prepareBroadCurrentUserFile } = require('./support/windows-acl-fixture');
 
+test('public storage operations preserve the canonical implementations and injection signatures', () => {
+  const storage = require('../../../../lib/platform/storage/private-file');
+  const windows = require('../../../../lib/platform/storage/windows-private-file');
+  const atomic = require('../../../../lib/platform/storage/atomic-private-file');
+  for (const name of ['protectWindowsFileOwnerOnly', 'tightenWindowsFileOwnerOnly',
+    'verifyWindowsFileOwnerOnly']) assert.equal(storage[name], windows[name], name);
+  for (const name of ['atomicWritePrivateFile', 'fsyncDirectory']) {
+    assert.equal(storage[name], atomic[name], name);
+  }
+});
+
 test('owner-only hardening changes only an opened regular file', (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'hkustgz-private-file-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));

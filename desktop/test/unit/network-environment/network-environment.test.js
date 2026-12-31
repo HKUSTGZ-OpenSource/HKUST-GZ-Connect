@@ -16,6 +16,12 @@ const { projectNetworkEnvironment, usableSourceAddress } =
 const address = (value) => ({ address: value, family: 4, internal: false });
 const windowsFallbackId = (alias) => `win:${createHash('sha256').update(alias, 'utf8').digest('hex').slice(0, 60)}`;
 
+test('public network service exports the existing egress probe without a second implementation', () => {
+  const service = require('../../../lib/network-environment/runtime/network-environment-service');
+  const egress = require('../../../lib/network-environment/egress/public-egress-probe');
+  assert.equal(service.PublicEgressProbe, egress.PublicEgressProbe);
+});
+
 test('platform commands complete asynchronously and collapse failures to unknown output', async () => {
   let callback = null;
   const run = createCommandRunner({ exec: (_command, _args, _options, done) => { callback = done; } });

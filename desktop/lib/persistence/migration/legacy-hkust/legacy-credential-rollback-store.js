@@ -3,17 +3,18 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { atomicWritePrivateFile } = require('../../../platform/storage/atomic-private-file');
+const {
+  atomicWritePrivateFile,
+  readPrivateFileBounded,
+  protectWindowsFileOwnerOnly,
+  verifyWindowsFileOwnerOnly,
+} = require('../../../platform/storage/private-file');
 const {
   retireLegacyCredentialRollbackState,
   validateLegacyCredentialRollbackBinding,
   validateLegacyCredentialRollbackState,
 } = require('./legacy-credential-rollback-state');
-const { readPrivateFileBounded } = require('../../../platform/storage/private-file');
-const {
-  protectWindowsFileOwnerOnly,
-  verifyWindowsFileOwnerOnly,
-} = require('../../../platform/storage/windows-private-file');
+
 const { exactKeys, positive, sameDocument } = require('../../schema/profile-workspace-documents');
 
 const RETIREMENT_INTENT_VERSION = 1;

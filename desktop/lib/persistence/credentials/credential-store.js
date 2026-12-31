@@ -4,8 +4,11 @@ const fs = require('fs');
 const path = require('path');
 const util = require('node:util');
 const { OneShotVpnCredentialBroker, openVpnCredential } = require('./one-shot-vpn-credential');
-const { atomicWritePrivateFile, fsyncDirectory } = require('../../platform/storage/atomic-private-file');
-const { readPrivateFileBounded } = require('../../platform/storage/private-file');
+const {
+  atomicWritePrivateFile,
+  fsyncDirectory,
+  readPrivateFileBounded,
+} = require('../../platform/storage/private-file');
 
 const MAX_ENCRYPTED_PASSWORD_BYTES = 64 * 1024;
 

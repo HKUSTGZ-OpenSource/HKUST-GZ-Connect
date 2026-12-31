@@ -279,6 +279,33 @@ test('Main resolves exactly twenty direct edges with no private or undeclared en
   assert.deepEqual(moduleImportViolations(source, imports), { errors: [], violations: [] });
 });
 
+test('Platform consumers use public owners while storage and egress leaves remain private', () => {
+  const root = path.resolve(__dirname, '../../..');
+  const desktop = path.join(root, 'desktop');
+  const source = fs.readFileSync(path.join(root, 'docs/architecture/module-map.yml'), 'utf8');
+  const files = filesInScope(collectJavaScriptFiles(desktop), desktop, JAVASCRIPT_SCOPE.PRODUCTION);
+  const graph = buildDependencyGraph(files);
+  const imports = [...graph].flatMap(([from, targets]) => targets.map(to =>
+    [from, to].map(file => path.relative(root, file).split(path.sep).join('/'))));
+  const leaves = [
+    'desktop/lib/platform/storage/windows-private-file.js',
+    'desktop/lib/platform/storage/atomic-private-file.js',
+    'desktop/lib/network-environment/egress/public-egress-probe.js',
+  ];
+  const violations = moduleImportViolations(source, imports).violations;
+  assert.deepEqual(violations.filter(edge => leaves.some(file => edge.includes(` -> ${file} [`))), []);
+  const consumer = 'desktop/lib/connection/engine/engine-supervisor.js';
+  for (const leaf of leaves) {
+    const checked = moduleImportViolations(source, [[consumer, leaf]]);
+    assert.deepEqual(checked.errors, []);
+    assert.deepEqual(checked.violations, [`${consumer} -> ${leaf} [private-entrypoint]`]);
+  }
+  for (const entry of ['desktop/lib/platform/storage/private-file.js',
+    'desktop/lib/network-environment/runtime/network-environment-service.js']) {
+    assert.deepEqual(moduleImportViolations(source, [[consumer, entry]]), { errors: [], violations: [] });
+  }
+});
+
 test('reviewed Main service entrypoints do not make implementation siblings or undeclared directions public', () => {
   const root = path.resolve(__dirname, '../../..');
   const source = fs.readFileSync(path.join(root, 'docs/architecture/module-map.yml'), 'utf8');
@@ -349,7 +376,7 @@ test('the actual shared i18n file is public for its three existing consumers, no
   assert.equal(moduleImportViolations(JSON.stringify(map), imports).violations.length, 3,
     'removing the declaration must reveal all old edges rather than silently exempting them');
   const debt = JSON.parse(fs.readFileSync(path.join(root, 'desktop/scripts/module-edge-debt.json'), 'utf8'));
-  assert.equal(debt.exceptions.length, 87);
+  assert.equal(debt.exceptions.length, 61);
   assert.equal(debt.exceptions.includes('desktop/lib/browser/session/campus-browser.js -> desktop/lib/routing/rules/routing-rule-store.js [private-entrypoint]'), false);
   assert.ok(debt.exceptions.every(edge => !edge.includes('platform/i18n/i18n.js')));
 });

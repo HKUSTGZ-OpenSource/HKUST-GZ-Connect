@@ -3,7 +3,11 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { collectPrivateFileReceipt } = require('../migration/legacy-hkust/legacy-flat-source-receipts');
-const { readPrivateFileBounded } = require('../../platform/storage/private-file');
+const {
+  readPrivateFileBounded,
+  protectWindowsFileOwnerOnly,
+  verifyWindowsFileOwnerOnly,
+} = require('../../platform/storage/private-file');
 const {
   createProfileAccountBootstrapLayout,
   createProfileAccountWorkspaceLayout,
@@ -22,10 +26,6 @@ const {
   validateSchoolProfileDocument,
   validateWorkspaceScopeDocument,
 } = require('../../profiles/schema/school-profile-schema');
-const {
-  protectWindowsFileOwnerOnly,
-  verifyWindowsFileOwnerOnly,
-} = require('../../platform/storage/windows-private-file');
 
 const MAX_RUNTIME_DOCUMENT_BYTES = 512 * 1024;
 const MAX_RUNTIME_CREDENTIAL_BYTES = 64 * 1024;

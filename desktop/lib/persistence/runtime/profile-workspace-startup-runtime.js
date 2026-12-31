@@ -25,7 +25,7 @@ const {
   protectWindowsFileOwnerOnly,
   tightenWindowsFileOwnerOnly,
   verifyWindowsFileOwnerOnly,
-} = require('../../platform/storage/windows-private-file');
+} = require('../../platform/storage/private-file');
 
 function deepFreeze(value) {
   if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;

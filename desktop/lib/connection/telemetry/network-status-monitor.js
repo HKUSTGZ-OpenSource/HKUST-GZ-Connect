@@ -2,8 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { NetworkEnvironmentService } = require('../../network-environment/runtime/network-environment-service');
-const { PublicEgressProbe } = require('../../network-environment/egress/public-egress-probe');
+const { NetworkEnvironmentService, PublicEgressProbe } = require('../../network-environment/runtime/network-environment-service');
 
 const DEFAULT_NETWORK_POLL_MS = 4000;
 const MIN_NETWORK_POLL_MS = 1000;
