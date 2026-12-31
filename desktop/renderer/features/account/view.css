@@ -1,0 +1,64 @@
+.login {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  overflow-y: auto;
+  padding: 18px 36px 30px;
+  gap: 6px;
+}
+.login .logo { height: 66px; margin-bottom: 6px; }
+:where(.login) .profile-logo-fallback {
+  width: 64px;
+  height: 64px;
+  margin-bottom: 6px;
+  display: grid;
+  place-items: center;
+  border-radius: 18px;
+  color: #fff;
+  background: var(--navy);
+  box-shadow: var(--shadow);
+  font-size: 25px;
+  font-weight: 800;
+}
+:where(.login) .brand-title { font-size: 23px; font-weight: 700; color: var(--navy); text-align: center; }
+:where(.login) .brand-title .paren { color: var(--color-gold-text); }
+:where(.login) .brand-sub { font-size: 12px; color: var(--muted); margin-bottom: 12px; text-align: center; overflow-wrap: anywhere; }
+:where(.login) .lg-form {
+  width: min(100%, 440px);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 20px 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-feature-card);
+  background: var(--card);
+  box-shadow: var(--shadow-lg);
+}
+:where(.login) .lg-form .lbl { color: var(--navy); font-size: 12.5px; }
+:where(.login) .lg-form .primary { margin-top: 12px; }
+:where(.login) .lg-form .err { overflow-wrap: anywhere; }
+:where(.login) .lg-form #lgBtn:disabled + .err { color: var(--muted); }
+:where(.login) .lg-form .err:empty { display: none; }
+:where(.login) .login-help { margin-top: 5px; color: var(--muted); font-size: 12px; line-height: 1.45; text-align: center; }
+
+@media (max-width: 459px) {
+  .login { padding-left: 20px; padding-right: 20px; }
+  :where(.login) .lg-form { padding-inline: 16px; }
+}
+
+@media (max-height: 660px) {
+  .login { padding-block: 10px 14px; gap: 3px; }
+  .login .logo, .login .profile-logo-fallback { height: 45px; margin-bottom: 2px; }
+  .login .profile-logo-fallback { width: 45px; font-size: 20px; }
+  .login .brand-title { font-size: 21px; }
+  .login .brand-sub { margin-bottom: 8px; }
+  :where(.login) .lg-form { padding-block: 14px; gap: 5px; }
+  :where(.login) .lg-form .primary { margin-top: 8px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :where(.login) .lg-form { animation: surface-arrive var(--motion-standard) var(--ease-standard); }
+}

@@ -5,9 +5,7 @@ const path = require('node:path');
 const { checkRendererBoundaries } = require('./renderer-boundaries');
 const { moduleEdgeDebtErrors, moduleImportViolations } = require('./module-map-coverage');
 const { analyzeJavaScriptModules } = require('./javascript-module-analysis');
-const RENDERER_SHARED_SOURCES = Object.freeze([
-  'lib/browser/auth/login-flow.js',
-]);
+const RENDERER_SHARED_SOURCES = Object.freeze([]);
 
 // These are growth caps, not target sizes. They make the current debt explicit
 // and prevent another feature from enlarging either God Module while the code

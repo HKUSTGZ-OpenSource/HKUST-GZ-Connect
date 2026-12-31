@@ -20,6 +20,7 @@ const connectionOverviewJs = fs.readFileSync(
 const updateNoticesJs = fs.readFileSync(
   path.join(rendererDir, 'features/update-notices/index.mjs'), 'utf8',
 );
+const accountJs = fs.readFileSync(path.join(rendererDir, 'features/account/index.mjs'), 'utf8');
 const categoryStacksJs = fs.readFileSync(path.join(rendererDir, 'campus-category-stacks.js'), 'utf8');
 const serviceWorkspaceJs = fs.readFileSync(path.join(rendererDir, 'campus-service-workspace.js'), 'utf8');
 const campusDataModulesJs = fs.readFileSync(path.join(rendererDir, 'features/campus-data/controller.mjs'), 'utf8')
@@ -35,9 +36,9 @@ test('login fields keep native keyboard and password-manager semantics', () => {
   assert.match(html, /id="lgPass"[^>]*autocomplete="current-password"/);
   assert.doesNotMatch(html, /id="lgPass"[^>]*(?:disabled|readonly)/);
   assert.match(css, /\.inp\s*\{[^}]*-webkit-user-select:\s*text/);
-  assert.ok(scriptIndex('../lib/browser/auth/login-flow.js') > 0);
-  assert.match(appJs, /updateLoginProgress\(s\)/);
-  assert.match(appJs, /const \{ evaluateLoginProgress \} = window\.loginFlow/);
+  assert.equal(scriptIndex('../lib/browser/auth/login-flow.js'), -1);
+  assert.match(appJs, /accountFeature\?\.renderStatus\(s\)/);
+  assert.match(accountJs, /import \{ evaluateLoginProgress \} from '\.\/model\.mjs'/);
   assert.match(appJs, /window\.campusCategoryStacks\.render/u);
   assert.doesNotMatch(appJs, /function evaluateLoginProgress\(/);
   assert.doesNotMatch(appJs, /function visibleResources\(|function routeLabel\(/);
@@ -67,7 +68,7 @@ test('login owns a modular bilingual School selector with an explicit unreviewed
   assert.match(appJs, /rendererFeatures\.mount\('school-selector',/u);
   assert.doesNotMatch(appJs, /window\.schoolProfileSelector/u);
   assert.match(css, /@media\s*\(max-width:\s*459px\)/u);
-  assert.match(appJs, /expectedProfileId: expectedProfileId|expectedProfileId \}/u);
+  assert.match(accountJs, /expectedProfileId: expectedProfileId|expectedProfileId \}/u);
   assert.doesNotMatch(appJs, /getElementById\(['"]schoolProfileSelect|addEventListener\(['"](?:change|click)['"][^\n]*(?:probe|confirm)CustomGateway/u,
     'School onboarding interaction belongs to its owner; bootstrap only injects capabilities');
 });
@@ -119,16 +120,16 @@ test('connection detail rendering belongs to the existing owner while App retain
     'connection detail DOM is projected by the existing feature');
   assert.match(appJs, /if \(typeof s\.locale === 'string'\) applyLocale\(s\.locale\)/u,
     'effective locale remains app-level orchestration');
-  assert.match(appJs, /\$\('power'\)\.addEventListener\('click'/u,
-    'the connection command remains in App');
+  assert.match(accountJs, /listen\(\$\('power'\), 'click'/u,
+    'the connection command belongs to the account owner');
   assert.match(connectionOverviewJs, /power\.classList\.toggle\('on', state\.connected\)/u,
     'the control card status is projected by the connection owner');
   assert.match(appJs, /rendererFeatures\.mount\('notifications'/u,
     'notification content and drawer use one registered owner');
   assert.match(appJs, /notificationsFeature\.renderStatus\(s\)/u);
   assert.doesNotMatch(appJs, /window\.(?:notificationView|notificationDrawer)/u);
-  assert.match(appJs, /updateLoginProgress\(s\)/u,
-    'login progression remains in App');
+  assert.match(appJs, /accountFeature\?\.renderStatus\(s\)/u,
+    'App routes status to the account owner');
   assert.match(appJs, /document\.querySelectorAll\('\.nav'\)\.forEach/u,
     'navigation remains in App');
 });

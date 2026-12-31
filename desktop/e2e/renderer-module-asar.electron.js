@@ -27,10 +27,6 @@ async function run() {
   for (const directory of ['renderer', 'assets']) {
     fs.cpSync(path.join(desktop, directory), path.join(staging, directory), { recursive: true });
   }
-  for (const file of ['lib/browser/auth/login-flow.js']) {
-    fs.mkdirSync(path.dirname(path.join(staging, file)), { recursive: true });
-    fs.copyFileSync(path.join(desktop, file), path.join(staging, file));
-  }
   const archive = path.join(root, 'app.asar');
   await asar.createPackage(staging, archive);
   assert.equal(asar.listPackage(archive).some(entry =>
@@ -47,6 +43,8 @@ async function run() {
     entry.replaceAll('\\', '/') === '/renderer/routing-manager.js'), false);
   assert.equal(asar.listPackage(archive).some(entry =>
     entry.replaceAll('\\', '/') === '/renderer/school-profile-selector.js'), false);
+  assert.equal(asar.listPackage(archive).some(entry =>
+    entry.replaceAll('\\', '/') === '/lib/browser/auth/login-flow.js'), false);
   await app.whenReady();
   for (const locale of ['zh','en']) {
   process.env.HKUSTGZ_E2E_LOCALE = locale;
@@ -98,6 +96,7 @@ async function run() {
       legacyCertificate: Object.hasOwn(window, 'certificateManager'),
       legacyRouting: Object.hasOwn(window, 'routingManager'),
       legacySchool: Object.hasOwn(window, 'schoolProfileSelector') || Object.hasOwn(window, 'schoolProfileSelectorFeature'),
+      legacyLogin: Object.hasOwn(window, 'loginFlow'),
       authOpen, inputCleared, authClosed, responseCount:submitted.responseCount,
       initialAuthOpen, initialAuthDescription, initialIntegrationRows,
       favoriteChooser: chooser.open,
@@ -109,7 +108,7 @@ async function run() {
     legacyUsability: false, usabilityActive: true,
     legacyProxyAuth: false,
     legacyAddWebsite: false,
-    legacyCertificate: false, legacyRouting: false, legacySchool: false,
+    legacyCertificate: false, legacyRouting: false, legacySchool: false, legacyLogin: false,
     authOpen:true, inputCleared:true, authClosed:true, responseCount:1,
     initialAuthOpen:true, initialIntegrationRows:2, initialAuthDescription:locale === 'zh'
       ? '网关要求一次性验证码。请输入当前验证响应。'
@@ -211,6 +210,7 @@ async function run() {
       schoolOptions: document.getElementById('schoolProfileSelect').options.length,
       schoolGateway: document.getElementById('customGatewayOrigin').value,
       schoolLoginDisabled: ['lgUser', 'lgPass', 'lgBtn'].every(id => document.getElementById(id).disabled),
+      accountDraft: document.getElementById('lgUser').value + document.getElementById('lgPass').value,
       certificateOpen: document.getElementById('certificatePinsDialog').open,
       certificateMetadata: document.getElementById('certificatePinList').innerHTML,
       favoriteOpen: document.getElementById('officialFavoriteDialog').open,
@@ -227,7 +227,7 @@ async function run() {
     addWebsiteOpen:false, addWebsiteDraft:'',
     certificateOpen:false, certificateMetadata:'',
     routingOpen:false, routingDraft:'', routingMarkup:'', routingListeners:0,
-    schoolOptions:0, schoolGateway:'', schoolLoginDisabled:true,
+    schoolOptions:0, schoolGateway:'', schoolLoginDisabled:true, accountDraft:'',
     authEmpty:true, authDisabled:true, authListeners:0, legacyAuth:false,
     integrationOpen:false,integrationRows:0,integrationPreview:'' },
     'the registered owners retire their DOM and dialog on pagehide');

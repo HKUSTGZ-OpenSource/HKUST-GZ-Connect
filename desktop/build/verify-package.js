@@ -488,7 +488,9 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
     '/lib/browser/credentials/campus-credential-vault.js',
     '/lib/app/desktop-runtime-composition.js',
     '/lib/platform/i18n/i18n.js',
-    '/lib/browser/auth/login-flow.js',
+    '/renderer/features/account/index.mjs',
+    '/renderer/features/account/model.mjs',
+    '/renderer/features/account/view.css',
     '/lib/connection/engine/engine-control-client.js',
     '/lib/connection/engine/engine-auth-control-client.js',
     '/lib/connection/engine/engine-connection-runtime.js',
@@ -594,6 +596,9 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
   if (entries.has('/renderer/add-website-dialog.js')) {
     throw new Error('retired add website dialog global entered the package');
   }
+  if (entries.has('/lib/browser/auth/login-flow.js')) {
+    throw new Error('retired login flow global entered the package');
+  }
   if (entries.has('/renderer/school-profile-selector.js')) {
     throw new Error('retired school selector globals entered the package');
   }
@@ -655,13 +660,6 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
       throw new Error(`packaged ${name} exposes a retired external-tool control`);
     }
   }
-  for (const [helper, source] of [
-    ['login-flow', '../lib/browser/auth/login-flow.js'],
-  ]) {
-    if (!packagedIndex.includes(source)) {
-      throw new Error(`renderer does not load its shared helper: ${helper}`);
-    }
-  }
   for (const feature of [
     'campus-category-stacks', 'campus-service-workspace',
   ]) {
@@ -676,7 +674,7 @@ function verifyPackage({ resourcesArgument, platform = process.platform, archite
       throw new Error(`renderer duplicates its shared helper: ${helper}`);
     }
   }
-  if (!packagedRenderer.includes('window.loginFlow') ||
+  if (!packagedRenderer.includes("rendererFeatures.mount('account',") ||
       !packagedRenderer.includes('window.campusCategoryStacks') ||
       !packagedCategoryStacks.includes('personalCategoryProjection') ||
       !packagedServiceWorkspace.includes('campusSearchPresenter')) {
