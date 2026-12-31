@@ -306,6 +306,28 @@ test('Platform consumers use public owners while storage and egress leaves remai
   }
 });
 
+test('Routing consumers use public policy while PAC and store implementation files remain private', () => {
+  const root = path.resolve(__dirname, '../../..'), desktop = path.join(root, 'desktop');
+  const source = fs.readFileSync(path.join(root, 'docs/architecture/module-map.yml'), 'utf8');
+  const graph = buildDependencyGraph(filesInScope(collectJavaScriptFiles(desktop), desktop, JAVASCRIPT_SCOPE.PRODUCTION));
+  const imports = [...graph].flatMap(([from, targets]) => targets.map(to =>
+    [from, to].map(file => path.relative(root, file).split(path.sep).join('/'))));
+  const leaves = ['desktop/lib/routing/policy/host-safety.js',
+    'desktop/lib/routing/rules/routing-rule-store.js', 'desktop/lib/routing/pac/pac.js'];
+  const violations = moduleImportViolations(source, imports).violations;
+  assert.deepEqual(violations.filter(edge => leaves.some(file => edge.includes(` -> ${file} [`))), []);
+  const consumer = 'desktop/lib/persistence/settings/settings-store.js';
+  for (const leaf of leaves) {
+    assert.deepEqual(moduleImportViolations(source, [[consumer, leaf]]), {
+      errors: [], violations: [`${consumer} -> ${leaf} [private-entrypoint]`],
+    });
+  }
+  for (const entry of ['desktop/lib/routing/policy/campus-route.js',
+    'desktop/lib/routing/policy/domain-route-policy.js']) {
+    assert.deepEqual(moduleImportViolations(source, [[consumer, entry]]), { errors: [], violations: [] });
+  }
+});
+
 test('shared schema owners expose data contracts without granting runtime access', () => {
   const root = path.resolve(__dirname, '../../..'), desktop = path.join(root, 'desktop');
   const source = fs.readFileSync(path.join(root, 'docs/architecture/module-map.yml'), 'utf8');
@@ -440,7 +462,7 @@ test('the actual shared i18n file is public for its three existing consumers, no
   assert.equal(moduleImportViolations(JSON.stringify(map), imports).violations.length, 3,
     'removing the declaration must reveal all old edges rather than silently exempting them');
   const debt = JSON.parse(fs.readFileSync(path.join(root, 'desktop/scripts/module-edge-debt.json'), 'utf8'));
-  assert.equal(debt.exceptions.length, 40);
+  assert.equal(debt.exceptions.length, 31);
   assert.equal(debt.exceptions.includes('desktop/lib/browser/session/campus-browser.js -> desktop/lib/routing/rules/routing-rule-store.js [private-entrypoint]'), false);
   assert.ok(debt.exceptions.every(edge => !edge.includes('platform/i18n/i18n.js')));
 });

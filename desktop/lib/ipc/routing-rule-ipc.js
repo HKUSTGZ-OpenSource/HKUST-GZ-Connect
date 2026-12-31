@@ -1,7 +1,7 @@
 'use strict';
 
 const { allowedKeys, boundedString } = require('./ipc-guard');
-const { normalizeRoutingTarget } = require('../routing/rules/routing-rule-store');
+const { normalizeRoutingTarget } = require('../routing/policy/domain-route-policy');
 
 const SAFE_SOURCES = new Set([
   'safety', 'user-exact', 'user-subdomain', 'custom-resource', 'builtin',

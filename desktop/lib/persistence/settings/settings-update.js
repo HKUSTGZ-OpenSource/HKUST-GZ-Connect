@@ -2,7 +2,7 @@
 
 const net = require('node:net');
 const { isValidPort, normalizeSettings, parseBrowserNewTabUrl } = require('./settings-store');
-const { normalizeRouteDomains } = require('../../routing/pac/pac');
+const { normalizeRouteDomains } = require('../../routing/policy/campus-route');
 
 // The engine reads the account on one stdin line and the password on the next.
 // A control character in either value would reframe that exchange, so it is

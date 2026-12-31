@@ -4,10 +4,9 @@ const {
   NEUTRAL_CAMPUS_PARTITION,
   ROUTE_CAMPUS,
   ROUTE_DIRECT,
+  isUnsafeBrowserTargetUrl,
 } = require('../../routing/policy/campus-route');
-const { buildDomainRoutePac, resolveDomainRouteForUrl } = require('../../routing/policy/domain-route-policy');
-const { isUnsafeBrowserTargetUrl } = require('../../routing/policy/host-safety');
-const { normalizeRuleHost } = require('../../routing/rules/routing-rule-store');
+const { buildDomainRoutePac, normalizeRuleHost, resolveDomainRouteForUrl } = require('../../routing/policy/domain-route-policy');
 const {
   CAMPUS_OFFSET_MS,
   DAY_MS,
