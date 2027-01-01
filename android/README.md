@@ -1,8 +1,8 @@
 # HKUST(GZ) Connect for Android
 
-- Status: Published Android preview (v2.2.0)
+- Status: Android preview; 2.2.2 candidate source
 - Owner: Android and Security/Release maintainers
-- Last verified: 2026-12-28 (source, build and public release receipt)
+- Last verified: 2027-01-01 (2.2.2 source; publication remains separate)
 - Applies to: Android 10+ on arm64-v8a and x86_64, reviewed HKUST(GZ) profile
 
 [使用指南](#使用指南) · [User guide](#user-guide) · [Build and verification](#build-and-verification)
@@ -10,8 +10,8 @@
 ## 使用指南
 
 这是非官方 Android 预览版。模拟器测试不能证明真实校园登录、设备续航或网络切换表现。
-签名 APK 已随 [v2.2.0](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/releases/tag/v2.2.0)
-发布；文件身份与验证范围见[发布记录](../docs/engineering/2.2.0-publication-receipt.md)。
+签名 APK 通过[正式发布页](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/releases/latest)
+提供。当前源码正在准备 2.2.2，变化见[候选版本说明](../RELEASE_NOTES_2.2.2.md)。
 请安装正式发布页的签名 APK，请勿安装 Actions 的未签名产物或模拟器测试包。
 
 1. 核对发布说明中的文件名、SHA-256 和[签名证书指纹](release-cert.sha256)，再打开 APK。
@@ -23,6 +23,8 @@
    首页右上角的“指南”还提供通知设置。
 5. 点击“断开连接”或使用通知里的断开按钮。切换网络后请手动重连。断开不会退出网页登录，
    也不会自动恢复先前的 VPN。需要时请重新启动原 VPN。
+6. 在「指南 → 版本与更新」手动检查更新或关闭自动提醒。跳过某个版本后仍可手动查看；
+   发现后续新版本时会继续提醒。应用只会在你选择后打开发布页，下载与安装由你完成。
 
 点**指南**可查看中英双语接入说明。点**复制全文**可把完整指南放到剪贴板，或点**保存 .md**
 通过 Android 文档选择器保存 `network-integration.md`。也可直接用 ZIP 工具打开 APK，
@@ -41,9 +43,9 @@
 
 This unofficial preview does not establish successful campus authentication, physical-device battery
 life or reliable roaming. Use only the signed Android APK identified in the project's
-[v2.2.0 release](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/releases/tag/v2.2.0).
-The [publication receipt](../docs/engineering/2.2.0-publication-receipt.md) records the package
-identity and verification scope. The unsigned build artifact and emulator packages are not for
+[release page](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/releases/latest).
+This source is preparing 2.2.2; see the [candidate notes](../RELEASE_NOTES_2.2.2.md).
+The unsigned build artifact and emulator packages are not for
 installation on a phone.
 
 1. Check the release filename, SHA-256 and [signing certificate fingerprint](release-cert.sha256).
@@ -57,6 +59,9 @@ installation on a phone.
    The **Guide** button at the top right also offers notification opt-in.
 5. Disconnect in the app or notification. Reconnect manually after a network change. Website sessions
    stay with the browser. Restart the previous VPN yourself if needed.
+6. Open **Guide → Version & updates** to check manually or disable automatic reminders. A skipped
+   version stays available to manual checks, and later versions can still be offered. Connect opens
+   the release page only when you choose it; you control downloading and installing the APK.
 
 Open **Guide** to read the bilingual instructions. Choose **Copy guide** to copy the full text or
 **Save .md** to save `network-integration.md` using the Android document picker. A standard ZIP reader

@@ -5,6 +5,23 @@ const test = require('node:test');
 const { applySettingsPatch, parseCredentialField, parsePort } = require('../../../../lib/persistence/settings/settings-update');
 const { PROXY_SECURITY_VERSION, normalizeSettings } = require('../../../../lib/persistence/settings/settings-store');
 
+test('update reminder choices survive unrelated saves without affecting the connection', () => {
+  const previous = normalizeSettings({ updateReminders: false, skippedUpdateVersion: '2.2.2' });
+  assert.equal(previous.updateReminders, false);
+  assert.equal(previous.skippedUpdateVersion, '2.2.2');
+  const changed = applySettingsPatch(previous, { language: 'en' });
+  assert.equal(changed.settings.updateReminders, false);
+  assert.equal(changed.settings.skippedUpdateVersion, '2.2.2');
+  const enabled = applySettingsPatch(changed.settings, { updateReminders: true, skippedUpdateVersion: '' });
+  assert.equal(enabled.settings.updateReminders, true);
+  assert.equal(enabled.settings.skippedUpdateVersion, '');
+  assert.equal(enabled.portChanged || enabled.proxyAuthChanged || enabled.underlayChanged, false);
+  assert.throws(() => applySettingsPatch(previous, { updateReminders: 'false' }), /布尔值/u);
+  for (const invalid of ['2.2.2\n', 'x'.repeat(129), {}, '<release>']) {
+    assert.throws(() => applySettingsPatch(previous, { skippedUpdateVersion: invalid }), /version|版本/u);
+  }
+});
+
 test('numeric-string Windows port is preserved as an integer', () => {
   const result = applySettingsPatch({ port: 1080 }, { port: '6180' });
   assert.equal(result.settings.port, 6180);

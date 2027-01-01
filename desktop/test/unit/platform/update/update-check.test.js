@@ -85,6 +85,20 @@ test('compareVersions tolerates leading v and short forms', () => {
   assert.equal(compareVersions(' 1.0.8 ', '1.0.7'), 1);
 });
 
+test('the 2026 Final display name cannot replace the actual version tag', async () => {
+  const release = { name: '2.2.0_final', tag_name: 'v2.2.2', html_url: `${RELEASES_URL_PREFIX}/tag/v2.2.2` };
+  assert.equal((await checkForUpdate('2.2.1', repositoryFetcher(release))).updateAvailable, true);
+  assert.equal((await checkForUpdate('2.2.2', repositoryFetcher(release))).updateAvailable, false);
+  assert.equal(compareVersions('2.2.0_final', '2.2.1'), null, 'a display label is not an application version');
+});
+
+test('stable installations never receive a draft or prerelease as the automatic release', async () => {
+  for (const extra of [{ draft: true }, { prerelease: true }, { tag_name: 'v2.3.0-beta.1' }]) {
+    const release = { tag_name: 'v2.3.0', html_url: `${RELEASES_URL_PREFIX}/tag/v2.3.0`, ...extra };
+    assert.equal(await checkForUpdate('2.2.1', repositoryFetcher(release)), null);
+  }
+});
+
 test('compareVersions applies SemVer prerelease ordering', () => {
   assert.equal(compareVersions('2.0.0-beta.2', '2.0.0-beta.1'), 1);
   assert.equal(compareVersions('2.0.0-beta.10', '2.0.0-beta.2'), 1);

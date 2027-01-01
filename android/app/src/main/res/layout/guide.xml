@@ -14,6 +14,9 @@
         </LinearLayout>
         <TextView style="@style/Body" android:text="@string/guide_intro"
             android:layout_marginTop="6dp" android:lineSpacingExtra="2dp" />
+        <Button style="@style/GuideAction" android:id="@+id/guide_updates"
+            android:layout_marginTop="14dp" android:text="@string/version_updates"
+            android:drawableEnd="@drawable/chevron" android:gravity="center_vertical|start" />
         <LinearLayout android:id="@+id/guide_actions" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:layout_marginTop="14dp"
             android:orientation="vertical">

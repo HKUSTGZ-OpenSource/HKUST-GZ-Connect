@@ -49,6 +49,7 @@
     <string name="tunnel_error">校园隧道未能启动或已中断，请重新连接。</string>
     <string name="engine_error">网络引擎已停止，请重新打开应用后重试。</string>
     <string name="guide_title">连接指南</string>
+    <string name="version_updates">版本与更新</string>
     <string name="guide_intro">可复制或保存完整离线指南。内容仅包括公开说明、服务名称、域名和路由分类。</string>
     <string name="guide_jump">转到英文版</string>
     <string name="guide_unavailable">无法读取指南，请重新安装已验证的应用。</string>

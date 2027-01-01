@@ -10,6 +10,7 @@ const {
   validateUserDataRoot,
 } = require('../../persistence/paths/profile-workspace-layout');
 const {
+  globalSettingsForStorage,
   validateGlobalSettingsDocument,
 } = require('../../persistence/schema/profile-workspace-documents');
 
@@ -107,7 +108,7 @@ class ActiveContextActivationStore {
         throw new Error('GlobalSettings does not match switch source authority');
       }
       exactWorkspace(workspace.value, to, to?.activeContextEpoch);
-      const nextGlobal = validateGlobalSettingsDocument({
+      const nextGlobal = globalSettingsForStorage({
         ...globalDocument,
         activeProfileKey: to.profileKey,
         activeAccountKey: to.accountKey,
@@ -167,7 +168,7 @@ class ActiveContextActivationStore {
       {
         name: 'globalSettings',
         path: this.globalSettings,
-        build: (current) => serialized(validateGlobalSettingsDocument({
+        build: (current) => serialized(globalSettingsForStorage({
           ...current,
           activeProfileKey: journal.to.profileKey,
           activeAccountKey: journal.to.accountKey,

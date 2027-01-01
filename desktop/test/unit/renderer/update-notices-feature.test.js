@@ -43,7 +43,9 @@ class Element {
 }
 
 function fixture(overrides = {}) {
-  const elements = Object.fromEntries(['updateHint', 'updateMessage', 'updateDownload', 'checkUpdateBtn']
+  const elements = Object.fromEntries(['updateHint', 'updateMessage', 'updateDownload', 'checkUpdateBtn',
+    'updateReminders', 'updatePreferenceStatus', 'updateReminder', 'updateReminderTitle', 'updateReminderError',
+    'updateReminderDownload', 'updateReminderLater', 'updateReminderSkip']
     .map(id => [id, new Element(id)]));
   const document = new Element('document');
   document.getElementById = id => elements[id] || null;
@@ -52,26 +54,99 @@ function fixture(overrides = {}) {
   elements.updateHint.hidden = true;
   elements.updateHint.scrollport = scrollport;
   elements.updateDownload.parentElement = elements.updateHint;
-  const checkCalls = [], opened = [], timers = new Map();
+  const checkCalls = [], opened = [], timers = new Map(), saved = [];
+  let settings = { updateReminders: true, skippedUpdateVersion: '' };
+  let currentTicket = null;
   const dependencies = {
     document,
     translate: (key, values = {}) => key + ':' + Object.values(values).join('|'),
     escapeHtml: value => String(value).replaceAll('<', '&lt;').replaceAll('>', '&gt;'),
     checkUpdate: async manual => { checkCalls.push(manual); return null; },
     openExternal: url => opened.push(url),
+    preferences: {
+      read: () => settings,
+      save: async patch => { saved.push(patch); return { ok: true, settings: { ...settings, ...patch } }; },
+      capture: patch => { currentTicket = { patch }; return currentTicket; },
+      isCurrent: ticket => ticket === currentTicket,
+      publish: (ticket, result) => {
+        if (ticket !== currentTicket || result?.ok !== true) return false;
+        settings = { ...settings, ...ticket.patch }; return true;
+      },
+    },
     // Retain this observation port to catch the original 3.5-second expiry.
     timers: { setTimeout(callback, delay) { timers.set(callback, delay); return callback; },
       clearTimeout: id => timers.delete(id) },
     ...overrides,
   };
   const feature = create(dependencies);
-  return { ...elements, document, scrollport, checkCalls, opened, timers, dependencies, feature,
+  return { ...elements, document, scrollport, checkCalls, opened, timers, saved, dependencies, feature,
+    settings: () => settings, setSettings: patch => { settings = { ...settings, ...patch }; },
+    retireSettings: () => { currentTicket = null; },
     feedback: () => elements.updateMessage.textContent || elements.updateHint.innerHTML };
 }
 
 const available = (version = '99.0.0') => ({
   updateAvailable: true, latestVersion: version,
   url: 'https://github.com/synthetic/project/releases/tag/v' + version,
+});
+
+test('a background update is visible outside Settings without opening a page or taking focus', () => {
+  const f = fixture();
+  f.feature.start();
+  f.feature.renderSettings(f.settings());
+  const focused = f.document.activeElement;
+  f.feature.renderResult(available());
+  assert.equal(f.updateReminder.hidden, false);
+  assert.match(f.updateReminderTitle.textContent, /99\.0\.0/u);
+  assert.deepEqual(f.opened, []);
+  assert.equal(f.document.activeElement, focused);
+  assert.equal(f.updateHint.scrolls.length, 0);
+  f.updateReminderLater.dispatch('click');
+  f.feature.renderResult(available());
+  assert.equal(f.updateReminder.hidden, true, 'status refresh does not reopen a dismissed reminder');
+  f.feature.renderResult(available('99.1.0'));
+  assert.equal(f.updateReminder.hidden, false, 'a later version can be presented');
+  f.updateReminderDownload.dispatch('click');
+  assert.deepEqual(f.opened, [available('99.1.0').url]);
+  f.feature.dispose();
+});
+
+test('skip and opt-out persist only after a successful save and leave manual discovery available', async () => {
+  const f = fixture({ checkUpdate: async () => available() });
+  f.feature.start(); f.feature.renderSettings(f.settings());
+  f.feature.renderResult(available());
+  await Promise.all(f.updateReminderSkip.dispatch('click'));
+  assert.deepEqual(f.saved, [{ skippedUpdateVersion: '99.0.0' }]);
+  assert.equal(f.updateReminder.hidden, true);
+  await f.feature.runCheck(true);
+  assert.equal(f.updateDownload.hidden, false, 'a skipped version still appears in a manual check');
+  f.updateReminders.checked = false;
+  await Promise.all(f.updateReminders.dispatch('change'));
+  assert.equal(f.settings().updateReminders, false);
+  f.feature.renderResult(available('99.1.0'));
+  assert.equal(f.updateReminder.hidden, true);
+  await f.feature.runCheck(true);
+  assert.equal(f.updateDownload.hidden, false);
+  f.feature.dispose();
+});
+
+test('failed or retired preference writes cannot claim suppression succeeded', async () => {
+  const f = fixture();
+  f.dependencies.preferences.save = async () => ({ ok: false });
+  f.feature.start(); f.feature.renderSettings(f.settings()); f.feature.renderResult(available());
+  await Promise.all(f.updateReminderSkip.dispatch('click'));
+  assert.equal(f.settings().skippedUpdateVersion, '');
+  assert.equal(f.updateReminder.hidden, false);
+  assert.match(f.updatePreferenceStatus.textContent, /saveFailed/u);
+  let finish;
+  f.dependencies.preferences.save = () => new Promise(resolve => { finish = resolve; });
+  const pending = f.updateReminderSkip.dispatch('click');
+  f.retireSettings();
+  finish({ ok: true });
+  await Promise.all(pending);
+  assert.equal(f.settings().skippedUpdateVersion, '');
+  assert.equal(f.updateReminder.hidden, false);
+  f.feature.dispose();
 });
 
 test('update feedback requires explicit translation and its status controls', () => {

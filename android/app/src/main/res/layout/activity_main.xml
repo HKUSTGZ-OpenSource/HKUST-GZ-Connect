@@ -4,15 +4,18 @@
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:paddingHorizontal="@dimen/gutter" android:paddingTop="14dp" android:paddingBottom="24dp"
         android:orientation="vertical">
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        <LinearLayout android:id="@+id/header" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="horizontal" android:gravity="center_vertical">
-            <ImageView android:layout_width="38dp" android:layout_height="38dp"
-                android:importantForAccessibility="no" android:src="@mipmap/ic_launcher" />
-            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1" android:orientation="vertical" android:layout_marginStart="@dimen/brand_gap" android:layout_marginEnd="6dp">
-                <TextView style="@style/Title" android:text="@string/app_name"
-                    android:textSize="@dimen/brand_size" android:hyphenationFrequency="none" />
-                <TextView style="@style/Body" android:text="@string/tagline" android:textSize="13sp" />
+            <LinearLayout android:id="@+id/brand" android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical">
+                <ImageView android:layout_width="38dp" android:layout_height="38dp"
+                    android:importantForAccessibility="no" android:src="@mipmap/ic_launcher" />
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:orientation="vertical" android:layout_marginStart="@dimen/brand_gap" android:layout_marginEnd="6dp">
+                    <TextView style="@style/Title" android:text="@string/app_name"
+                        android:textSize="@dimen/brand_size" android:hyphenationFrequency="none" />
+                    <TextView style="@style/Body" android:text="@string/tagline" android:textSize="13sp" />
+                </LinearLayout>
             </LinearLayout>
             <Button style="@style/GuideAction" android:id="@+id/help" android:layout_width="wrap_content"
                 android:minHeight="48dp" android:minWidth="58dp" android:text="@string/guide_link"

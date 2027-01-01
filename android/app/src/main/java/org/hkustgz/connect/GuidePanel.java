@@ -27,6 +27,11 @@ final class GuidePanel {
     private GuidePanel() {}
 
     static AlertDialog show(Activity owner, GuideDocument guide, Runnable save, Runnable notifications) {
+        return show(owner, guide, save, notifications, null, 0, null);
+    }
+
+    static AlertDialog show(Activity owner, GuideDocument guide, Runnable save, Runnable notifications,
+                            Runnable updates, int initialScroll, Runnable dismissed) {
         ScrollView panel = (ScrollView) owner.getLayoutInflater().inflate(R.layout.guide, null, false);
         AlertDialog dialog = new AlertDialog.Builder(owner, R.style.GuideTheme).setView(panel).create();
         Configuration config = owner.getResources().getConfiguration();
@@ -53,6 +58,12 @@ final class GuidePanel {
             }
         });
         panel.findViewById(R.id.guide_save).setOnClickListener(v -> save.run());
+        View version = panel.findViewById(R.id.guide_updates);
+        if (updates == null) version.setVisibility(View.GONE);
+        else version.setOnClickListener(v -> {
+            dialog.dismiss();
+            updates.run();
+        });
         if (notifications != null) {
             View enable = panel.findViewById(R.id.guide_notifications);
             enable.setVisibility(View.VISIBLE);
@@ -72,11 +83,23 @@ final class GuidePanel {
             int y = body.getTop() + body.getLayout().getLineTop(line);
             panel.scrollTo(0, y);
         });
+        if (initialScroll > 0) panel.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override public void onLayoutChange(View view, int left, int top, int right, int bottom,
+                                                  int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                if (bottom <= top) return;
+                panel.removeOnLayoutChangeListener(this);
+                if (dialog.isShowing()) panel.scrollTo(0, initialScroll);
+            }
+        });
         dialog.show();
         Window window = dialog.getWindow();
         window.setLayout(Math.round(Math.min(config.screenWidthDp - 28, 600) * dp),
                 WindowManager.LayoutParams.WRAP_CONTENT);
-        backdrop(owner, dialog, dp);
+        Runnable releaseBackdrop = backdrop(owner, dialog, dp);
+        dialog.setOnDismissListener(unused -> {
+            releaseBackdrop.run();
+            if (dismissed != null) dismissed.run();
+        });
         return dialog;
     }
 
@@ -97,7 +120,7 @@ final class GuidePanel {
     }
 
     // Only the public guide uses platform blur. Never sample a credential window.
-    private static void backdrop(Activity owner, AlertDialog dialog, float dp) {
+    private static Runnable backdrop(Activity owner, AlertDialog dialog, float dp) {
         Window window = dialog.getWindow();
         GradientDrawable surface = new GradientDrawable();
         surface.setCornerRadius(24 * dp);
@@ -105,7 +128,7 @@ final class GuidePanel {
         window.setBackgroundDrawable(surface);
         window.setDimAmount(0.43f);
         if (Build.VERSION.SDK_INT < 31 || owner.getSystemService(ActivityManager.class).isLowRamDevice()
-                || owner.getSystemService(PowerManager.class).isPowerSaveMode()) return;
+                || owner.getSystemService(PowerManager.class).isPowerSaveMode()) return () -> {};
         WindowManager manager = owner.getWindowManager();
         Consumer<Boolean> update = enabled -> {
             if (!dialog.isShowing()) return;
@@ -114,6 +137,6 @@ final class GuidePanel {
             window.setDimAmount(enabled ? 0.30f : 0.43f);
         };
         manager.addCrossWindowBlurEnabledListener(update);
-        dialog.setOnDismissListener(unused -> manager.removeCrossWindowBlurEnabledListener(update));
+        return () -> manager.removeCrossWindowBlurEnabledListener(update);
     }
 }

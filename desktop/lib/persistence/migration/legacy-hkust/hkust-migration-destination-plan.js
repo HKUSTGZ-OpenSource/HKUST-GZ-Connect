@@ -12,8 +12,8 @@ const {
 } = require('./legacy-credential-rollback-state');
 const {
   exactKeys,
+  globalSettingsForStorage,
   sameReceipt,
-  validateGlobalSettingsDocument,
   validateGlobalUpdateStateDocument,
   validateLocalResourcesDocument,
   validateProfileSettingsDocument,
@@ -202,7 +202,7 @@ function createHkustMigrationDestinationPlan(options = {}) {
   });
 
   const files = {
-    globalSettings: jsonBuffer(validateGlobalSettingsDocument({
+    globalSettings: jsonBuffer(globalSettingsForStorage({
       schemaVersion: 1,
       activeProfileKey: journal.identity.profileKey,
       activeAccountKey: journal.identity.accountKey,
@@ -215,6 +215,8 @@ function createHkustMigrationDestinationPlan(options = {}) {
       browserNewTabUrl: settings.browserNewTabUrl,
       underlaySourceAddress: settings.underlaySourceAddress,
       startAtLogin: settings.startAtLogin,
+      updateReminders: settings.updateReminders,
+      skippedUpdateVersion: settings.skippedUpdateVersion,
     })),
     globalProxyCredential: copyOrNull(payloads.proxyCredential),
     globalProxyHelperCredential: null,

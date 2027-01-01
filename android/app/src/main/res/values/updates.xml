@@ -1,0 +1,20 @@
+<resources>
+    <string name="updates_title">Version &amp; updates</string>
+    <string name="update_current">Installed version %1$s</string>
+    <string name="update_reminders">Remind me about new versions</string>
+    <string name="update_reminders_detail">Check GitHub once a day when you open Connect. You can always check manually. Downloads and installation need your confirmation.</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_checking">Checking for an Android update…</string>
+    <string name="update_hint">Check for the latest Android release.</string>
+    <string name="update_available">Version %1$s is available</string>
+    <string name="update_current_ok">You are using the latest available Android version.</string>
+    <string name="update_pending">A new release is being prepared. Its Android download is not ready yet.</string>
+    <string name="update_failed">Could not check for updates. Check your connection and try again.</string>
+    <string name="update_view">View release &amp; download</string>
+    <string name="update_skip">Skip this version</string>
+    <string name="update_skipped">This version is skipped</string>
+    <string name="update_later">Later</string>
+    <string name="update_done">Done</string>
+    <string name="update_reminder_body">An Android update is ready. View the release notes and choose whether to download it. You can turn reminders off in Guide → Version &amp; updates.</string>
+    <string name="update_browser_failed">No browser could open the release page.</string>
+</resources>

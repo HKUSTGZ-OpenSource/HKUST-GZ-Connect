@@ -8,9 +8,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.net.ConnectivityManager;
-import android.net.LinkProperties;
 import android.net.Network;
-import android.net.NetworkCapabilities;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.Handler;
@@ -90,29 +88,8 @@ public final class CampusVpnService extends VpnService {
     }
 
     private void watchUnderlay(long id) {
-        callback = new ConnectivityManager.NetworkCallback() {
-            private boolean active() { return CampusConnection.attached(CampusVpnService.this, id); }
-
-            @Override public void onAvailable(Network network) {
-                if (active() && !network.equals(underlay)) requestStop(Failure.NETWORK);
-            }
-            @Override public void onLost(Network network) {
-                if (active() && network.equals(underlay)) requestStop(Failure.NETWORK);
-            }
-            @Override public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
-                if (active() && network.equals(underlay)
-                        && (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                        || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN))) {
-                    requestStop(Failure.NETWORK);
-                }
-            }
-            @Override public void onLinkPropertiesChanged(Network network, LinkProperties links) {
-                if (active() && network.equals(underlay)) {
-                    Failure reason = Underlay.checkLinks(links);
-                    if (reason != Failure.NONE) requestStop(reason);
-                }
-            }
-        };
+        callback = new Underlay.Watch(underlay,
+                () -> CampusConnection.attached(CampusVpnService.this, id), this::requestStop);
         manager.registerDefaultNetworkCallback(callback, main);
     }
 

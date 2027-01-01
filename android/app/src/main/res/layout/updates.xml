@@ -1,0 +1,24 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:clipToPadding="true" android:fillViewport="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="20dp">
+        <TextView style="@style/Body" android:id="@+id/update_current" />
+        <Switch android:id="@+id/update_reminders" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:minHeight="56dp"
+            android:layout_marginTop="12dp" android:text="@string/update_reminders"
+            android:textSize="16sp" android:textColor="@color/ink"
+            android:switchPadding="12dp" android:saveEnabled="false" />
+        <TextView style="@style/Body" android:text="@string/update_reminders_detail"
+            android:textSize="14sp" android:lineSpacingExtra="3dp" />
+        <TextView style="@style/Body" android:id="@+id/update_status"
+            android:layout_marginTop="20dp" android:layout_marginBottom="12dp"
+            android:accessibilityLiveRegion="polite" android:lineSpacingExtra="3dp" />
+        <Button style="@style/GuideAction" android:id="@+id/update_check"
+            android:text="@string/update_check" />
+        <Button style="@style/GuideAction" android:id="@+id/update_open"
+            android:layout_marginTop="8dp" android:text="@string/update_view" android:visibility="gone" />
+        <Button style="@style/GuideAction" android:id="@+id/update_skip"
+            android:layout_marginTop="8dp" android:text="@string/update_skip" android:visibility="gone" />
+    </LinearLayout>
+</ScrollView>

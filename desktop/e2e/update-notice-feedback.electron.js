@@ -27,16 +27,28 @@ async function installFixture({ locale }) {
   });
   document.getElementById('ver').textContent = 'v2.2.0';
   const requests = [], opened = [];
+  let settings = { updateReminders: true, skippedUpdateVersion: '' }, settingsTicket = null;
   const dependencies = {
     document, translate: (key, values) => translate(key, values),
     checkUpdate: manual => new Promise((resolve, reject) => requests.push({ manual, resolve, reject, done: false })),
     openExternal: url => opened.push(url),
+    preferences: {
+      read: () => settings,
+      capture: patch => { settingsTicket = { patch }; return settingsTicket; },
+      isCurrent: ticket => ticket === settingsTicket,
+      save: async patch => ({ ok: true, settings: { ...settings, ...patch } }),
+      publish: (ticket, result) => {
+        if (ticket !== settingsTicket || result?.ok !== true) return false;
+        settings = { ...settings, ...ticket.patch }; return true;
+      },
+    },
     // Allows the regression fixture to run against the pre-fix owner too.
     escapeHtml: value => String(value).replaceAll('<', '&lt;'),
     timers: { setTimeout: (fn, delay) => setTimeout(fn, delay), clearTimeout: id => clearTimeout(id) },
   };
   let feature = create(dependencies);
   feature.start();
+  feature.renderSettings(settings);
   const content = document.querySelector('.content');
   const hint = document.getElementById('updateHint');
   const check = document.getElementById('checkUpdateBtn');
@@ -54,7 +66,7 @@ async function installFixture({ locale }) {
     setLocale,
     auto: () => { void feature.runCheck(false); },
     dispose: () => feature.dispose(),
-    remount() { feature.dispose(); feature = create(dependencies); feature.start(); },
+    remount() { feature.dispose(); feature = create(dependencies); feature.start(); feature.renderSettings(settings); },
     finish(kind, version = '99.0.0') {
       const request = requests.find(item => !item.done);
       if (!request) throw new Error('No pending fixture update check');
@@ -75,6 +87,11 @@ async function installFixture({ locale }) {
         role: hint.getAttribute('role'), live: hint.getAttribute('aria-live'),
         requestFlags: requests.map(item => item.manual), pending: requests.filter(item => !item.done).length,
         opened: [...opened], sameDownload: document.getElementById('updateDownload') === download,
+        preferences: { ...settings }, reminderHidden: document.getElementById('updateReminder').hidden,
+        reminderFitsViewport: (() => {
+          const rect = document.getElementById('updateReminder').getBoundingClientRect();
+          return rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight;
+        })(),
         overflow: Math.max(document.documentElement.scrollWidth - document.documentElement.clientWidth,
           content.scrollWidth - content.clientWidth),
       };
@@ -85,7 +102,7 @@ async function installFixture({ locale }) {
     .map(animation => animation.finished.catch(() => {})));
 }
 
-async function exercise({ evaluate, press, locale, detailed = false }) {
+async function exercise({ evaluate, press, locale, detailed = false, capture = async () => {} }) {
   const snapshot = () => evaluate(() => window.updateFeedbackFixture.snapshot());
   const settle = () => evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   const waitFor = async predicate => {
@@ -173,6 +190,26 @@ async function exercise({ evaluate, press, locale, detailed = false }) {
   assert.equal(automatic.scrollTop, beforeAuto.scrollTop, 'automatic results do not scroll');
   assert.equal(automatic.focused, beforeAuto.focused, 'automatic results do not take focus');
   assert.equal(automatic.busy, null);
+  assert.equal(automatic.reminderHidden, false, 'background updates are visible outside the Settings scrollport');
+  assert.equal(automatic.reminderFitsViewport, true, 'reminder fits the window and zoom');
+  assert.deepEqual(automatic.opened, beforeAuto.opened, 'a reminder never opens a download automatically');
+  await capture();
+
+  await evaluate(() => document.getElementById('updateReminderSkip').focus());
+  await press('Space'); await settle();
+  const skipped = await snapshot();
+  assert.equal(skipped.reminderHidden, true);
+  assert.equal(skipped.preferences.skippedUpdateVersion, '99.1.0');
+  await evaluate(() => document.getElementById('updateReminders').focus());
+  await press('Space'); await settle();
+  assert.equal((await snapshot()).preferences.updateReminders, false);
+  await activate('Enter');
+  await waitFor(state => state.pending === 1);
+  await evaluate(() => window.updateFeedbackFixture.finish('available', '99.1.0'));
+  const optedOutManual = await waitFor(state => state.pending === 0 && state.busy === null);
+  readable(optedOutManual, 'manual check after opt-out and skip');
+  assert.match(optedOutManual.text, /99\.1\.0/u);
+  assert.equal(optedOutManual.reminderHidden, true, 'manual result does not force a background reminder');
 
   if (detailed) {
     await activate('Enter');
@@ -258,7 +295,13 @@ async function main() {
       stage = `${spec.locale}/${spec.width}/${spec.zoom}: install fixture`;
       await evaluate(installFixture, spec);
       stage = `${spec.locale}/${spec.width}/${spec.zoom}: exercise`;
-      const result = await exercise({ evaluate, press, ...spec });
+      const result = await exercise({ evaluate, press, ...spec, capture: async () => {
+        if (!process.env.HKUSTGZ_UPDATE_SCREENSHOT_DIR) return;
+        fs.mkdirSync(process.env.HKUSTGZ_UPDATE_SCREENSHOT_DIR, { recursive: true });
+        const name = `update-reminder-${spec.locale}-${spec.width}-zoom-${spec.zoom}.png`;
+        fs.writeFileSync(path.join(process.env.HKUSTGZ_UPDATE_SCREENSHOT_DIR, name),
+          (await window.webContents.capturePage()).toPNG());
+      } });
       assert.ok(Math.abs(result.loading.width - spec.width / spec.zoom) <= 1, 'requested zoom is active');
       assert.equal(result.loading.reducedMotion, spec.reduced);
       results.push({ spec, ...result });

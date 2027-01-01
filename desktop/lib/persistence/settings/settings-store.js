@@ -36,6 +36,8 @@ const DEFAULTS = Object.freeze({
   browserNewTabUrl: DEFAULT_BROWSER_NEW_TAB_URL,
   underlaySourceAddress: '',
   updateCheckedAt: 0,
+  updateReminders: true,
+  skippedUpdateVersion: '',
   routeDomains: DEFAULT_ROUTE_DOMAINS,
   customResources: [],
   hiddenBuiltinResourceIds: [],
@@ -52,6 +54,20 @@ function normalizeHiddenBuiltinResourceIds(input) {
 
 function isValidPort(port) {
   return Number.isInteger(port) && port >= 1025 && port <= 65535;
+}
+
+// This is an opaque, bounded release identifier, not a second version comparator.
+// Only the update checker decides whether a release is newer or its URL is trusted.
+function parseSkippedUpdateVersion(value) {
+  if (typeof value !== 'string' || value.length > 128 || !/^[0-9A-Za-z.+-]*$/u.test(value)) {
+    throw new TypeError('跳过的更新版本无效 / Invalid skipped update version');
+  }
+  return value;
+}
+
+function normalizeSkippedUpdateVersion(value) {
+  try { return parseSkippedUpdateVersion(value); }
+  catch { return ''; }
 }
 
 function parseBrowserNewTabUrl(value) {
@@ -135,6 +151,8 @@ function normalizeSettings(saved = {}, { defaultRouteDomains = DEFAULT_ROUTE_DOM
     updateCheckedAt: Number.isFinite(Number(saved.updateCheckedAt)) && Number(saved.updateCheckedAt) > 0
       ? Number(saved.updateCheckedAt)
       : DEFAULTS.updateCheckedAt,
+    updateReminders: saved.updateReminders !== false,
+    skippedUpdateVersion: normalizeSkippedUpdateVersion(saved.skippedUpdateVersion),
     routeDomains: normalizeRouteDomains(saved.routeDomains, defaultRouteDomains),
     customResources: normalizeCustomResources(saved.customResources),
     hiddenBuiltinResourceIds: normalizeHiddenBuiltinResourceIds(saved.hiddenBuiltinResourceIds),
@@ -336,5 +354,6 @@ module.exports = {
   normalizeHiddenBuiltinResourceIds,
   normalizeStrictProxyAuth,
   parseBrowserNewTabUrl,
+  parseSkippedUpdateVersion,
   saveSettings,
 };

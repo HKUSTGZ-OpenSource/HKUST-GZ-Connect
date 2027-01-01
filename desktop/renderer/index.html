@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="features/routing-manager/view.css" />
   <link rel="stylesheet" href="features/school-selector/view.css" />
   <link rel="stylesheet" href="features/campus-data/view.css" />
+  <link rel="stylesheet" href="features/update-notices/view.css" />
   <link rel="stylesheet" href="components/card-board/card-board.css" />
   <link rel="stylesheet" href="components/workspace-glass.css" />
 </head>
@@ -526,6 +527,12 @@
           </div>
           <button id="logoutBtn" class="danger" data-i18n="settings.logout">移除校园网络登录凭据</button>
         </div>
+        <div class="feature-update-notices update-preferences">
+          <label class="sw" for="updateReminders"><input id="updateReminders" type="checkbox" checked />
+            <span data-i18n="settings.updateReminders">自动提醒新版本</span></label>
+          <p class="hint" data-i18n="settings.updateRemindersHint">启动后检查更新。关闭后仍可手动检查。</p>
+          <p id="updatePreferenceStatus" class="hint" role="status" aria-live="polite" hidden></p>
+        </div>
         <div class="foot">
           <a id="openLogLink" href="#" data-i18n="settings.openFullLog">打开完整日志</a><span class="sep">·</span><span id="ver">—</span><span class="sep">·</span>
           <button id="checkUpdateBtn" class="mini" type="button" aria-describedby="updateHint" data-i18n="settings.checkUpdate">检查更新</button>
@@ -786,6 +793,18 @@
   </dialog>
 
   <script type="module" src="app.js"></script>
+  <aside id="updateReminder" class="feature-update-notices update-reminder" aria-labelledby="updateReminderTitle" hidden>
+    <div class="update-reminder-head">
+      <strong id="updateReminderTitle" role="status" aria-live="polite" aria-atomic="true"></strong>
+      <button id="updateReminderLater" class="icon-button" type="button" aria-label="稍后提醒" data-i18n-attr="aria-label:settings.updateLater">×</button>
+    </div>
+    <p data-i18n="settings.updateReminderHint">在 GitHub 查看更新说明，由你确认下载和安装。</p>
+    <p id="updateReminderError" role="status" aria-live="polite" hidden></p>
+    <div class="update-reminder-actions">
+      <button id="updateReminderDownload" class="mini" type="button" data-i18n="settings.updateReview">查看更新</button>
+      <button id="updateReminderSkip" class="mini" type="button" data-i18n="settings.updateSkip">跳过此版本</button>
+    </div>
+  </aside>
   <p id="cardBoardLiveRegion" class="visually-hidden" aria-live="polite"></p>
 </body>
 </html>

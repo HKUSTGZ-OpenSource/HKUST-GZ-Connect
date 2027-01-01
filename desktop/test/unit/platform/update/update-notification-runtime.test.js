@@ -48,6 +48,18 @@ function fixture() {
   return { state, timers, runtime };
 }
 
+test('disabling automatic reminders prevents background requests while manual checks still work', async () => {
+  const { state, runtime } = fixture();
+  state.settings.updateReminders = false;
+  state.settings.skippedUpdateVersion = state.result.latestVersion;
+  assert.equal(await runtime.run(false), null);
+  assert.equal(state.calls.some(([name]) => name === 'request'), false);
+  assert.equal(await runtime.run(true), state.result);
+  assert.equal(runtime.snapshot(), state.result);
+  assert.equal(state.settings.updateReminders, false);
+  assert.equal(state.settings.skippedUpdateVersion, state.result.latestVersion);
+});
+
 test('automatic checks respect persisted 24h age; manual checks bypass only the throttle', async () => {
   const { state, runtime } = fixture();
   state.settings.updateCheckedAt = state.time;

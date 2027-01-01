@@ -36,6 +36,10 @@ public final class ConnectDeviceTest extends Instrumentation {
     @Override public void onStart() {
         Bundle result = new Bundle();
         try {
+            check(getTargetContext().getSharedPreferences("app_updates", Activity.MODE_PRIVATE).edit()
+                    .putBoolean("reminders_enabled", false).commit());
+            stage = "offline update metadata";
+            UpdatesDeviceCheck.run();
             stage = "cold start";
             Intent launch = new Intent(getTargetContext(), MainActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
@@ -49,6 +53,12 @@ public final class ConnectDeviceTest extends Instrumentation {
             stage = "catalog";
             runOnMainSync(this::catalog);
             waitForIdleSync();
+            stage = "catalog and public guide recreation";
+            activity = UiLifecycleDeviceCheck.run(this, activity);
+            stage = "network callback lifecycle";
+            runOnMainSync(() -> UnderlayDeviceCheck.run(activity));
+            stage = "update preferences and deferred reminder";
+            UpdatesDeviceCheck.interfaceCheck(this, activity);
             stage = "packaged Markdown display clipboard and document export";
             result.putString("guide_backdrop", GuideDeviceCheck.run(this, activity));
             stage = "packaged engine HELLO and STOP";

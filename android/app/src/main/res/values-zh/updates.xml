@@ -1,0 +1,20 @@
+<resources>
+    <string name="updates_title">版本与更新</string>
+    <string name="update_current">当前版本 %1$s</string>
+    <string name="update_reminders">发现新版本时提醒我</string>
+    <string name="update_reminders_detail">打开应用时每天检查一次 GitHub。关闭后仍可手动检查；下载和安装由你确认。</string>
+    <string name="update_check">检查更新</string>
+    <string name="update_checking">正在检查 Android 更新…</string>
+    <string name="update_hint">查看是否有新的 Android 版本。</string>
+    <string name="update_available">发现新版本 %1$s</string>
+    <string name="update_current_ok">当前已是最新可用的 Android 版本。</string>
+    <string name="update_pending">新版本正在准备，Android 安装包尚未就绪。</string>
+    <string name="update_failed">暂时无法检查更新，请确认网络连接后重试。</string>
+    <string name="update_view">查看更新与下载</string>
+    <string name="update_skip">跳过此版本</string>
+    <string name="update_skipped">已跳过此版本</string>
+    <string name="update_later">稍后</string>
+    <string name="update_done">完成</string>
+    <string name="update_reminder_body">Android 新版已就绪。查看更新说明后，你可以选择是否下载。可在「指南 → 版本与更新」中关闭提醒。</string>
+    <string name="update_browser_failed">无法打开浏览器，请稍后重试。</string>
+</resources>
