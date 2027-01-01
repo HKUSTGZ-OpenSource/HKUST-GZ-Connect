@@ -7,6 +7,7 @@ import subprocess
 import time
 import xml.etree.ElementTree as ET
 from startup_observation import StartupObservation
+from instrumentation_result import summarize
 
 APP = "org.hkustgz.connect"
 TEST = APP + ".tests"
@@ -25,6 +26,28 @@ def adb(*args, binary=False, timeout=45):
 
 def shell(*args):
     return adb("shell", *args)
+
+
+def instrumentation(out, api, case, timeout):
+    arguments = () if case == "full" else ("-e", "case", case)
+    command_failure = None
+    try:
+        output = adb("shell", "am", "instrument", "-w", "-r", *arguments,
+                     TEST + "/" + APP + ".ConnectDeviceTest", timeout=timeout)
+    except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as failed:
+        partial = failed.stdout or b""
+        output = partial.decode("utf-8", "replace") if isinstance(partial, bytes) else partial
+        command_failure = "timeout" if isinstance(failed, subprocess.TimeoutExpired) else "command-failed"
+    receipt = summarize(output, case)
+    receipt["api"] = int(api)
+    if command_failure:
+        receipt["outcome"] = command_failure
+    # No raw output, exception message, account field or logcat enters the artifact.
+    (out / (case + ".json")).write_text(json.dumps(receipt, indent=2) + "\n")
+    require(receipt["outcome"] == "passed", "device check did not pass: " + case + " "
+            + receipt["outcome"] + " at " + receipt["stage"]
+            + (" " + receipt["failure"] if receipt["failure"] else ""))
+    return output
 
 
 def start(observation=None):
@@ -191,19 +214,15 @@ def run(api, packages, out):
     shell("am", "force-stop", APP)
     # The callback policy needs a real Network identity but performs no network I/O.
     # Finish its separate instrumented process before disabling radios for all auth cases.
-    underlay = adb("shell", "am", "instrument", "-w", "-r", "-e", "case", "underlay",
-                   TEST + "/" + APP + ".ConnectDeviceTest", timeout=30)
-    require("connect_case=underlay" in underlay and "connect_result=PASS" in underlay
-            and "INSTRUMENTATION_CODE: -1" in underlay, "network callback device check did not pass")
+    instrumentation(out, api, "underlay", timeout=30)
     shell("am", "force-stop", APP)
     # No authentication attempt can leave the isolated test environment.
     shell("svc", "wifi", "disable")
     shell("svc", "data", "disable")
-    result = adb("shell", "am", "instrument", "-w", "-r",
-                 TEST + "/" + APP + ".ConnectDeviceTest", timeout=90)
-    require("connect_result=PASS" in result and "INSTRUMENTATION_CODE: -1" in result,
-            "device check did not pass: " + next((line for line in result.splitlines()
-            if re.fullmatch(r"INSTRUMENTATION_RESULT: connect_result=FAIL [a-zA-Z0-9 ]+", line)), "no result"))
+    # Preserve initialization evidence even if a later UI assertion fails.
+    instrumentation(out, api, "engine-startup", timeout=45)
+    shell("am", "force-stop", APP)
+    result = instrumentation(out, api, "full", timeout=90)
     observed = re.search(r"guide_backdrop=(opaque-fallback|blur-requested)", result)
     require(observed and (api != "29" or observed[1] == "opaque-fallback"),
             "unexpected guide backdrop behavior")

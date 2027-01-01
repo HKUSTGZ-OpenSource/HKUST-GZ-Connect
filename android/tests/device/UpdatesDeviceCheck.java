@@ -132,6 +132,10 @@ final class UpdatesDeviceCheck {
             runner.runOnMainSync(() -> {
                 check(calls.get() == 2);
                 dialog(ui[0], "reminder").getButton(AlertDialog.BUTTON_NEUTRAL).performClick();
+            });
+            // Standard AlertDialog buttons post their listener to the main handler.
+            runner.waitForIdleSync();
+            runner.runOnMainSync(() -> {
                 check("9.0.0".equals(preferences.getString("skipped_version", "")));
             });
         } finally {

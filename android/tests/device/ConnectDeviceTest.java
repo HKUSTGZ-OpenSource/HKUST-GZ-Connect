@@ -23,6 +23,7 @@ import java.lang.reflect.Field;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.hkustgz.connect.CampusConnection.Failure;
 import org.hkustgz.connect.CampusConnection.Phase;
@@ -31,12 +32,33 @@ import org.hkustgz.connect.CampusConnection.Phase;
 public final class ConnectDeviceTest extends Instrumentation {
     private volatile String stage = "start";
     private MainActivity activity;
-    private boolean underlayOnly;
+    private String selectedCase;
 
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
-        underlayOnly = args != null && "underlay".equals(args.getString("case"));
+        selectedCase = args == null ? "" : args.getString("case", "");
         start();
+    }
+
+    @Override public void runOnMainSync(Runnable action) {
+        // Instrumentation's default runnable does not catch a UI-thread assertion.
+        // Return it to onStart so it fails the check without losing the fixed stage.
+        AtomicReference<Throwable> failed = new AtomicReference<>();
+        super.runOnMainSync(() -> {
+            try { action.run(); }
+            catch (Throwable failure) { failed.set(failure); }
+        });
+        Throwable failure = failed.get();
+        if (failure instanceof Error) throw (Error) failure;
+        if (failure instanceof RuntimeException) throw (RuntimeException) failure;
+        if (failure != null) throw new AssertionError(failure);
+    }
+
+    private void checkpoint(String next) {
+        stage = next;
+        Bundle progress = new Bundle();
+        progress.putString("connect_stage", next);
+        sendStatus(0, progress);
     }
 
     @Override public void onStart() {
@@ -44,50 +66,57 @@ public final class ConnectDeviceTest extends Instrumentation {
         try {
             check(getTargetContext().getSharedPreferences("app_updates", Activity.MODE_PRIVATE).edit()
                     .putBoolean("reminders_enabled", false).commit());
-            if (underlayOnly) {
+            if ("underlay".equals(selectedCase)) {
                 // Observe the disposable emulator's network identity before radios are disabled.
                 // This case opens no Activity, socket, VPN, engine or registered callback.
-                stage = "network callback lifecycle";
+                checkpoint("network callback lifecycle");
                 runOnMainSync(() -> UnderlayDeviceCheck.run(getTargetContext()));
                 result.putString("connect_case", "underlay");
                 result.putString("connect_result", "PASS");
                 finish(Activity.RESULT_OK, result);
                 return;
             }
-            stage = "offline update metadata";
+            if ("engine-startup".equals(selectedCase)) {
+                checkpoint("packaged engine offline startup");
+                EngineStartupDeviceCheck.run(getTargetContext());
+                result.putString("connect_case", "engine-startup");
+                result.putString("connect_result", "PASS");
+                finish(Activity.RESULT_OK, result);
+                return;
+            }
+            checkpoint("offline update metadata");
             UpdatesDeviceCheck.run();
-            stage = "cold start";
+            checkpoint("cold start");
             Intent launch = new Intent(getTargetContext(), MainActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
             activity = (MainActivity) startActivitySync(launch);
             waitForIdleSync();
-            stage = "disabled motion";
+            checkpoint("disabled motion");
             runOnMainSync(this::reducedMotion);
             waitForIdleSync();
-            stage = "catalog edge rows";
+            checkpoint("catalog edge rows");
             runOnMainSync(this::edges);
-            stage = "catalog";
+            checkpoint("catalog");
             runOnMainSync(this::catalog);
             waitForIdleSync();
-            stage = "catalog and public guide recreation";
+            checkpoint("catalog and public guide recreation");
             activity = UiLifecycleDeviceCheck.run(this, activity);
-            stage = "update preferences and deferred reminder";
+            checkpoint("update preferences and deferred reminder");
             UpdatesDeviceCheck.interfaceCheck(this, activity);
-            stage = "packaged Markdown display clipboard and document export";
+            checkpoint("packaged Markdown display clipboard and document export");
             result.putString("guide_backdrop", GuideDeviceCheck.run(this, activity));
-            stage = "packaged engine HELLO and STOP";
+            checkpoint("packaged engine HELLO and STOP");
             engine(false);
-            stage = "packaged engine rejects empty login";
+            checkpoint("packaged engine rejects empty login");
             engine(true);
-            stage = "packaged engine offline startup";
-            EngineStartupDeviceCheck.run(activity);
-            stage = "nonempty login form submission";
+            checkpoint("nonempty login form submission");
             loginSubmission();
-            stage = "stop before authentication";
+            checkpoint("stop before authentication");
             cancel(false);
-            stage = "revocation callback before authentication";
+            checkpoint("revocation callback before authentication");
             cancel(true);
             runOnMainSync(() -> activity.finish());
+            result.putString("connect_case", "full");
             result.putString("connect_result", "PASS");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable failure) {
