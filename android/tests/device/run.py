@@ -189,6 +189,13 @@ def run(api, packages, out):
     consent(False)
     consent(True)
     shell("am", "force-stop", APP)
+    # The callback policy needs a real Network identity but performs no network I/O.
+    # Finish its separate instrumented process before disabling radios for all auth cases.
+    underlay = adb("shell", "am", "instrument", "-w", "-r", "-e", "case", "underlay",
+                   TEST + "/" + APP + ".ConnectDeviceTest", timeout=30)
+    require("connect_case=underlay" in underlay and "connect_result=PASS" in underlay
+            and "INSTRUMENTATION_CODE: -1" in underlay, "network callback device check did not pass")
+    shell("am", "force-stop", APP)
     # No authentication attempt can leave the isolated test environment.
     shell("svc", "wifi", "disable")
     shell("svc", "data", "disable")
@@ -214,9 +221,11 @@ def run(api, packages, out):
     report = {"api": int(api), "abi": "x86_64", "versionCode": version(after),
               "am_start_total_ms": timings, "guide_backdrop": observed[1],
               "passed": ["disabled motion", "guide backdrop parameters", "short viewport", "compact status", "keyboard search", "catalog edge rows",
+                         "network callback lifecycle", "catalog and guide recreation", "update preferences and deferred reminder",
                          "guide display", "guide clipboard", "Markdown content URI export",
                          "fresh install", "lower-code replacement", "launcher", "catalog", "search",
                          "VPN permission decline and grant", "blank input", "packaged HELLO/STOP",
+                         "packaged offline startup", "nonempty login form submission",
                          "invalid native login", "startup disconnect", "startup onRevoke callback",
                          "force-stop and relaunch", "uninstall"],
               "not_tested": ["authenticated VPN", "real system revocation of active TUN",

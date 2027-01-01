@@ -677,6 +677,7 @@ async function reducedMotionSnapshot(window) {
     document.querySelector('.nav[data-page="browser"]').click();
     const card = document.querySelector('#campusResources .cb-card');
     return {
+      reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
       cardTransitionMs: getComputedStyle(card).transitionDuration,
       enterAnimation: getComputedStyle(document.getElementById('serviceOfficialView')).animationName,
       tabAnimation: getComputedStyle(document.querySelector('.ws-tabs [aria-selected="true"]')).animationName,
@@ -825,6 +826,16 @@ async function main() {
       await new Promise((resolve) => window.once('closed', resolve));
       return;
     }
+    // Apply after navigation so CDP has a live document. The timing assertions
+    // exercise normal motion independently of the runner's OS preference;
+    // reduced motion has separate native assertions below.
+    window.webContents.debugger.attach('1.3');
+    await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }],
+    });
+    assert.equal(await window.webContents.executeJavaScript(
+      "matchMedia('(prefers-reduced-motion: no-preference)').matches"), true,
+    'normal-motion fixture must apply its explicit media preference');
     await exerciseWorkspaceTabKeyboard(window);
     for (const [label, width, height] of [
       ['narrow', 440, 540], ['minimum', 820, 540], ['default', 1024, 576], ['wide', 1280, 720],
@@ -1148,6 +1159,7 @@ async function main() {
     await capture(window, output, 'pinned-connect');
 
     const reducedMotion = await reducedMotionSnapshot(window);
+    assert.equal(reducedMotion.reducedMotion, true, 'reduced-motion fixture must apply its explicit media preference');
     assert.equal(reducedMotion.cardTransitionMs, '0s');
     assert.equal(reducedMotion.enterAnimation, 'none');
     assert.equal(reducedMotion.tabAnimation, 'none');

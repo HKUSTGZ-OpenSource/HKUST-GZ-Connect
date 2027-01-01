@@ -33,7 +33,7 @@
 
 桌面已有设置可以继续读取。保持默认提醒选项时，后台检查保存的设置仍兼容 2.2.1。关闭提醒或跳过版本会保存新增偏好；2.2.1 无法读取这些非默认字段，不能只替换旧程序来回退。回退与数据恢复要求见[更新偏好兼容说明](docs/adr/0042-update-reminder-persistence.md)。
 
-源码、离线回归、Android 模拟器和真实手机的结果分别记录。真实校园登录、特定手机上的网络切换与后台运行，需要对应场景验证；本轮用户报告的具体复现步骤仍待补充。
+源码、离线回归、Android 模拟器和真实手机的结果分别记录。本轮用户报告为“无法建立连接”，具体界面阶段和错误文字仍待补充；上述 UDP 与界面修复不代表这一首次连接故障已经解决。新增离线用例检查真实登录表单提交，以及打包引擎的配置校验和本地状态初始化。真实校园认证、TUN 建立、特定手机上的网络切换与后台运行仍需对应场景验证。
 
 ## English
 
@@ -63,4 +63,4 @@ These notes describe candidate source, not an already published installer. Use t
 
 Existing desktop settings remain readable. With default reminder choices, background-check saves also remain readable by 2.2.1. Disabling reminders or skipping a version stores new preferences that 2.2.1 cannot read, so replacing only the binary is not a supported downgrade in that state. See the [preference compatibility record](docs/adr/0042-update-reminder-persistence.md) for rollback and data-restoration requirements.
 
-Source, offline, emulator and physical-device evidence are recorded separately. Authenticated campus access, device-specific roaming and background behavior require those actual scenarios. The original report's exact reproduction steps are still pending.
+Source, offline, emulator and physical-device evidence are recorded separately. The reported problem is an inability to establish a connection; the visible stage and error text are still pending. The UDP and interface fixes above do not establish that this initial-connection failure is resolved. New offline cases exercise the real login-form submission and the packaged engine's configuration and local-state initialization. Campus authentication, TUN establishment, device-specific roaming and background behavior still require those actual scenarios.

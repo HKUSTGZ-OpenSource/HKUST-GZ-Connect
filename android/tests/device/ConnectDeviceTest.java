@@ -2,12 +2,15 @@ package org.hkustgz.connect;
 
 import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.Instrumentation;
 import android.content.Intent;
 import android.graphics.Rect;
+import android.net.ConnectivityManager;
 import android.net.VpnService;
 import android.os.Bundle;
 import android.view.View;
+import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -16,6 +19,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.io.DataInputStream;
+import java.lang.reflect.Field;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -27,9 +31,11 @@ import org.hkustgz.connect.CampusConnection.Phase;
 public final class ConnectDeviceTest extends Instrumentation {
     private volatile String stage = "start";
     private MainActivity activity;
+    private boolean underlayOnly;
 
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
+        underlayOnly = args != null && "underlay".equals(args.getString("case"));
         start();
     }
 
@@ -38,6 +44,16 @@ public final class ConnectDeviceTest extends Instrumentation {
         try {
             check(getTargetContext().getSharedPreferences("app_updates", Activity.MODE_PRIVATE).edit()
                     .putBoolean("reminders_enabled", false).commit());
+            if (underlayOnly) {
+                // Observe the disposable emulator's network identity before radios are disabled.
+                // This case opens no Activity, socket, VPN, engine or registered callback.
+                stage = "network callback lifecycle";
+                runOnMainSync(() -> UnderlayDeviceCheck.run(getTargetContext()));
+                result.putString("connect_case", "underlay");
+                result.putString("connect_result", "PASS");
+                finish(Activity.RESULT_OK, result);
+                return;
+            }
             stage = "offline update metadata";
             UpdatesDeviceCheck.run();
             stage = "cold start";
@@ -55,8 +71,6 @@ public final class ConnectDeviceTest extends Instrumentation {
             waitForIdleSync();
             stage = "catalog and public guide recreation";
             activity = UiLifecycleDeviceCheck.run(this, activity);
-            stage = "network callback lifecycle";
-            runOnMainSync(() -> UnderlayDeviceCheck.run(activity));
             stage = "update preferences and deferred reminder";
             UpdatesDeviceCheck.interfaceCheck(this, activity);
             stage = "packaged Markdown display clipboard and document export";
@@ -65,6 +79,10 @@ public final class ConnectDeviceTest extends Instrumentation {
             engine(false);
             stage = "packaged engine rejects empty login";
             engine(true);
+            stage = "packaged engine offline startup";
+            EngineStartupDeviceCheck.run(activity);
+            stage = "nonempty login form submission";
+            loginSubmission();
             stage = "stop before authentication";
             cancel(false);
             stage = "revocation callback before authentication";
@@ -163,7 +181,71 @@ public final class ConnectDeviceTest extends Instrumentation {
         }
     }
 
+    private void loginSubmission() throws Exception {
+        runOnMainSync(() -> {
+            check(activity.getSystemService(ConnectivityManager.class).getActiveNetwork() == null);
+            check(CampusConnection.snapshot().phase == Phase.IDLE);
+            check(VpnService.prepare(activity) == null);
+            check(activity.findViewById(R.id.connection).performClick());
+        });
+        waitForIdleSync();
+        runOnMainSync(() -> {
+            AlertDialog notice = activityDialog();
+            check(notice != null && notice.isShowing());
+            notice.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        });
+        // AlertDialog dispatches its standard positive callback through the main handler.
+        waitForIdleSync();
+        AlertDialog[] login = new AlertDialog[1];
+        try {
+            cancel(false, () -> {
+                login[0] = activityDialog();
+                check(login[0] != null && login[0].isShowing());
+                check((login[0].getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) != 0);
+                EditText account = login[0].findViewById(R.id.account);
+                EditText password = login[0].findViewById(R.id.password);
+                account.setText("offline-fixture.invalid");
+                password.setText("offline-device-fixture");
+                Button submit = login[0].getButton(AlertDialog.BUTTON_POSITIVE);
+                check(submit.performClick());
+                check(!submit.isEnabled() && !login[0].isShowing());
+                check(account.length() == 0 && password.length() == 0);
+            });
+            runOnMainSync(() -> {
+                Button action = activity.findViewById(R.id.connection);
+                TextView headline = activity.findViewById(R.id.phase);
+                check(action.isEnabled() && activity.getString(R.string.connect).contentEquals(action.getText()));
+                check(activity.getString(R.string.idle).contentEquals(headline.getText()));
+            });
+        } finally {
+            runOnMainSync(() -> {
+                if (login[0] != null) login[0].dismiss();
+                CampusConnection.disconnect(activity);
+            });
+            waitForIdleSync();
+        }
+    }
+
+    private AlertDialog activityDialog() {
+        try {
+            Field field = MainActivity.class.getDeclaredField("dialog");
+            field.setAccessible(true);
+            return (AlertDialog) field.get(activity);
+        } catch (ReflectiveOperationException failure) {
+            throw new AssertionError(failure);
+        }
+    }
+
     private void cancel(boolean revoke) throws Exception {
+        cancel(revoke, () -> {
+            byte[] login = {1};
+            byte[] value = {2};
+            CampusConnection.connect(activity, login, value);
+            check(login[0] == 0 && value[0] == 0);
+        });
+    }
+
+    private void cancel(boolean revoke, Runnable submit) throws Exception {
         AtomicBoolean attached = new AtomicBoolean();
         AtomicBoolean unexpected = new AtomicBoolean();
         CountDownLatch closed = new CountDownLatch(1);
@@ -171,6 +253,11 @@ public final class ConnectDeviceTest extends Instrumentation {
             if (state.phase == Phase.STARTING && CampusConnection.owner != null
                     && attached.compareAndSet(false, true)) {
                 // This callback runs synchronously before the worker can accept credentials.
+                TextView headline = activity.findViewById(R.id.phase);
+                Button action = activity.findViewById(R.id.connection);
+                if (!activity.getString(R.string.starting).contentEquals(headline.getText())
+                        || !activity.getString(R.string.cancel).contentEquals(action.getText())
+                        || !action.isEnabled()) unexpected.set(true);
                 if (revoke) CampusConnection.owner.onRevoke();
                 else CampusConnection.disconnect(activity);
             } else if (state.phase == Phase.IDLE && attached.get()) {
@@ -186,10 +273,7 @@ public final class ConnectDeviceTest extends Instrumentation {
         try {
             runOnMainSync(() -> {
                 CampusConnection.observe(observer);
-                byte[] login = {1};
-                byte[] value = {2};
-                CampusConnection.connect(activity, login, value);
-                check(login[0] == 0 && value[0] == 0);
+                submit.run();
             });
             check(closed.await(12, TimeUnit.SECONDS) && !unexpected.get());
             waitForIdleSync();

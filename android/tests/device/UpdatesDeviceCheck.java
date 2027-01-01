@@ -60,7 +60,11 @@ final class UpdatesDeviceCheck {
         UpdateClient.Release restored = UpdateClient.restore(valid.snapshot);
         check(restored != null && restored.androidReady && restored.version.name.equals("2.2.2"));
         check(UpdateClient.restore("not-json") == null);
-        check(UpdateClient.restore(valid.snapshot.replace("github.com/", "example.invalid/")) == null);
+        // Android's serializer escapes '/' as '\/'; mutate the parsed field, not its encoding.
+        JSONObject tampered = new JSONObject(valid.snapshot);
+        tampered.getJSONObject("release").put("html_url", "https://example.invalid/update");
+        check(!valid.snapshot.equals(tampered.toString()));
+        check(UpdateClient.restore(tampered.toString()) == null);
         rejected(repository().put("id", 123), release());
         rejected(repository().put("private", true), release());
         rejected(repository().put("url", "https://example.invalid/repo"), release());

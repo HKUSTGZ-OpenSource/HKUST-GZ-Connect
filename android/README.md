@@ -129,7 +129,13 @@ With animator duration disabled, title changes must be immediate. The reader che
 fallback on API 29 and reports the window parameters used on newer devices. A blur request cannot
 demonstrate GPU rendering, animation smoothness, frame rate or battery consumption.
 Tests also exercise install, update, permission refusal and approval, blank input, native HELLO/STOP,
-invalid framing, service cancellation and an explicit revoke callback before login.
+invalid framing, service cancellation and an explicit revoke callback before login. With emulator
+radios disabled and no active network, nonempty synthetic input exercises the real login form up
+to service attachment, where it is cancelled before the worker consumes credentials. A separate
+packaged-engine case requires its AUTH event after real configuration and alias-ledger initialization,
+then stops it. Two launches cover ledger creation and reopening; this event does not prove a Gateway
+authentication attempt or successful login. The callback-policy case observes network identity before
+radios are disabled and creates no Activity, socket, VPN or engine.
 They do not demonstrate OS revocation of an authenticated tunnel. The release gate also needs a
 reviewed immutable tag, approved signing material and the expected public certificate. The release
 signer receives only the verified app artifact. Check a signed APK with
