@@ -16,7 +16,7 @@ function settingsPatchFromIpc(value) {
     'username', 'password', 'port', 'autoReconnect', 'maxAttempts', 'startAtLogin',
     'autoConnect', 'strictProxyAuth', 'proxyAuthMigrationAcknowledged',
     'closeAction', 'language', 'browserNewTabUrl', 'routeDomains', 'expectedProfileId',
-    'underlaySourceAddress',
+    'underlaySourceAddress', 'updateReminders', 'skippedUpdateVersion',
   ]);
   const result = { ...source };
   if (source.username != null) {
@@ -27,6 +27,9 @@ function settingsPatchFromIpc(value) {
   }
   if (source.browserNewTabUrl != null) {
     result.browserNewTabUrl = boundedString(source.browserNewTabUrl, { maxLength: 2048 });
+  }
+  if (source.skippedUpdateVersion != null) {
+    result.skippedUpdateVersion = boundedString(source.skippedUpdateVersion, { maxLength: 128 });
   }
   if (source.underlaySourceAddress != null) {
     result.underlaySourceAddress = boundedString(source.underlaySourceAddress, { maxLength: 64 });

@@ -2,7 +2,7 @@
 
 - Status: Accepted architecture for the published Android preview ([#396](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/issues/396))
 - Owner: Android and Security/Release maintainers
-- Last verified: 2026-12-28 (implemented in the immutable v2.2.0 source)
+- Last verified: 2027-01-01 (2.2.2 candidate file-lock repair; publication remains separate)
 - Applies to: `android/`, Android 10 and later, reviewed HKUST(GZ) profile
 
 The implementation shipped as a signed preview in v2.2.0; see the
@@ -84,6 +84,48 @@ raw name, public query, credential or server address belongs in the table.
 Fingerprints can reveal whether a guessed name was requested to someone with
 access to app-private data. Clearing app data or uninstalling resets the table.
 Close clients holding previous DNS answers before reconnecting after a reset.
+
+### Android file locking and the 2.2.2 repair
+
+The pinned Rust 1.97.1 implementation of `File::try_lock` returns `Unsupported` on
+Android. Its [immutable compiler source](https://github.com/rust-lang/rust/blob/8bab26f4f68e0e26f0bb7960be334d5b520ea452/library/std/src/sys/fs/unix.rs)
+does not include Android in the supported target list; upstream also records the
+[platform support issue](https://github.com/rust-lang/rust/issues/148325). The
+Android owner called this method after creating the lock file and before opening
+the alias ledger or emitting AUTH. Thus the published engine could fail before
+contacting the campus gateway even with valid input.
+
+The 2.2.2 candidate uses `rustix`'s safe, nonblocking exclusive `flock` wrapper.
+It retains `unsafe_code = "forbid"`, private no-backup storage, bounded state,
+exclusive ownership, and rejection of lock errors. Do not substitute a success
+result for an unavailable lock or use shared external storage for the ledger.
+
+Only v2.2.0 and v2.2.1 among the reviewed published releases contain Android APKs.
+The [v2.2.0 source](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/tree/8d5cfa4d3a79116202f795e86904d502bf72e372/android/native)
+and [v2.2.1 source](https://github.com/HKUSTGZ-OpenSource/HKUST-GZ-Connect/tree/c5201848fa4237f3f5edadd00d4469b3a8d4ea56/android/native)
+pin that same toolchain and call the unsupported lock before ledger creation.
+These official builds could leave an empty lock but could not issue any alias.
+That history permits a narrowly scoped Android migration of this empty legacy
+state. It does not permit clearing a valid table or treating every missing table
+as a new installation.
+
+Initialization records `Pending` on the same locked inode and syncs it before a
+new ledger can be created. `Committed` is synced before an initialized ledger can
+be returned for use. An interrupted, provably unused initialization can be
+completed. A committed state with a missing or damaged ledger remains an error;
+unknown markers and inconsistent states are not silently reset. The lock inode
+must never be renamed or replaced while owned. Normal reconnects preserve every
+existing reservation and begin with no active forwarding authority.
+An invalid uncommitted ledger is marked `Rejected` durably so subsequent retries
+or removal of that ledger cannot turn the failed validation into a fresh state.
+Legacy empty-lock migration also requires that no pending ledger file or other
+entry occupies the fixed pending path.
+
+Regression coverage must exercise the sealed production engine with synthetic
+input and no network: fresh initialization, reopening, legacy empty-lock recovery,
+and rejection after an initialized ledger is lost. The required AUTH event
+follows profile and ledger initialization but precedes gateway DNS and password
+authentication. HELLO/STOP alone is insufficient evidence for this repair.
 
 ## Security and alternatives
 

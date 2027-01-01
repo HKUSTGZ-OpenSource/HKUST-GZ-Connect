@@ -94,6 +94,7 @@ function validateGlobalSettingsDocument(value) {
     PROXY_SECURITY_VERSION,
     isValidPort,
     normalizeBrowserNewTabUrl,
+    parseSkippedUpdateVersion,
   } = settingsRules();
   const input = plainObject(value, 'global settings');
   const legacyKeys = [
@@ -102,8 +103,8 @@ function validateGlobalSettingsDocument(value) {
     'startAtLogin',
   ];
   const source = exactKeys({ browserNewTabUrl: DEFAULT_BROWSER_NEW_TAB_URL,
-    underlaySourceAddress: '', ...input },
-    [...legacyKeys, 'browserNewTabUrl', 'underlaySourceAddress'], 'global settings');
+    underlaySourceAddress: '', updateReminders: true, skippedUpdateVersion: '', ...input },
+    [...legacyKeys, 'browserNewTabUrl', 'underlaySourceAddress', 'updateReminders', 'skippedUpdateVersion'], 'global settings');
   if (!isValidPort(source.port) || source.proxySecurityVersion !== PROXY_SECURITY_VERSION ||
       !['ask', 'minimize', 'quit'].includes(source.closeAction) ||
       !['auto', 'zh', 'en'].includes(source.language) ||
@@ -134,6 +135,8 @@ function validateGlobalSettingsDocument(value) {
     browserNewTabUrl: source.browserNewTabUrl,
     underlaySourceAddress: source.underlaySourceAddress,
     startAtLogin: boolean(source.startAtLogin, 'startAtLogin'),
+    updateReminders: boolean(source.updateReminders, 'updateReminders'),
+    skippedUpdateVersion: parseSkippedUpdateVersion(source.skippedUpdateVersion),
   });
 }
 
@@ -146,6 +149,16 @@ function validateGlobalUpdateStateDocument(value) {
     schemaVersion: documentVersion(source.schemaVersion, 'global update state'),
     checkedAt: source.checkedAt,
   });
+}
+
+// Keep default settings readable by pre-reminder clients. Every global writer
+// uses this projection; read-time defaults must never become implicit opt-ins
+// to an on-disk schema extension during a timestamp or school-switch save.
+function globalSettingsForStorage(value) {
+  const { updateReminders, skippedUpdateVersion, ...document } = validateGlobalSettingsDocument(value);
+  if (updateReminders !== true) document.updateReminders = updateReminders;
+  if (skippedUpdateVersion !== '') document.skippedUpdateVersion = skippedUpdateVersion;
+  return Object.freeze(document);
 }
 
 function validateProfileSettingsDocument(value) {
@@ -242,6 +255,7 @@ function validateLocalResourcesDocument(value) {
 module.exports = {
   PROFILE_WORKSPACE_DOCUMENT_VERSION,
   exactKeys,
+  globalSettingsForStorage,
   normalizeCredentialBindingFields,
   plainObject,
   positive,

@@ -293,6 +293,17 @@ test('language and login-item effects run only after a successful settings commi
   assert.ok(f.calls.some(([name, value]) => name === 'login-item' && value === true));
 });
 
+test('reminder settings use the existing bounded save path without restarting a connection', async () => {
+  const f = fixture({ hasActiveEngine: () => true });
+  const result = await f.handlers.get('save')({}, { updateReminders: false, skippedUpdateVersion: '2.2.2' });
+  assert.equal(result.ok, true);
+  assert.equal(result.settings.updateReminders, false);
+  assert.equal(result.settings.skippedUpdateVersion, '2.2.2');
+  assert.equal(f.calls.some(([name]) => ['reconnect', 'disconnect', 'password'].includes(name)), false);
+  const invalid = await f.handlers.get('save')({}, { skippedUpdateVersion: 'x'.repeat(129) });
+  assert.equal(invalid.ok, false);
+});
+
 test('username changes without a password fail and credential recovery errors stay stable', async () => {
   const f = fixture();
   const username = await f.handlers.get('save')({}, {

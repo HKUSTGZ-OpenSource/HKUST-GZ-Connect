@@ -4,6 +4,7 @@ const { isDeepStrictEqual } = require('node:util');
 const { parseCredentialField } = require('./settings-update');
 const { DEFAULTS, normalizeSettings } = require('./settings-store');
 const {
+  globalSettingsForStorage,
   plainObject,
   validateGlobalSettingsDocument,
   validateGlobalUpdateStateDocument,
@@ -21,9 +22,9 @@ function profileRouteDomains(authority) {
 
 function exactLegacySettings(value, defaultRouteDomains) {
   const source = plainObject(value, 'runtime settings projection');
-  const compatibilitySource = source.browserNewTabUrl == null
-    ? { ...source, browserNewTabUrl: DEFAULTS.browserNewTabUrl }
-    : source;
+  const compatibilitySource = { updateReminders: DEFAULTS.updateReminders,
+    skippedUpdateVersion: DEFAULTS.skippedUpdateVersion, ...source,
+    browserNewTabUrl: source.browserNewTabUrl ?? DEFAULTS.browserNewTabUrl };
   const keys = Object.keys(compatibilitySource).sort();
   if (keys.length !== LEGACY_SETTINGS_KEYS.length ||
       keys.some((key, index) => key !== LEGACY_SETTINGS_KEYS[index])) {
@@ -73,6 +74,8 @@ function projectRuntimeSettings(authorityValue, { accountLabel = '' } = {}) {
     browserNewTabUrl: global.browserNewTabUrl,
     underlaySourceAddress: global.underlaySourceAddress,
     updateCheckedAt: update.checkedAt,
+    updateReminders: global.updateReminders,
+    skippedUpdateVersion: global.skippedUpdateVersion,
     routeDomains: workspace.routeDomains,
     customResources: local.resources,
     hiddenBuiltinResourceIds: local.hiddenBuiltinResourceIds,
@@ -83,7 +86,7 @@ function splitRuntimeSettings(authorityValue, settingsValue) {
   const authority = validateAuthority(authorityValue);
   const settings = exactLegacySettings(settingsValue, profileRouteDomains(authority));
   return Object.freeze({
-    globalSettings: validateGlobalSettingsDocument({
+    globalSettings: globalSettingsForStorage({
       ...authority.globalSettings,
       port: settings.port,
       strictProxyAuth: settings.strictProxyAuth,
@@ -94,6 +97,8 @@ function splitRuntimeSettings(authorityValue, settingsValue) {
       browserNewTabUrl: settings.browserNewTabUrl,
       underlaySourceAddress: settings.underlaySourceAddress,
       startAtLogin: settings.startAtLogin,
+      updateReminders: settings.updateReminders,
+      skippedUpdateVersion: settings.skippedUpdateVersion,
     }),
     globalUpdateState: validateGlobalUpdateStateDocument({
       schemaVersion: 1,

@@ -10,15 +10,16 @@ use ec_compat::engine::{ip_packet::DEFAULT_STACK_MTU, netstack::VirtualNetstack}
 use std::{collections::HashMap, net::SocketAddr, sync::Arc, time::Duration};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt, copy_bidirectional_with_sizes},
-    sync::{Semaphore, mpsc},
+    sync::{Semaphore, mpsc, watch},
     task::JoinSet,
-    time::timeout,
+    time::{Instant, sleep_until, timeout},
 };
 use ts_netstack_smoltcp::netsock::{TcpStream, UdpSocket};
 
 const MAX_UDP: usize = 64;
 const UDP_PAYLOAD: usize = DEFAULT_STACK_MTU - 28;
 const DNS_DEADLINE: Duration = Duration::from_secs(10);
+const UDP_IDLE: Duration = Duration::from_secs(60);
 type Flow = (SocketAddr, SocketAddr);
 
 // Both implementations use the locked smoltcp socket types. Tests connect
@@ -173,25 +174,49 @@ async fn udp_flow(
     upstream: UdpSocket,
     target: SocketAddr,
 ) {
+    let (activity, mut observed) = watch::channel(Instant::now());
     let send = async {
-        while let Ok(Some(packet)) = timeout(Duration::from_secs(60), rx.recv()).await {
+        while let Some(packet) = rx.recv().await {
             if packet.len() > UDP_PAYLOAD || upstream.send_to(target, &packet).await.is_err() {
                 break;
             }
+            activity.send_replace(Instant::now());
         }
     };
     let receive = async {
         while let Ok((from, data)) = upstream.recv_from_bytes().await {
-            if from == target
-                && data.len() <= UDP_PAYLOAD
-                && link.send_to_from(peer, alias.ip(), &data).await.is_err()
-            {
+            if from != target || data.len() > UDP_PAYLOAD {
+                continue;
+            }
+            if link.send_to_from(peer, alias.ip(), &data).await.is_err() {
                 break;
+            }
+            // Downstream-only traffic is active too. Do not expire a stream
+            // merely because its client has nothing to send for a minute.
+            activity.send_replace(Instant::now());
+        }
+    };
+    let expired = async {
+        loop {
+            let deadline = *observed.borrow_and_update() + UDP_IDLE;
+            tokio::select! {
+                _ = sleep_until(deadline) => {
+                    if *observed.borrow() + UDP_IDLE <= Instant::now() { break; }
+                }
+                change = observed.changed() => {
+                    if change.is_err() { break; }
+                }
             }
         }
     };
+    // Keep each socket receive future alive until this flow is retired.
     tokio::select! {
         _ = send => (),
         _ = receive => (),
+        _ = expired => (),
     }
 }
+
+#[cfg(test)]
+#[path = "relay_tests.rs"]
+mod tests;

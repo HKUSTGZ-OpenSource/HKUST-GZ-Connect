@@ -1,7 +1,7 @@
 'use strict';
 
 const net = require('node:net');
-const { isValidPort, normalizeSettings, parseBrowserNewTabUrl } = require('./settings-store');
+const { isValidPort, normalizeSettings, parseBrowserNewTabUrl, parseSkippedUpdateVersion } = require('./settings-store');
 const { normalizeRouteDomains } = require('../../routing/policy/campus-route');
 
 // The engine reads the account on one stdin line and the password on the next.
@@ -67,7 +67,8 @@ function applySettingsPatch(previous, payload) {
     }
     next.underlaySourceAddress = source.underlaySourceAddress;
   }
-  for (const key of ['autoReconnect', 'startAtLogin', 'autoConnect', 'strictProxyAuth']) {
+  if (source.skippedUpdateVersion != null) next.skippedUpdateVersion = parseSkippedUpdateVersion(source.skippedUpdateVersion);
+  for (const key of ['autoReconnect', 'startAtLogin', 'autoConnect', 'strictProxyAuth', 'updateReminders']) {
     if (source[key] != null) {
       if (typeof source[key] !== 'boolean') throw new Error(`${key} 必须是布尔值`);
       next[key] = source[key];

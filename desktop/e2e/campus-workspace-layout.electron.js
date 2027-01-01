@@ -220,6 +220,16 @@ async function main() {
   });
   controller.attach(window.webContents);
   await window.loadFile(path.join(__dirname, '..', 'renderer', 'campus-workspace.html'));
+  // This fixture measures normal draw timing, independently of the host OS
+  // animation preference. Apply after navigation so CDP has a live document.
+  // Reduced motion is covered by the control fixture.
+  window.webContents.debugger.attach('1.3');
+  await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }],
+  });
+  assert.equal(await window.webContents.executeJavaScript(
+    "matchMedia('(prefers-reduced-motion: no-preference)').matches"), true,
+  'normal-motion fixture must apply its explicit media preference');
   controller.sendState(window.webContents);
   for (const [label, width, height, expectedColumns] of [
     ['compact', 660, 720, 1],
@@ -491,6 +501,8 @@ async function main() {
   assert.equal(commands.some(({ command, resourceId }) =>
     command === 'open-resource' && resourceId === 'sis'), true);
   await capture(window, 'manage');
+  // The group-dialog helper owns its own debugger session and media scenarios.
+  window.webContents.debugger.detach();
   await exerciseWorkspaceGroupDialog({ window, controller, capture });
   for (const channel of [
     'get-card-board-layout', 'commit-card-board-layout', 'reset-card-board-layout',

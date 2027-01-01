@@ -133,7 +133,19 @@ test('plan binds and apply commits destination epoch before active GlobalSetting
   const workspace = JSON.parse(fs.readFileSync(value.toLayout.workspace.state, 'utf8'));
   assert.equal(global.activeProfileKey, value.to.profileKey);
   assert.equal(global.activeAccountKey, value.to.accountKey);
+  assert.equal(Object.hasOwn(global, 'updateReminders'), false);
+  assert.equal(Object.hasOwn(global, 'skippedUpdateVersion'), false);
   assert.equal(workspace.activeContextEpoch, 6);
+});
+
+test('school activation preserves explicitly chosen update reminder preferences', (t) => {
+  const value = fixture(t);
+  const global = JSON.parse(fs.readFileSync(value.globalSettings, 'utf8'));
+  writeJson(value.globalSettings, { ...global, updateReminders: false, skippedUpdateVersion: '2.2.3' });
+  value.store.apply(ready(value));
+  const saved = JSON.parse(fs.readFileSync(value.globalSettings, 'utf8'));
+  assert.equal(saved.updateReminders, false);
+  assert.equal(saved.skippedUpdateVersion, '2.2.3');
 });
 
 test('crash between Workspace and GlobalSettings writes resumes mixed activation', (t) => {

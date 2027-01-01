@@ -42,6 +42,19 @@ function customAuthority() {
   };
 }
 
+test('reminder preferences round-trip globally and older stored settings get compatible defaults', () => {
+  const old = projectRuntimeSettings(authority());
+  assert.equal(old.updateReminders, true);
+  assert.equal(old.skippedUpdateVersion, '');
+  const split = splitRuntimeSettings(authority(), { ...old, updateReminders: false, skippedUpdateVersion: '2.2.2' });
+  assert.equal(split.globalSettings.updateReminders, false);
+  assert.equal(split.globalSettings.skippedUpdateVersion, '2.2.2');
+  assert.equal(Object.hasOwn(split.workspaceSettings, 'updateReminders'), false);
+  const restored = projectRuntimeSettings({ ...authority(), ...split });
+  assert.equal(restored.updateReminders, false);
+  assert.equal(restored.skippedUpdateVersion, '2.2.2');
+});
+
 test('runtime settings projection round-trips without persisting the account label', () => {
   const current = projectRuntimeSettings(authority(), { accountLabel: 'synthetic-user' });
   assert.equal(current.username, 'synthetic-user');

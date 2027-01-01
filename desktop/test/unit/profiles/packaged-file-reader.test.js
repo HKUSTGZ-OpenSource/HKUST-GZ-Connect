@@ -17,8 +17,10 @@ function copyStat(stat, overrides) {
   return Object.assign(Object.create(Object.getPrototypeOf(stat)), stat, overrides);
 }
 
-function fixture(t, { archive = true, physicalUid = 0 } = {}) {
-  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'hkustgz-package-owner-'));
+function fixture(t, { archive = true, physicalUid = 0, temporaryRoot = os.tmpdir() } = {}) {
+  // The reader resolves directory aliases before looking up members. Stat
+  // overrides must use that same path space, including macOS temporary roots.
+  const temporary = fs.realpathSync(fs.mkdtempSync(path.join(temporaryRoot, 'hkustgz-package-owner-')));
   t.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
   const root = path.join(temporary, archive ? 'app.asar' : 'app');
   const manifestPath = 'assets/profiles/manifest.json';
@@ -174,3 +176,27 @@ test('ordinary directory packages still reject foreign-owner members without usi
   assert.equal(target.calls.physical, 0);
   assert.equal(target.calls.read, 0);
 });
+
+for (const archive of [true, false]) {
+  test(`member stat overrides survive temporary-directory aliases (${archive ? 'ASAR' : 'directory'})`, (t) => {
+    const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'hkustgz-package-alias-'));
+    t.after(() => fs.rmSync(parent, { recursive: true, force: true }));
+    const physical = path.join(parent, 'physical');
+    const alias = path.join(parent, 'alias');
+    fs.mkdirSync(physical);
+    // A directory junction also works without symbolic-link privileges on Windows.
+    fs.symlinkSync(physical, alias, 'junction');
+    const target = fixture(t, { archive, temporaryRoot: alias });
+    const reader = new PackagedFileReader(target.options);
+    assert.deepEqual(reader.read(logoPath, maxBytes), fs.readFileSync(path.join(target.root, logoPath)));
+    for (const [change, expected] of [
+      [{ uid: 1001 }, /owner differs from package root/u],
+      [{ mode: 0o100666 }, /group\/world writable/u],
+      [{ mode: 0o120644 }, /uses a symlink/u],
+    ]) {
+      target.changes.set(path.join('assets', 'logo.svg'), change);
+      assert.throws(() => reader.read(logoPath, maxBytes), expected);
+    }
+    assert.equal(target.calls.read, 1, 'unsafe members are rejected before opening');
+  });
+}

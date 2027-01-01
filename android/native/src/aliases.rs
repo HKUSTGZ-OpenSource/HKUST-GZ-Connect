@@ -2,11 +2,12 @@
 //! its slot for one hostname for the lifetime of this installation. Only
 //! in-memory, current-session DNS success authorizes use of a reserved slot.
 use crate::wire::{Failure, Result};
+use rustix::fs::{FlockOperation, flock};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
     fs::{self, File, OpenOptions},
-    io::{self, Read, Write},
+    io::{self, Read, Seek, SeekFrom, Write},
     net::Ipv4Addr,
     os::unix::fs::{MetadataExt, OpenOptionsExt},
     path::{Path, PathBuf},
@@ -21,6 +22,9 @@ const MAGIC: &[u8] = b"HKGC-ALIAS-V1\0";
 const FILE: &str = "campus-aliases.v1";
 const LOCK: &str = "campus-aliases.lock";
 const TEMP: &str = "campus-aliases.pending";
+const LOCK_PENDING: &[u8] = b"HKGC-ALIAS-LOCK-V1:P\n";
+const LOCK_COMMITTED: &[u8] = b"HKGC-ALIAS-LOCK-V1:C\n";
+const LOCK_REJECTED: &[u8] = b"HKGC-ALIAS-LOCK-V1:R\n";
 type Fingerprint = [u8; 32];
 
 pub fn synthetic(address: Ipv4Addr) -> bool {
@@ -28,9 +32,13 @@ pub fn synthetic(address: Ipv4Addr) -> bool {
 }
 
 fn private_open(path: &Path, create: bool) -> io::Result<File> {
+    private_file(path, create, create)
+}
+
+fn private_file(path: &Path, create: bool, writable: bool) -> io::Result<File> {
     let file = OpenOptions::new()
         .read(true)
-        .write(create)
+        .write(writable)
         .create_new(create)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
         .mode(0o600)
@@ -42,35 +50,117 @@ fn private_open(path: &Path, create: bool) -> io::Result<File> {
     Ok(file)
 }
 
+#[derive(PartialEq, Eq)]
+enum LockState {
+    Legacy,
+    Pending,
+    Committed,
+    Rejected,
+}
+
+impl LockState {
+    fn read(lock: &mut File) -> io::Result<Self> {
+        let mut marker = Vec::new();
+        lock.take((LOCK_COMMITTED.len() + 1) as u64)
+            .read_to_end(&mut marker)?;
+        if marker.is_empty() {
+            Ok(Self::Legacy)
+        } else if marker == LOCK_PENDING {
+            Ok(Self::Pending)
+        } else if marker == LOCK_COMMITTED {
+            Ok(Self::Committed)
+        } else if marker == LOCK_REJECTED {
+            Ok(Self::Rejected)
+        } else {
+            Err(io::ErrorKind::InvalidData.into())
+        }
+    }
+}
+
 struct Ledger {
     directory: PathBuf,
-    _lock: File,
+    lock: File,
     slots: Vec<Fingerprint>,
 }
 
 impl Ledger {
     fn open(dir: &Path) -> io::Result<Self> {
-        let (lock, fresh) = match private_open(&dir.join(LOCK), true) {
+        // Both published Android predecessors used Rust 1.97.1's unsupported
+        // File::try_lock before reading or creating a ledger. Their empty
+        // lock-only state therefore cannot represent an issued alias.
+        Self::open_with_legacy_recovery(dir, cfg!(target_os = "android"))
+    }
+
+    fn open_with_legacy_recovery(dir: &Path, recover_legacy: bool) -> io::Result<Self> {
+        let (mut lock, fresh) = match private_file(&dir.join(LOCK), true, true) {
             Ok(lock) => (lock, true),
             Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {
-                (private_open(&dir.join(LOCK), false)?, false)
+                (private_file(&dir.join(LOCK), false, true)?, false)
             }
             Err(err) => return Err(err),
         };
-        lock.try_lock()?;
+        // rustix's safe libc backend supports Android and retains LOCK_NB.
+        // Keep this same open inode locked until the ledger owner is dropped.
+        flock(&lock, FlockOperation::NonBlockingLockExclusive)?;
+        let state = LockState::read(&mut lock)?;
+        if state == LockState::Rejected {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
         let mut ledger = Self {
             directory: dir.to_owned(),
-            _lock: lock,
+            lock,
             slots: Vec::new(),
         };
         let file = match private_open(&dir.join(FILE), false) {
             Ok(file) => file,
-            Err(err) if err.kind() == io::ErrorKind::NotFound && fresh => {
+            Err(err)
+                if err.kind() == io::ErrorKind::NotFound
+                    && (state == LockState::Pending
+                        || state == LockState::Legacy && (fresh || recover_legacy)) =>
+            {
+                if state == LockState::Legacy {
+                    // The old Android failure happened before any temporary
+                    // ledger write. Unknown residue is not that migration case.
+                    match fs::symlink_metadata(dir.join(TEMP)) {
+                        Err(err) if err.kind() == io::ErrorKind::NotFound => (),
+                        Err(err) => return Err(err),
+                        Ok(_) => return Err(io::ErrorKind::InvalidData.into()),
+                    }
+                }
+                // Persist the unissued state before any initial ledger write.
+                // A crash here can resume initialization without recycling an IP.
+                ledger.mark(LOCK_PENDING)?;
                 ledger.store()?;
+                ledger.mark(LOCK_COMMITTED)?;
                 return Ok(ledger);
             }
             Err(err) => return Err(err),
         };
+        let slots = Self::read_slots(file).and_then(|slots| {
+            if state == LockState::Pending && !slots.is_empty() {
+                Err(io::ErrorKind::InvalidData.into())
+            } else {
+                Ok(slots)
+            }
+        });
+        ledger.slots = match slots {
+            Ok(slots) => slots,
+            Err(error) => {
+                // A failed adoption must not become acceptable on reopening or
+                // after the invalid ledger is removed. Keep rejection durable.
+                if state != LockState::Committed {
+                    ledger.mark(LOCK_REJECTED)?;
+                }
+                return Err(error);
+            }
+        };
+        if state != LockState::Committed {
+            ledger.mark(LOCK_COMMITTED)?;
+        }
+        Ok(ledger)
+    }
+
+    fn read_slots(file: File) -> io::Result<Vec<Fingerprint>> {
         let max = MAGIC.len() + 32 * (CAPACITY + 1);
         let mut bytes = Vec::new();
         file.take((max + 1) as u64).read_to_end(&mut bytes)?;
@@ -82,15 +172,25 @@ impl Ledger {
             return Err(io::ErrorKind::InvalidData.into());
         }
         let mut seen = HashSet::new();
+        let mut slots = Vec::new();
         for chunk in body[MAGIC.len()..].chunks(32) {
             let fingerprint: Fingerprint =
                 chunk.try_into().map_err(|_| io::ErrorKind::InvalidData)?;
             if !seen.insert(fingerprint) {
                 return Err(io::ErrorKind::InvalidData.into());
             }
-            ledger.slots.push(fingerprint);
+            slots.push(fingerprint);
         }
-        Ok(ledger)
+        Ok(slots)
+    }
+
+    fn mark(&mut self, marker: &[u8]) -> io::Result<()> {
+        // Equal-length states update in place; replacing the inode would let
+        // another process lock a different file while this owner still runs.
+        self.lock.seek(SeekFrom::Start(0))?;
+        self.lock.write_all(marker)?;
+        self.lock.sync_all()?;
+        File::open(&self.directory)?.sync_all()
     }
 
     fn store(&self) -> io::Result<()> {
@@ -172,6 +272,10 @@ impl Aliases {
         Ok(address)
     }
 }
+
+#[cfg(test)]
+#[path = "aliases_lock_tests.rs"]
+mod lock_tests;
 
 #[cfg(test)]
 pub mod tests {

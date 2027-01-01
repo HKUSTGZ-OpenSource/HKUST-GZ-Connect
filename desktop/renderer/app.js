@@ -23,7 +23,7 @@ const controlState = rendererFeatures.mount('control-state', {
     snapshot => notificationsFeature?.renderStatus(snapshot), snapshot => accountFeature?.renderStatus(snapshot)],
   telemetryConsumers: [(telemetry, translate) => connectionOverviewFeature?.renderTelemetry(telemetry, translate)],
   settingsConsumers: [(settings, options) => controlTowerFeature?.render(settings, options),
-    settings => browserNewTabSettings?.render(settings)],
+    settings => browserNewTabSettings?.render(settings), settings => updateNoticesFeature.renderSettings(settings)],
   retireSettings: [() => proxyAuthFeature?.resetContext(), () => controlTowerFeature?.resetContext(),
     () => browserNewTabSettings?.resetContext()],
   dispatchLocale: () => document.dispatchEvent(new window.Event('app-locale-changed')),
@@ -68,6 +68,10 @@ const updateNoticesFeature = rendererFeatures.mount('update-notices', {
   translate: (key, vars) => t(key, vars),
   checkUpdate: (manual) => window.api.checkUpdate(manual),
   openExternal: (url) => window.api.openExternal(url),
+  preferences: {
+    read: controlState.getSettings, save: patch => window.api.save(patch),
+    capture: controlState.captureSettings, isCurrent: controlState.isSettingsCurrent, publish: controlState.publishSettings,
+  },
 });
 notificationsFeature = rendererFeatures.mount('notifications', {
   document,

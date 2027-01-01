@@ -52,7 +52,9 @@ function finish(error) {
   } catch (failure) {
     if (failure.code !== 'ESRCH') console.error('Group cleanup failed:', failure.code);
   }
-  app.unref();
+  // Retain ownership until Node reaps the child and closes its diagnostic pipes.
+  // SIGKILL delivery or pipe EOF alone must not let this wrapper exit first and
+  // leave the still-unreaped direct child orphaned under PID 1.
 }
 
 function checkGroup() {

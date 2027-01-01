@@ -13,12 +13,17 @@ unsafe_code = "forbid"
 ec-compat = { path = "../../independent", default-features = false }
 libc = "0.2"
 hex = "0.4"
+rustix = { version = "=1.1.4", default-features = false, features = ["fs", "std", "use-libc"] }
 serde_json = "1"
 sha2 = "0.11"
 tokio = { version = "1", features = ["io-util", "macros", "rt-multi-thread", "sync", "time"] }
 ts_netstack_smoltcp = { package = "geiserx_ts_netstack_smoltcp", version = "=0.43.0", features = ["std", "tokio"] }
 url = "2"
 zeroize = "1"
+
+[dev-dependencies]
+# Exercise expiry with a controlled clock; no additional production dependency.
+tokio = { version = "1", features = ["test-util"] }
 
 [profile.release]
 strip = true

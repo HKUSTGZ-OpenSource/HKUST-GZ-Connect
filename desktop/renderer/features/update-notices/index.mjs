@@ -1,4 +1,6 @@
-function create({ document, translate, checkUpdate, openExternal } = {}) {
+import { createReminder } from './reminder.mjs';
+
+function create({ document, translate, checkUpdate, openExternal, preferences } = {}) {
   if (!document || typeof document.getElementById !== 'function' ||
       typeof document.addEventListener !== 'function' ||
       typeof document.removeEventListener !== 'function' ||
@@ -6,6 +8,7 @@ function create({ document, translate, checkUpdate, openExternal } = {}) {
       typeof openExternal !== 'function') {
     throw new TypeError('update notice dependencies are incomplete');
   }
+  const reminder = createReminder({ document, translate, openExternal, preferences });
   const hint = document.getElementById('updateHint');
   const message = document.getElementById('updateMessage');
   const downloadButton = document.getElementById('updateDownload');
@@ -54,8 +57,10 @@ function create({ document, translate, checkUpdate, openExternal } = {}) {
       if (!manual && knownUpdate?.version === next.version && knownUpdate.url === next.url) return;
       knownUpdate = next;
       notice = next;
+      reminder.receive(next, manual);
     } else if (manual) {
       notice = { kind: result ? 'latest' : 'failed' };
+      reminder.receive(null, true);
     } else return;
     render(view);
   }
@@ -110,6 +115,7 @@ function create({ document, translate, checkUpdate, openExternal } = {}) {
   function start() {
     if (started || disposed) return false;
     started = true;
+    reminder.start();
     setBusy(Boolean(manualRequest));
     if (!notice) {
       hint.hidden = true;
@@ -129,6 +135,7 @@ function create({ document, translate, checkUpdate, openExternal } = {}) {
     sequence++;
     manualRequest = notice = knownUpdate = null;
     const errors = [];
+    try { reminder.dispose(); } catch (error) { errors.push(error); }
     try { setBusy(false); } catch (error) { errors.push(error); }
     for (const remove of unlisten.splice(0).reverse()) {
       try { remove(); } catch (error) { errors.push(error); }
@@ -137,7 +144,7 @@ function create({ document, translate, checkUpdate, openExternal } = {}) {
     return true;
   }
 
-  return Object.freeze({ dispose, renderResult, runCheck, start });
+  return Object.freeze({ dispose, renderResult, renderSettings: reminder.renderSettings, runCheck, start });
 }
 
 export { create };

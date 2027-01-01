@@ -20,6 +20,22 @@
         <item name="android:forceDarkAllowed">false</item>
         <item name="android:textColorPrimary">@color/ink</item>
         <item name="android:textColorSecondary">@color/muted</item>
+        <item name="android:alertDialogTheme">@style/ConnectDialogTheme</item>
+    </style>
+    <style name="ConnectDialogTheme" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">@color/focus</item>
+        <item name="android:colorBackground">@color/warm</item>
+        <item name="android:windowBackground">@drawable/dialog_surface</item>
+        <item name="android:textColorPrimary">@color/ink</item>
+        <item name="android:textColorSecondary">@color/muted</item>
+        <item name="android:buttonBarButtonStyle">@style/DialogAction</item>
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+    <style name="DialogAction" parent="@android:style/Widget.Material.Button.Borderless">
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">@color/navy</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
     </style>
     <style name="Title">
         <item name="android:layout_width">match_parent</item>
@@ -51,7 +67,7 @@
         <item name="android:importantForContentCapture">no</item>
         <item name="android:saveEnabled">false</item>
     </style>
-    <style name="GuideTheme" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+    <style name="GuideTheme" parent="@style/ConnectDialogTheme">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:colorAccent">@color/focus</item>

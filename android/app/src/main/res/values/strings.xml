@@ -49,6 +49,7 @@
     <string name="tunnel_error">The campus tunnel could not start or was interrupted. Reconnect when ready.</string>
     <string name="engine_error">The network engine stopped. Reopen Connect and try again.</string>
     <string name="guide_title">Connection guide</string>
+    <string name="version_updates">Version and updates</string>
     <string name="guide_intro">Copy or save the complete offline guide. It contains only public instructions and service names, hosts and routes.</string>
     <string name="guide_jump">Jump to English</string>
     <string name="guide_unavailable">Cannot open the guide. Reinstall a verified package.</string>

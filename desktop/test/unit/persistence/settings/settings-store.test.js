@@ -46,6 +46,8 @@ test('settings normalization drops obsolete keys and bounds values', () => {
       browserNewTabUrl: 'https://www.bing.com/',
       underlaySourceAddress: '',
       updateCheckedAt: 0,
+      updateReminders: true,
+      skippedUpdateVersion: '',
       routeDomains: [],
       customResources: [],
       hiddenBuiltinResourceIds: [],
@@ -218,6 +220,19 @@ test('update check throttle timestamp survives a save/load round trip', () => {
   assert.equal(normalizeSettings({}).updateCheckedAt, 0);
   assert.equal(normalizeSettings({ updateCheckedAt: 'not-a-number' }).updateCheckedAt, 0);
   assert.equal(normalizeSettings({ updateCheckedAt: -5 }).updateCheckedAt, 0);
+});
+
+test('update reminder and skipped version preferences survive a restart and backup recovery', t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'hkustgz-update-preferences-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const file = path.join(directory, 'settings.json');
+  saveSettings(file, { updateReminders: false, skippedUpdateVersion: '2.2.2' });
+  assert.equal(loadSettings(file).updateReminders, false);
+  assert.equal(loadSettings(file).skippedUpdateVersion, '2.2.2');
+  fs.writeFileSync(file, '{invalid', { mode: 0o600 });
+  const recovered = loadSettings(file);
+  assert.equal(recovered.updateReminders, false);
+  assert.equal(recovered.skippedUpdateVersion, '2.2.2');
 });
 
 test('corrupt settings are isolated and restored from the latest committed backup', (t) => {

@@ -68,6 +68,21 @@ test('Linux launch smoke also observes fatal stdout', linuxOnly, async () => {
   assert.match(result.stdout, /Uncaught Exception:/u);
 });
 
+test('Linux launch smoke reaps failed children after both diagnostic pipes close', linuxOnly, async () => {
+  // Pipe EOF is not process retirement. Keep each real child alive after closing
+  // its output, and overlap independent launches to expose premature unref exits.
+  const results = await Promise.allSettled(Array.from({ length: 4 }, () => runFixture(`
+    process.stdout.end();
+    process.stderr.end('A JavaScript error occurred in the main process');
+  `)));
+  for (const result of results) {
+    if (result.status === 'rejected') throw result.reason;
+    assertRetired(result.value);
+    assert.equal(result.value.code, 1);
+    assert.match(result.value.stderr, /A JavaScript error occurred in the main process/u);
+  }
+});
+
 test('Linux launch smoke rejects a final fatal line without a newline', linuxOnly, async () => {
   const result = await runFixture("process.stderr.write('A JavaScript error occurred in the main process');");
   assertRetired(result);

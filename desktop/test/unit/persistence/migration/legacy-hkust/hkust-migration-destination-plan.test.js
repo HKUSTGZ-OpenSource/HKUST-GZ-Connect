@@ -128,6 +128,8 @@ test('planner produces every exact destination without plaintext identity leakag
   assert.equal(globalSettings.language, 'en');
   assert.equal(Object.hasOwn(globalSettings, 'username'), false);
   assert.equal(Object.hasOwn(globalSettings, 'customResources'), false);
+  assert.equal(Object.hasOwn(globalSettings, 'updateReminders'), false);
+  assert.equal(Object.hasOwn(globalSettings, 'skippedUpdateVersion'), false);
   const workspaceSettings = parseJson(plan.files.workspaceSettings);
   assert.equal(workspaceSettings.autoConnect, false);
   assert.equal(workspaceSettings.maxAttempts, 4);

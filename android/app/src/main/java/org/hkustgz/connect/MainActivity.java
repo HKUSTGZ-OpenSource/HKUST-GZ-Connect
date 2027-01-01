@@ -17,6 +17,8 @@ import android.view.WindowInsets;
 import android.view.accessibility.AccessibilityManager;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.EditText;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -32,26 +34,56 @@ public final class MainActivity extends Activity implements CampusConnection.Lis
     private TextView detail;
     private Button action;
     private GuideDocument guide;
+    private AppUpdates updates;
     private AlertDialog dialog;
     private boolean awaitingConsent;
+    private boolean guideOpen;
+    private boolean[] guideSuspended;
+    private int guideScroll;
     private boolean exporting;
     private final ExecutorService exports = Executors.newSingleThreadExecutor();
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        if (saved != null) awaitingConsent = saved.getBoolean("awaitingConsent");
+        if (saved != null) {
+            awaitingConsent = saved.getBoolean("awaitingConsent");
+            guideOpen = saved.getBoolean("guideOpen");
+            guideScroll = saved.getInt("guideScroll");
+        }
         setContentView(R.layout.activity_main);
         page = findViewById(R.id.page);
         phase = findViewById(R.id.phase);
         detail = findViewById(R.id.detail);
         action = findViewById(R.id.connection);
         fitWindow();
+        fitHeader();
+        updates = new AppUpdates(this, () -> !awaitingConsent && !exporting && !guideOpen
+                && (dialog == null || !dialog.isShowing())
+                && CampusConnection.snapshot().phase == CampusConnection.Phase.IDLE);
         findViewById(R.id.help).setOnClickListener(v -> showGuide());
         action.setOnClickListener(v -> {
             if (CampusConnection.snapshot().phase == CampusConnection.Phase.IDLE) askConsent();
             else CampusConnection.disconnect(this);
         });
         new ServiceCatalog(this, this::askConsent);
+        if (saved != null) {
+            // Only public catalog state survives recreation. Credential fields never do.
+            ((EditText) findViewById(R.id.search)).setText(saved.getString("catalogQuery", ""));
+            ((CheckBox) findViewById(R.id.campus_only)).setChecked(saved.getBoolean("campusOnly"));
+        }
+    }
+
+    private void fitHeader() {
+        if (getResources().getConfiguration().screenWidthDp >= 360
+                && getResources().getConfiguration().fontScale <= 1.2f) return;
+        // Keep the brand and primary action visible without shrinking accessible text.
+        Button help = findViewById(R.id.help);
+        help.setText("");
+        help.setCompoundDrawablePadding(0);
+        int target = Math.round(48 * getResources().getDisplayMetrics().density);
+        help.setMinWidth(target);
+        help.getLayoutParams().width = target;
+        help.requestLayout();
     }
 
     private void fitWindow() {
@@ -73,17 +105,33 @@ public final class MainActivity extends Activity implements CampusConnection.Lis
 
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putBoolean("awaitingConsent", awaitingConsent);
+        state.putBoolean("guideOpen", guideOpen);
+        state.putInt("guideScroll", guidePosition());
+        state.putString("catalogQuery", ((EditText) findViewById(R.id.search)).getText().toString());
+        state.putBoolean("campusOnly", ((CheckBox) findViewById(R.id.campus_only)).isChecked());
         super.onSaveInstanceState(state);
     }
 
     @Override protected void onStart() {
         super.onStart();
         CampusConnection.observe(this);
+        updates.onStart();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (guideOpen && (dialog == null || !dialog.isShowing())) showGuide();
     }
 
     @Override protected void onStop() {
+        updates.onStop();
         CampusConnection.remove(this);
+        phase.animate().cancel();
+        phase.setAlpha(1f);
+        phase.setTranslationY(0f);
         if (dialog != null) {
+            guideScroll = guidePosition();
+            if (guideOpen && dialog.isShowing() && guideSuspended != null) guideSuspended[0] = true;
             dialog.dismiss();
             dialog = null;
         }
@@ -91,6 +139,7 @@ public final class MainActivity extends Activity implements CampusConnection.Lis
     }
 
     @Override protected void onDestroy() {
+        updates.close();
         exports.shutdownNow();
         super.onDestroy();
     }
@@ -209,16 +258,33 @@ public final class MainActivity extends Activity implements CampusConnection.Lis
     }
 
     private void showGuide() {
+        if (isFinishing() || isDestroyed() || (dialog != null && dialog.isShowing())) return;
         Runnable notify = null;
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED) {
             notify = () -> requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, NOTIFICATIONS);
         }
         try {
-            dialog = GuidePanel.show(this, document(), this::chooseFile, notify);
+            guideOpen = true;
+            // Dismiss callbacks are queued. Keep the reason bound to this dialog instance.
+            boolean[] suspended = {false};
+            guideSuspended = suspended;
+            dialog = GuidePanel.show(this, document(), this::chooseFile, notify,
+                    updates::showSettings, guideScroll, () -> {
+                        if (!suspended[0]) {
+                            guideOpen = false;
+                            guideScroll = 0;
+                        }
+                    });
         } catch (IOException unavailable) {
+            guideOpen = false;
             toast(R.string.guide_unavailable);
         }
+    }
+
+    private int guidePosition() {
+        ScrollView reader = dialog == null ? null : dialog.findViewById(R.id.guide_scroll);
+        return reader == null ? guideScroll : reader.getScrollY();
     }
 
     @Override public void onRequestPermissionsResult(int request, String[] names, int[] grants) {

@@ -251,10 +251,11 @@ async function checkForUpdate(currentVersion, fetchJson = defaultFetchJson, { si
 
     const release = await fetch(endpoints.latestApiUrl);
     if (signal?.aborted) return null;
-    if (!release || typeof release.tag_name !== 'string') return null;
+    if (!release || release.draft === true || release.prerelease === true ||
+        typeof release.tag_name !== 'string') return null;
     const latestVersion = release.tag_name.trim().replace(/^v/i, '');
     const comparison = compareVersions(latestVersion, currentVersion);
-    if (!latestVersion || comparison === null) return null;
+    if (!latestVersion || comparison === null || isPrerelease(latestVersion)) return null;
     return {
       updateAvailable: comparison > 0,
       latestVersion,
@@ -308,7 +309,7 @@ class UpdateNotificationRuntime {
       if (!force) {
         const settings = this.readSettings();
         if (!this.#current(record)) return null;
-        if (!shouldAutoCheck(settings.updateCheckedAt, this.now())) return null;
+        if (settings.updateReminders === false || !shouldAutoCheck(settings.updateCheckedAt, this.now())) return null;
       }
       if (!this.#current(record)) return null;
       const version = this.getVersion();
