@@ -222,6 +222,10 @@ def run(api, packages, out):
     # Preserve initialization evidence even if a later UI assertion fails.
     instrumentation(out, api, "engine-startup", timeout=45)
     shell("am", "force-stop", APP)
+    instrumentation(out, api, "engine-upgrade", timeout=45)
+    shell("am", "force-stop", APP)
+    instrumentation(out, api, "engine-ledger-loss", timeout=45)
+    shell("am", "force-stop", APP)
     result = instrumentation(out, api, "full", timeout=90)
     observed = re.search(r"guide_backdrop=(opaque-fallback|blur-requested)", result)
     require(observed and (api != "29" or observed[1] == "opaque-fallback"),
@@ -245,6 +249,7 @@ def run(api, packages, out):
                          "fresh install", "lower-code replacement", "launcher", "catalog", "search",
                          "VPN permission decline and grant", "blank input", "packaged HELLO/STOP",
                          "packaged offline startup", "nonempty login form submission",
+                         "legacy empty-lock recovery and reopen", "committed ledger loss rejected",
                          "invalid native login", "startup disconnect", "startup onRevoke callback",
                          "force-stop and relaunch", "uninstall"],
               "not_tested": ["authenticated VPN", "real system revocation of active TUN",

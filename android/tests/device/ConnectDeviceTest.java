@@ -78,8 +78,24 @@ public final class ConnectDeviceTest extends Instrumentation {
             }
             if ("engine-startup".equals(selectedCase)) {
                 checkpoint("packaged engine offline startup");
-                EngineStartupDeviceCheck.run(getTargetContext());
+                EngineStartupDeviceCheck.run(getTargetContext(), this::checkpoint);
                 result.putString("connect_case", "engine-startup");
+                result.putString("connect_result", "PASS");
+                finish(Activity.RESULT_OK, result);
+                return;
+            }
+            if ("engine-upgrade".equals(selectedCase)) {
+                checkpoint("packaged engine legacy recovery");
+                EngineUpgradeDeviceCheck.legacy(getTargetContext(), this::checkpoint);
+                result.putString("connect_case", "engine-upgrade");
+                result.putString("connect_result", "PASS");
+                finish(Activity.RESULT_OK, result);
+                return;
+            }
+            if ("engine-ledger-loss".equals(selectedCase)) {
+                checkpoint("packaged engine missing ledger rejection");
+                EngineUpgradeDeviceCheck.missingLedger(getTargetContext(), this::checkpoint);
+                result.putString("connect_case", "engine-ledger-loss");
                 result.putString("connect_result", "PASS");
                 finish(Activity.RESULT_OK, result);
                 return;

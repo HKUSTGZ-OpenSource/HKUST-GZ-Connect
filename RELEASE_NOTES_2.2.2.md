@@ -9,6 +9,8 @@
 
 ### Android 连接修复
 
+- 修复原生引擎在校园认证前退出的问题：旧版使用的标准库文件锁接口在 Android 上返回“不支持”。改用支持 Android 的非阻塞文件锁，并保留独占访问要求。
+- 覆盖升级时恢复官方 2.2.0／2.2.1 失败启动留下的空锁状态。初始化进度先写入持久标记；正常映射记录继续保留，已初始化后丢失或损坏的记录仍会拒绝使用。
 - 持续接收数据的 UDP 连接会按双向有效流量计算空闲时间，修复手机超过 60 秒没有发送数据时，仍有下行数据的连接被提前关闭的问题。
 - 系统限制当前底层网络时，应用会结束并清理该次连接，显示可重试的网络状态。旧连接的网络回调无法结束后续新连接。
 
@@ -33,12 +35,14 @@
 
 桌面已有设置可以继续读取。保持默认提醒选项时，后台检查保存的设置仍兼容 2.2.1。关闭提醒或跳过版本会保存新增偏好；2.2.1 无法读取这些非默认字段，不能只替换旧程序来回退。回退与数据恢复要求见[更新偏好兼容说明](docs/adr/0042-update-reminder-persistence.md)。
 
-源码、离线回归、Android 模拟器和真实手机的结果分别记录。本轮用户报告为“无法建立连接”，具体界面阶段和错误文字仍待补充；上述 UDP 与界面修复不代表这一首次连接故障已经解决。新增离线用例检查真实登录表单提交，以及打包引擎的配置校验和本地状态初始化。真实校园认证、TUN 建立、特定手机上的网络切换与后台运行仍需对应场景验证。
+源码、离线回归、Android 模拟器和真实手机的结果分别记录。本轮已定位到文件锁接口会阻断 Android 引擎在认证前的初始化，并修复这一确定性问题。离线用例检查真实登录表单提交，以及打包引擎的新安装、旧版空锁恢复和本地状态重新打开。具体设备上的真实校园认证、TUN 建立、网络切换与后台运行仍需对应场景验证；模拟器通过不等同于已完成校园登录。
 
 ## English
 
 ### Android connection fixes
 
+- Fix an engine startup failure before campus authentication: the pinned standard-library file-lock API returned unsupported on Android. Use an Android-supported nonblocking file lock while retaining exclusive ownership.
+- Recover the empty lock state left by failed starts of the official 2.2.0/2.2.1 Android releases. Persist initialization progress before creating usable mappings, retain valid mappings, and continue to reject missing or damaged initialized records.
 - UDP inactivity now follows valid traffic in both directions. A flow receiving continuous server traffic is no longer closed merely because the phone has not sent data for 60 seconds.
 - When Android blocks the connection's underlying network, Connect retires that session and presents a retryable network state. Callbacks from a retired connection cannot stop its replacement.
 
@@ -63,4 +67,4 @@ These notes describe candidate source, not an already published installer. Use t
 
 Existing desktop settings remain readable. With default reminder choices, background-check saves also remain readable by 2.2.1. Disabling reminders or skipping a version stores new preferences that 2.2.1 cannot read, so replacing only the binary is not a supported downgrade in that state. See the [preference compatibility record](docs/adr/0042-update-reminder-persistence.md) for rollback and data-restoration requirements.
 
-Source, offline, emulator and physical-device evidence are recorded separately. The reported problem is an inability to establish a connection; the visible stage and error text are still pending. The UDP and interface fixes above do not establish that this initial-connection failure is resolved. New offline cases exercise the real login-form submission and the packaged engine's configuration and local-state initialization. Campus authentication, TUN establishment, device-specific roaming and background behavior still require those actual scenarios.
+Source, offline, emulator and physical-device evidence are recorded separately. The unsupported file-lock API has been identified and corrected as a deterministic blocker before Android engine authentication. Offline cases exercise real login-form submission and the packaged engine's fresh initialization, legacy empty-lock recovery and state reopening. Campus authentication, TUN establishment, device-specific roaming and background behavior still require those actual scenarios; emulator acceptance is not a successful campus login.

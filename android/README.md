@@ -14,6 +14,10 @@
 提供。当前源码正在准备 2.2.2，变化见[候选版本说明](../RELEASE_NOTES_2.2.2.md)。
 请安装正式发布页的签名 APK，请勿安装 Actions 的未签名产物或模拟器测试包。
 
+2.2.2 候选修复了旧版在认证前因 Android 文件锁接口不兼容而退出的问题，并处理官方
+2.2.0／2.2.1 失败后留下的空锁状态。修复与升级边界见
+[文件锁说明](../docs/adr/0041-android-campus-access.md#android-file-locking-and-the-222-repair)。
+
 1. 核对发布说明中的文件名、SHA-256 和[签名证书指纹](release-cert.sha256)，再打开 APK。
    如系统提示允许此来源安装应用，仅为可信来源临时开启，完成后即可关闭。更新时直接覆盖安装。
 2. 打开应用，搜索服务名称、事项或域名。带“直连”标记的服务无需连接，链接会交给常用浏览器。
@@ -47,6 +51,11 @@ life or reliable roaming. Use only the signed Android APK identified in the proj
 This source is preparing 2.2.2; see the [candidate notes](../RELEASE_NOTES_2.2.2.md).
 The unsigned build artifact and emulator packages are not for
 installation on a phone.
+
+The 2.2.2 candidate fixes an unsupported file-lock operation that stopped the old Android engine
+before authentication, including recovery of empty locks left by the official 2.2.0/2.2.1 releases.
+See the [file-lock repair](../docs/adr/0041-android-campus-access.md#android-file-locking-and-the-222-repair)
+for its upgrade boundaries.
 
 1. Check the release filename, SHA-256 and [signing certificate fingerprint](release-cert.sha256).
    Open the APK. If Android asks, temporarily allow installation from the trusted source.
@@ -134,7 +143,10 @@ radios disabled and no active network, nonempty synthetic input exercises the re
 to service attachment, where it is cancelled before the worker consumes credentials. A separate
 packaged-engine case requires its AUTH event after real configuration and alias-ledger initialization,
 then stops it. Two launches cover ledger creation and reopening; this event does not prove a Gateway
-authentication attempt or successful login. The callback-policy case observes network identity before
+authentication attempt or successful login. Separate private-directory cases exercise recovery of
+an official legacy empty lock, reopening without changing reservations, and rejection after a genuinely
+initialized ledger is removed. Each case saves its own bounded result before the UI checks run.
+The callback-policy case observes network identity before
 radios are disabled and creates no Activity, socket, VPN or engine.
 They do not demonstrate OS revocation of an authenticated tunnel. The release gate also needs a
 reviewed immutable tag, approved signing material and the expected public certificate. The release
